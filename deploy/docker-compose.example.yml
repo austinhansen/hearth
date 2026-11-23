@@ -7,13 +7,14 @@ services:
     ports:
       - "7575:7575"
     environment:
-      # Without a password, anyone who can open the page can change the board.
-      HEARTH_PASSWORD: change-me
-      # Uncomment to require the login to see the board at all.
-      # HEARTH_PRIVATE: "1"
+      # Optional: 64 hex characters used to encrypt integration secrets. Without it, Hearth
+      # generates a key and keeps it in /data/secret.key; back that file up with the database.
+      # HEARTH_SECRET_KEY: ""
     volumes:
       - hearth-data:/data
-      # Optional: show a host disk in the Disk meter (then set "Disk to show" to /host/storage).
+      # Optional: let the Docker containers widget see and control containers (admins only).
+      # - /var/run/docker.sock:/var/run/docker.sock
+      # Optional: show a host drive in the System disks widget.
       # - /mnt/storage:/host/storage:ro
 
 volumes:

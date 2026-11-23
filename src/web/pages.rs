@@ -242,7 +242,20 @@ pub async fn board(State(st): Shared, viewer: Viewer, Path(name): Path<String>) 
             return (StatusCode::INTERNAL_SERVER_ERROR, "Hearth couldn't read this board.").into_response();
         }
     };
-    let apps = catalog::apps(&st.pool).await.unwrap_or_default();
+    let mut apps = catalog::apps(&st.pool).await.unwrap_or_default();
+    // Visitors who aren't signed in only learn about the apps placed on this board.
+    if !viewer.signed_in() {
+        let used: std::collections::HashSet<String> = content
+            .items
+            .iter()
+            .flat_map(|i| {
+                let one = i.options["appId"].as_str().map(str::to_string);
+                let many = i.options["items"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string));
+                one.into_iter().chain(many)
+            })
+            .collect();
+        apps.retain(|a| used.contains(&a.id));
+    }
     let can_modify = access >= Access::Modify;
     // The integrations attached to items here, by name, so labels show even for viewers
     // who can't use them; editors also get every integration they may attach.
