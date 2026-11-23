@@ -1,0 +1,53 @@
+/* The "healthMonitoring" widget. */
+.health-monitoring { display: grid; gap: 10px; }
+.hm-tabs { position: sticky; top: 0; z-index: 1; }
+.hm-tab-body { display: grid; gap: 10px; }
+.hm-system, .hm-cluster { position: relative; display: grid; gap: 8px; padding: 8px; border-radius: 12px; background: var(--well); }
+.hm-title { margin: 0; padding-right: 30px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.hm-info-button { position: absolute; top: 6px; right: 6px; }
+.hm-info-button.updates { color: var(--accent); }
+.hm-info-button.reboot { color: var(--down); }
+.hm-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: var(--r-pill); background: var(--accent); color: var(--base, #000); font-size: 10px; line-height: 15px; text-align: center; }
+.hm-rings { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.hm-ring { position: relative; display: grid; justify-items: center; gap: 2px; width: 64px; }
+.hm-ring-svg { display: block; width: 56px; height: 56px; }
+.hm-ring-svg svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.hm-ring-svg circle { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+.hm-ring .hm-track { stroke: rgb(255 255 255 / 0.12); }
+.hm-ring .hm-fill { stroke: var(--up); transition: stroke-dasharray 0.5s ease; }
+.hm-ring.warn .hm-fill { stroke: #f2d15c; }
+.hm-ring.high .hm-fill { stroke: #f5a35c; }
+.hm-ring.hot .hm-fill { stroke: var(--down); }
+.hm-ring-value { position: absolute; top: 0; height: 56px; display: grid; place-items: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hm-ring small { font-size: 11px; color: var(--ink-3); }
+[data-w="1"] .hm-ring { width: 44px; }
+[data-w="1"] .hm-ring-svg, [data-w="1"] .hm-ring-value { width: 40px; height: 40px; }
+.hm-disk { display: grid; gap: 4px; padding: 6px 8px; border-radius: 10px; background: rgb(255 255 255 / 0.05); }
+.hm-disk-head, .hm-disk-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.hm-disk-name { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-disk-name .i { width: 14px; height: 14px; flex: none; }
+.hm-disk-status { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.hm-disk-foot small, .hm-na { color: var(--ink-3); font-size: 11.5px; }
+.hm-smart .i { width: 14px; height: 14px; }
+.hm-smart.ok { color: var(--up); }
+.hm-smart.bad { color: var(--down); }
+.hm-info { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.hm-info li { display: flex; align-items: center; gap: 8px; }
+.hm-info .i { width: 18px; height: 18px; color: var(--ink-3); flex: none; }
+.hm-uptime { margin: 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.hm-section { border-radius: 10px; background: rgb(255 255 255 / 0.05); }
+.hm-section summary { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; font-size: 13px; font-weight: 500; list-style: none; }
+.hm-section summary::-webkit-details-marker { display: none; }
+.hm-section summary .i { width: 15px; height: 15px; }
+.hm-section summary span { flex: 1; }
+.hm-count { padding: 1px 7px; border-radius: var(--r-pill); font-size: 11px; }
+.hm-count.ok { background: color-mix(in srgb, var(--up) 30%, transparent); }
+.hm-count.warn { background: color-mix(in srgb, #f5a35c 35%, transparent); }
+.hm-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.hm-table th { text-align: left; font-weight: 500; color: var(--ink-3); padding: 2px 8px; }
+.hm-table td { padding: 3px 8px; white-space: nowrap; }
+.hm-table td:first-child { white-space: normal; }
+.hm-table tbody tr:hover { background: rgb(255 255 255 / 0.06); }
+.hm-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: middle; }
+.hm-dot.on { background: var(--up); }
+.hm-dot.off { background: #f2d15c; }

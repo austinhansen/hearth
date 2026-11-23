@@ -1,0 +1,90 @@
+/* Beszel widgets (alerts, grid, table, stats) share these. */
+.beszel { height: 100%; overflow: auto; font-size: 13px; color: var(--ink); }
+.beszel small { color: var(--ink-3); }
+
+.bz-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.bz-dot.up, .bz-dot.ok { background: var(--up); }
+.bz-dot.down, .bz-dot.hot { background: var(--down); }
+.bz-dot.pending, .bz-dot.warn { background: #f2c94c; }
+.bz-dot.paused { background: var(--ink-3); }
+
+.bz-meter { display: block; flex: 1; min-width: 24px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / 0.12); overflow: hidden; }
+.bz-meter i { display: block; height: 100%; border-radius: inherit; background: var(--up); transition: width 0.5s ease; }
+.bz-meter.warn i { background: #f2c94c; }
+.bz-meter.hot i { background: var(--down); }
+
+.bz-disk, .bz-pct { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.bz-disk b, .bz-pct b { min-width: 42px; font-weight: 500; white-space: nowrap; }
+.bz-efs { display: flex; gap: 2px; }
+.bz-efs i { width: 4px; height: 4px; border-radius: 50%; background: var(--up); }
+.bz-efs i.warn { background: #f2c94c; }
+.bz-efs i.hot { background: var(--down); }
+
+/* grid */
+.bz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; }
+.bz-card { display: flex; flex-direction: column; gap: 4px; padding: 8px; text-align: left; font: inherit; color: inherit;
+  background: var(--well); border: 1px solid var(--edge); border-radius: 12px; cursor: pointer; min-width: 0; }
+.bz-card:disabled { cursor: default; }
+.bz-card:not(:disabled):hover { border-color: var(--accent); }
+.bz-card header { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bz-card header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bz-rows { display: flex; flex-direction: column; gap: 3px; }
+.bz-metric { display: flex; align-items: center; gap: 6px; min-height: 18px; font-size: 12px; }
+.bz-metric .i { width: 12px; height: 12px; flex: none; color: var(--ink-3); }
+.bz-label { width: 52px; flex: none; color: var(--ink-3); white-space: nowrap; }
+.bz-value { min-width: 38px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* table */
+.bz-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.bz-table th { position: sticky; top: 0; padding: 4px 6px; text-align: left; font-weight: 600; color: var(--ink-2);
+  white-space: nowrap; background: var(--well); backdrop-filter: blur(8px); }
+.bz-table th.sortable { cursor: pointer; }
+.bz-table td { padding: 4px 6px; border-top: 1px solid var(--edge); white-space: nowrap; }
+.bz-table tr.clickable { cursor: pointer; }
+.bz-table tr.clickable:hover td { background: rgb(255 255 255 / 0.05); }
+.bz-table td .bz-pct, .bz-table td .bz-disk { min-width: 100px; }
+.bz-sysname, .bz-load { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
+
+/* alerts */
+.bz-alerts { display: flex; flex-direction: column; gap: 10px; }
+.bz-section h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 5px; font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); }
+.bz-section.hot h4 { color: var(--down); }
+.bz-section h4 .i { width: 13px; height: 13px; }
+.bz-section ul { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.bz-alert, .bz-history { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: var(--well); min-width: 0; }
+.bz-alert { border-left: 3px solid var(--up); }
+.bz-alert.triggered { border-left-color: var(--down); background: rgb(255 80 100 / 0.14); }
+.bz-history { border-left: 3px solid var(--down); }
+.bz-history.resolved { border-left-color: var(--up); }
+.bz-alert .i, .bz-history .i { width: 14px; height: 14px; flex: none; color: var(--ink-3); }
+.bz-alert > span, .bz-history > span:first-of-type { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.bz-alert b, .bz-alert small, .bz-history b, .bz-history small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bz-history .bz-when { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.bz-history .bz-when em { font-style: normal; font-size: 11px; color: var(--down); }
+.bz-history.resolved .bz-when em { color: var(--up); }
+
+/* stats */
+.bz-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.bz-select { max-width: 14em; padding: 3px 6px; font: inherit; color: var(--ink); background: var(--well);
+  border: 1px solid var(--edge); border-radius: var(--r-pill); }
+.bz-periods { display: flex; gap: 3px; margin-left: auto; }
+.bz-period { padding: 2px 8px; font: inherit; font-size: 11.5px; color: var(--ink-2); background: var(--well);
+  border: 1px solid var(--edge); border-radius: var(--r-pill); cursor: pointer; }
+.bz-period.primary { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.bz-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.bz-chart { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.bz-chart header { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.bz-chart header small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bz-plot { position: relative; height: 110px; border-radius: 8px; background: var(--well); overflow: hidden; }
+.bz-svg { display: block; width: 100%; height: 100%; }
+.bz-svg .bz-gl { stroke: rgb(255 255 255 / 0.08); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.bz-svg .bz-cursor { stroke: var(--ink-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.bz-max { position: absolute; top: 3px; left: 6px; font-size: 10.5px; pointer-events: none; }
+.bz-axis { display: flex; justify-content: space-between; font-size: 10.5px; }
+.bz-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11.5px; color: var(--ink-2); }
+.bz-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.bz-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.bz-legend b { font-weight: 500; color: var(--ink); }
+.bz-sheet { display: flex; flex-direction: column; gap: 10px; min-height: 160px; }
+.bz-sheet .bz-periods { margin-left: 0; }
