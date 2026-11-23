@@ -268,10 +268,13 @@
     const items = [];
     const byId = Object.fromEntries(content.items.map((i) => [i.id, i]));
     for (const [sectionId, g] of grids) {
+      // On narrow screens the grid shows fewer columns; its positions aren't the board's, so
+      // keep the saved ones (moves still change the section and order on the next wide save).
+      const full = g.getColumn() === columns;
       for (const n of g.engine.nodes) {
         const it = byId[n.id];
         if (!it) continue;
-        items.push({ ...it, sectionId, x: n.x, y: n.y, w: n.w, h: n.h });
+        items.push(full ? { ...it, sectionId, x: n.x, y: n.y, w: n.w, h: n.h } : { ...it, sectionId });
       }
     }
     // Items in collapsed categories still count.
@@ -282,14 +285,21 @@
 
   let saveTimer;
   let saving = Promise.resolve();
+  // Only send the board when this tab changed something. Saving sends the whole board, so a
+  // tab left in edit mode must never re-save its stale copy over changes made elsewhere.
+  let dirty = false;
   function scheduleSave() {
+    dirty = true;
     saveState.textContent = "Saving…";
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flushSave, 500);
   }
-  function flushSave() {
+  /** Save pending changes now. `changed` marks a change made just before calling. */
+  function flushSave(changed = false) {
     clearTimeout(saveTimer);
-    if (!canModify) return saving;
+    if (changed) dirty = true;
+    if (!canModify || !dirty) return saving;
+    dirty = false;
     const body = collect();
     saving = saving.then(async () => {
       try {
@@ -300,6 +310,7 @@
         saveState.textContent = "Saved";
         setTimeout(() => { if (saveState.textContent === "Saved") saveState.textContent = ""; }, 1500);
       } catch (e) {
+        dirty = true;
         saveState.textContent = "";
         toast(`Not saved: ${e.message}`, 6000);
       }
@@ -314,7 +325,7 @@
     if (e.key === "e" && canModify) setEditing(!editing);
     else if (e.key === "Escape" && editing) setEditing(false);
   });
-  window.addEventListener("beforeunload", () => { if (editing) flushSave(); });
+  window.addEventListener("beforeunload", () => { if (dirty) flushSave(); });
 
   // --- adding and editing items --------------------------------------------------------------
 
@@ -432,7 +443,7 @@
               borderColor: border.value.trim(),
             };
             close();
-            await flushSave();
+            await flushSave(true);
             redrawItem(item);
           },
         },
@@ -469,7 +480,7 @@
           content.sections.push({ id: newId(), kind: "category", name: name.value.trim(), position: 0, collapsed: false });
           content.sections.push({ id: newId(), kind: "empty", name: "", position: 0, collapsed: false });
           close();
-          await flushSave();
+          await flushSave(true);
           draw();
         },
       }],
@@ -487,7 +498,7 @@
           collect();
           content.sections.find((x) => x.id === s.id).name = name.value.trim() || s.name;
           close();
-          await flushSave();
+          await flushSave(true);
           draw();
         },
       }],
@@ -504,7 +515,7 @@
     const a = content.sections.indexOf(cats[i]);
     const b = content.sections.indexOf(cats[j]);
     [content.sections[a], content.sections[b]] = [content.sections[b], content.sections[a]];
-    await flushSave();
+    await flushSave(true);
     draw();
   }
 
@@ -521,7 +532,7 @@
           content.sections = content.sections.filter((x) => x.id !== s.id);
           if (!content.sections.length) content.sections.push({ id: newId(), kind: "empty", name: "", position: 0, collapsed: false });
           close();
-          await flushSave();
+          await flushSave(true);
           draw();
         },
       }],
