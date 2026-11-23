@@ -1,0 +1,50 @@
+// The "notifications" widget: notification history from one or more services, newest first.
+Hearth.widget("notifications", {
+  render(ctx) {
+    const { h, icon, toast, markdown, ago } = Hearth;
+    const { pending, errors, note, needsIntegrations, iconImg } = Hearth.W;
+    if (needsIntegrations(ctx) || pending(ctx)) return;
+    Hearth.W.sized(ctx);
+    const o = ctx.options;
+    const results = ctx.data || [];
+    const items = results
+      .flatMap((r) => (r.data || []).map((n) => ({ ...n, integration: r.integration })))
+      .sort((a, b) => new Date(b.time || 0) - new Date(a.time || 0));
+
+    // Home Assistant sends Markdown; other services send plain text unless chosen otherwise.
+    // HTML is shown through the same safe Markdown subset, never as raw markup.
+    const format = (n) => (o.messageFormat === "auto" ? (n.integration.kind === "homeAssistant" ? "markdown" : "plain") : o.messageFormat);
+    const body = (n) => (format(n) === "plain"
+      ? h("p.nt-body", { title: n.body }, n.body)
+      : h("div.nt-body.prose", { html: markdown(n.body) }));
+
+    const remove = async (n, button) => {
+      button.disabled = true;
+      try {
+        await ctx.action({ integrationId: n.integration.id, notificationId: n.id });
+        ctx.refresh();
+      } catch (e) {
+        button.disabled = false;
+        toast("Couldn't delete the notification. " + e.message);
+      }
+    };
+    const safeHref = (href) => (href && /^https?:\/\//i.test(href) ? href : null);
+
+    const rows = items.map((n) => {
+      const d = ctx.integrationDefs[n.integration.kind] || {};
+      const href = safeHref(n.href);
+      const canDelete = n.integration.interact && (n.integration.kind === "gotify" || n.integration.kind === "homeAssistant");
+      const label = n.integration.kind === "homeAssistant" ? "Dismiss notification in Home Assistant" : "Delete notification from Gotify";
+      return h("li.nt-item",
+        o.hideLogos ? null : iconImg(d.icon, n.integration.name, "small"),
+        h("div.nt-text",
+          n.title ? h("b.nt-title", { title: n.title }, n.title) : null,
+          body(n),
+          h("small.nt-meta", n.time ? ago(n.time) : null, results.length > 1 ? h("span", n.integration.name) : null)),
+        h("div.nt-actions.no-drag",
+          href ? h("a.icon-button.tiny", { href, target: "_blank", rel: "noopener noreferrer", title: "Open notification service", "aria-label": "Open notification service" }, icon("external")) : null,
+          canDelete ? h("button.icon-button.tiny", { type: "button", title: label, "aria-label": label, onclick: (e) => remove(n, e.currentTarget) }, icon("trash")) : null));
+    });
+    Hearth.W.put(ctx.el, h("div.notifications", rows.length ? h("ul.nt-list", rows) : note("No notifications to display.")), errors(results));
+  },
+});
