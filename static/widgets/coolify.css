@@ -1,0 +1,26 @@
+.coolify { display: flex; flex-direction: column; gap: 10px; height: 100%; overflow: auto; }
+.cf-instance { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--well); }
+.cf-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cf-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink); text-decoration: none; }
+.cf-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cf-version { color: var(--ink-3); font-size: 11.5px; }
+.cf-pill { margin-left: auto; flex-shrink: 0; padding: 2px 8px; border-radius: var(--r-pill); font-size: 11.5px; white-space: nowrap; background: rgb(255 255 255 / 0.08); color: var(--ink-2); }
+.cf-pill.up { background: color-mix(in srgb, var(--up) 18%, transparent); color: var(--up); }
+.cf-pill.down { background: color-mix(in srgb, var(--down) 20%, transparent); color: #ffc2ca; }
+.cf-pill.warn { background: rgb(255 200 90 / 0.18); color: #ffd98a; }
+.cf-stats { display: flex; gap: 14px; flex-wrap: wrap; }
+.cf-stat { display: flex; flex-direction: column; }
+.cf-stat b { font-size: 17px; font-weight: 650; color: var(--ink); line-height: 1.2; }
+.cf-stat span { font-size: 11.5px; color: var(--ink-3); }
+.cf-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cf-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; line-height: 22px; }
+.cf-row small { margin-left: auto; color: var(--ink-3); font-size: 11.5px; flex-shrink: 0; }
+.cf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none; }
+a.cf-name:hover { text-decoration: underline; }
+.cf-more { font-size: 11.5px; color: var(--ink-3); }
+.cf-servers { padding-top: 6px; border-top: 1px solid var(--edge); }
+.cf-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--ink-3); }
+.cf-dot.up { background: var(--up); }
+.cf-dot.down { background: var(--down); }
+.cf-dot.warn { background: #ffc85a; }
+.coolify .widget-note { font-size: 12.5px; }

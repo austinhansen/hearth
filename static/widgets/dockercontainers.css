@@ -1,0 +1,25 @@
+/* The "dockerContainers" widget. */
+.docker-containers { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0; }
+.docker-unavailable { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 6px; }
+.docker-unavailable > .i { width: 28px; height: 28px; color: var(--ink-3); }
+.dk-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dk-search { flex: 1; min-width: 100px; padding: 5px 10px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--well); color: var(--ink); font-size: 12.5px; }
+.dk-bulk { display: inline-flex; align-items: center; gap: 4px; }
+.dk-bulk small { color: var(--ink-3); margin-right: 4px; font-size: 11.5px; }
+.dk-scroll { flex: 1; min-height: 0; overflow: auto; }
+.dk-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dk-table th { position: sticky; top: 0; text-align: left; font-weight: 500; color: var(--ink-3); padding: 3px 6px; white-space: nowrap; }
+.dk-table td { padding: 4px 6px; white-space: nowrap; }
+.dk-table tbody tr:nth-child(odd) { background: var(--well); }
+.dk-sort { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.dk-check { width: 22px; }
+.dk-name { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; overflow: hidden; }
+.dk-name > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.dk-state { padding: 1px 8px; border-radius: var(--r-pill); font-size: 11px; background: rgb(255 255 255 / 0.1); }
+.dk-state.running { background: color-mix(in srgb, var(--up) 30%, transparent); }
+.dk-state.exited, .dk-state.dead { background: color-mix(in srgb, var(--down) 30%, transparent); }
+.dk-state.paused, .dk-state.restarting, .dk-state.created { background: color-mix(in srgb, #f2d15c 30%, transparent); }
+.dk-num { font-variant-numeric: tabular-nums; }
+.dk-dim { color: var(--ink-3); }
+.dk-actions { display: flex; gap: 2px; }
+.dk-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink-3); font-size: 11.5px; }

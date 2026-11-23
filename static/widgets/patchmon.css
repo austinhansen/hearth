@@ -1,0 +1,30 @@
+.patchmon { display: flex; flex-direction: column; gap: 10px; height: 100%; overflow: auto; }
+.pm-hero { display: flex; align-items: center; gap: 12px; }
+.pm-hero > div:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pm-hero span { color: var(--ink-2); font-size: 13px; }
+.pm-hero small { color: var(--ink-3); font-size: 12px; }
+.pm-ring { position: relative; display: grid; place-items: center; flex-shrink: 0; }
+.pm-ring > span, .pm-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pm-ring b { position: relative; font-size: 15px; font-weight: 700; color: var(--ink); }
+.pm-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.pm-stat { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 10px; background: var(--well); }
+.pm-stat b { font-size: 18px; font-weight: 650; color: var(--ink); line-height: 1.15; }
+.pm-stat span { font-size: 11.5px; color: var(--ink-3); line-height: 1.3; }
+.pm-stat.green, .pm-stat.yellow, .pm-stat.red { background: color-mix(in srgb, var(--c) 14%, transparent); }
+.pm-stat.green b, .pm-stat.yellow b, .pm-stat.red b { color: var(--c); }
+.pm-os { display: flex; flex-direction: column; gap: 6px; }
+.pm-os-title { color: var(--ink-3); font-size: 12px; }
+.pm-bars, .pm-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.pm-bars li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12.5px; }
+.pm-bars li > span:first-child, .pm-legend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.pm-bars b, .pm-legend b { color: var(--ink); font-weight: 600; }
+.pm-bar { grid-column: 1 / -1; display: block; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.1); overflow: hidden; }
+.pm-bar i { display: block; height: 100%; border-radius: inherit; }
+.pm-os-donut { display: flex; align-items: center; gap: 12px; }
+.pm-donut { flex-shrink: 0; display: block; }
+.pm-donut svg { width: 100%; height: 100%; display: block; }
+.pm-legend { flex: 1; min-width: 0; }
+.pm-legend li { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.pm-legend i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.pm-legend b { margin-left: auto; }
+.pm-updated { margin-top: auto; color: var(--ink-3); font-size: 11.5px; }
