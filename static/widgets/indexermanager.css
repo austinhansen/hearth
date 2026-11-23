@@ -1,0 +1,24 @@
+/* The "indexerManager" widget. */
+.indexer-manager { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+.ix-head { display: flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--ink-2); }
+.ix-head > .i { width: 18px; height: 18px; color: var(--ink-3); }
+.ix-head b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ix-head .icon-button { margin-left: auto; }
+.ix-list { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; display: grid; align-content: start; gap: 8px;
+  padding: 6px 8px; border-radius: 12px; background: var(--well); }
+.ix-group { display: grid; gap: 2px; }
+.ix-group-head { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.ix-group-head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ix-badge { flex-shrink: 0; padding: 0 7px; border-radius: var(--r-pill); font-size: 11px; font-weight: 500; color: #ffc2ca; background: rgb(255 90 110 / 0.16); }
+.ix-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.ix-name { flex: 1; min-width: 0; font-size: 13px; color: var(--ink-2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.ix-name:hover, a.ix-name:focus-visible { color: var(--ink); text-decoration: underline; }
+.ix-status { display: inline-grid; place-items: center; flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; }
+.ix-status .i { width: 12px; height: 12px; }
+.ix-status.healthy { color: var(--up); background: color-mix(in srgb, var(--up) 18%, transparent); }
+.ix-status.unhealthy { color: var(--down); background: color-mix(in srgb, var(--down) 18%, transparent); }
+.ix-status.disabled, .ix-status.unknown { color: var(--ink-3); background: var(--well); }
+.ix-unknown { font-size: 11px; font-weight: 700; line-height: 1; }
+.ix-test { width: 100%; justify-content: center; }
+.ix-error { color: var(--down); }
+@media (any-pointer: coarse) { .ix-row { min-height: 40px; } }

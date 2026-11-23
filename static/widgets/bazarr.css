@@ -1,0 +1,13 @@
+/* The "bazarr" widget. */
+.bazarr { display: grid; height: 100%; min-height: 0; gap: 8px; grid-template-columns: repeat(var(--bz-cols, 2), minmax(0, 1fr)); grid-auto-rows: 1fr; }
+.bazarr.empty { display: grid; place-items: center; }
+.bz-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0;
+  padding: 6px; border-radius: 14px; background: var(--well); overflow: hidden; }
+.bz-tile > .i { width: 20px; height: 20px; color: var(--ink-3); }
+.bz-tile b { font-size: clamp(18px, 2.4vw, 26px); font-weight: 700; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+.bz-tile span { max-width: 100%; font-size: 12px; color: var(--ink-3); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bz-tile.warn { background: color-mix(in srgb, #ffa94d 16%, transparent); }
+.bz-tile.warn b { color: #ffb86b; }
+.bazarr.short .bz-tile { flex-direction: row; gap: 5px; padding: 3px 6px; }
+.bazarr.short .bz-tile b { font-size: 16px; flex-shrink: 0; }
+.bazarr.short .bz-tile > .i { width: 16px; height: 16px; }
