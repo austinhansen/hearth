@@ -1,0 +1,21 @@
+/* vpn */
+.vpn { display: grid; gap: 8px; height: 100%; align-content: center; }
+.vpn.list { align-content: start; overflow: auto; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.vpn-card { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.vpn-card.boxed { padding: 8px 10px; border-radius: var(--r-pill); background: var(--well); }
+.vpn-status { flex: none; display: grid; justify-items: center; gap: 4px; }
+.vpn-shield .i { width: 44px; height: 44px; }
+.vpn-shield.up { color: var(--up); }
+.vpn-shield.down { color: var(--down); }
+.vpn.list .vpn-shield .i, .short .vpn-shield .i { width: 32px; height: 32px; }
+.vpn-dns { font-size: 10.5px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--edge); color: var(--ink-3); white-space: nowrap; }
+.vpn-dns.up { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
+.vpn-dns.down { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
+.vpn-info { display: grid; gap: 2px; min-width: 0; }
+.vpn-name { font-size: 12px; color: var(--ink-3); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vpn-ip { font-size: 22px; font-weight: 700; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vpn.list .vpn-ip, .narrow .vpn-ip { font-size: 16px; }
+.vpn-down { color: var(--down); font-size: 16px; }
+.vpn-place { font-size: 13px; font-style: italic; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vpn-provider { font-size: 12px; color: var(--ink-3); text-transform: capitalize; }
+.short .vpn-place, .short .vpn-provider { display: none; }
