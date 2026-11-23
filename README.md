@@ -69,7 +69,13 @@ Home servers often use self-signed certificates, so status checks and integratio
 dev/run.sh
 ```
 
-This serves on http://127.0.0.1:7575 with its own data in `data/dev`. With [watchexec](https://github.com/watchexec/watchexec) installed (`brew install watchexec`), saving any file rebuilds and restarts Hearth, and open pages reload themselves. Run the tests with `cargo test`.
+This builds and runs Hearth in Docker (the only requirement) at http://127.0.0.1:7575, with its own data in `data/dev`. Saving any file rebuilds and restarts Hearth, and open pages reload themselves. The first run downloads the development image and compiles the dependencies, which takes a few minutes; after that, the build output is kept in a Docker volume.
+
+- `dev/run.sh --local` uses the Rust toolchain on your machine instead, which builds faster. Install [watchexec](https://github.com/watchexec/watchexec) (`brew install watchexec`) for rebuild-on-save.
+- `dev/run.sh --once` builds and runs once, without watching. Any other arguments (like `--release`) go to cargo.
+- Run the tests with `cargo test`.
+
+**Dev container:** open the repo in VS Code (or anything else that supports dev containers) and choose *Reopen in Container*. You get the same development image (Rust and watchexec) with rust-analyzer, already configured. Inside the container, run `dev/run.sh` for rebuild-on-save and live reload. Port 7575 is forwarded to your machine.
 
 | Path | What's there |
 | --- | --- |

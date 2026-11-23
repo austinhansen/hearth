@@ -1,0 +1,19 @@
+{
+  "name": "Hearth",
+  "dockerComposeFile": ["../dev/docker-compose.yml", "docker-compose.yml"],
+  "service": "app",
+  "workspaceFolder": "/workspaces/hearth",
+  "shutdownAction": "stopCompose",
+  "remoteUser": "vscode",
+  // Make sure the cache volumes belong to the dev user, then prefetch crates.
+  "postCreateCommand": "sudo chown -R vscode /cargo-target /usr/local/cargo/registry && cargo fetch",
+  "forwardPorts": [7575],
+  "portsAttributes": {
+    "7575": { "label": "Hearth", "onAutoForward": "openBrowser" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["rust-lang.rust-analyzer", "tamasfe.even-better-toml"]
+    }
+  }
+}

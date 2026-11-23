@@ -1,0 +1,7 @@
+# Layered on top of dev/docker-compose.yml, which defines the app service. In the dev
+# container, the app container just stays up as your workspace: run `dev/run.sh` in its
+# terminal. VS Code forwards the port itself.
+services:
+  app:
+    command: sleep infinity
+    ports: !reset []

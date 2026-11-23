@@ -33,15 +33,37 @@
 {% block scripts %}{% endblock %}
 {%- if l.dev_reload %}
 <script>
+// Development only (dev/run.sh): reload when the server restarts after a rebuild or a script
+// changes; swap stylesheets in place when only CSS changed.
 (() => {
-  let boot = null;
-  setInterval(async () => {
+  let last = null;
+  const badge = document.createElement("div");
+  badge.textContent = "Rebuilding…";
+  badge.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:99999;padding:6px 12px;border-radius:999px;" +
+    "font:600 12px/1.4 system-ui,sans-serif;color:#fff;background:rgba(20,20,30,.82);pointer-events:none";
+  const swapCss = () => {
+    for (const link of document.querySelectorAll('link[rel="stylesheet"][href^="/assets/"]')) {
+      const next = link.cloneNode();
+      const url = new URL(link.href);
+      url.searchParams.set("v", "dev" + Date.now());
+      next.href = url.href;
+      next.onload = () => link.remove();
+      link.after(next);
+    }
+  };
+  const tick = async () => {
     try {
-      const id = await (await fetch("/__dev/boot", { cache: "no-store" })).text();
-      if (boot && id !== boot) location.reload();
-      boot = id;
-    } catch {}
-  }, 800);
+      const [boot, css, other] = (await (await fetch("/__dev/boot", { cache: "no-store" })).text()).split(" ");
+      if (last && (boot !== last.boot || other !== last.other)) return location.reload();
+      if (last && css !== last.css) swapCss();
+      last = { boot, css, other };
+      badge.remove();
+    } catch {
+      if (last) document.body.append(badge);
+    }
+    setTimeout(tick, 400);
+  };
+  tick();
 })();
 </script>
 {%- endif %}

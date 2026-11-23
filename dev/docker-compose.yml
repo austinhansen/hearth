@@ -1,0 +1,32 @@
+# Hearth in a development container, rebuilt and restarted on every save.
+# `dev/run.sh` runs this for you; the VS Code dev container uses the same service as its workspace.
+#
+#   docker compose -f dev/docker-compose.yml down -v   # wipe the build caches
+name: hearth-dev
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hearth-dev-app
+    command: ["dev/run.sh"]
+    working_dir: /workspaces/hearth
+    ports:
+      - "127.0.0.1:${HEARTH_PORT:-7575}:7575"
+    volumes:
+      - ..:/workspaces/hearth:cached
+      # Linux build output kept in a volume: faster than the bind mount on macOS, and it
+      # doesn't clobber the host's macOS ./target.
+      - cargo-target:/cargo-target
+      - cargo-registry:/usr/local/cargo/registry
+    environment:
+      HEARTH_DEV_CONTAINER: "1"
+      CARGO_TARGET_DIR: /cargo-target
+      HEARTH_BIND: 0.0.0.0:7575
+      # Separate from ./data so a development board never mixes with a real one.
+      HEARTH_DATA_DIR: /workspaces/hearth/data/dev
+
+volumes:
+  cargo-target:
+  cargo-registry:

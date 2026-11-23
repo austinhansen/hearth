@@ -18,17 +18,14 @@ include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 pub static VERSION: LazyLock<String> = LazyLock::new(|| {
     // FNV-1a over every asset: cheap, stable, and enough to notice a change.
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for a in ASSETS {
-        for b in a.path.bytes().chain(a.body.iter().copied()) {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
+    let h = ASSETS.iter().fold(FNV_START, |h, a| fnv(fnv(h, a.path.as_bytes()), a.body));
     format!("{:08x}", h as u32)
 });
 
 pub async fn serve(Path(path): Path<String>) -> Response {
+    if *DEV_RELOAD {
+        return dev_serve(&path);
+    }
     match ASSETS.iter().find(|a| a.path == path) {
         Some(a) => (
             [(header::CONTENT_TYPE, a.content_type), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")],
@@ -60,6 +57,87 @@ static BOOT_ID: LazyLock<String> = LazyLock::new(|| {
     format!("{nanos:x}")
 });
 
+/// `/__dev/boot`: `<boot id> <stylesheet fingerprint> <other assets fingerprint>`. The page
+/// polls it: a new boot id or script change reloads it, a stylesheet change swaps the CSS in place.
 pub async fn dev_boot() -> Response {
-    ([(header::CACHE_CONTROL, "no-store")], BOOT_ID.as_str()).into_response()
+    let mut files = Vec::new();
+    walk(std::path::Path::new(STATIC_DIR), &mut files);
+    let (mut css, mut other) = (FNV_START, FNV_START);
+    for p in &files {
+        let Ok(meta) = std::fs::metadata(p) else { continue };
+        let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        let h = if p.extension().is_some_and(|e| e == "css") { &mut css } else { &mut other };
+        let stamp = format!("{}|{}|{:?}", p.display(), meta.len(), modified);
+        *h = fnv(*h, stamp.as_bytes());
+    }
+    let body = format!("{} {css:x} {other:x}", BOOT_ID.as_str());
+    ([(header::CACHE_CONTROL, "no-store")], body).into_response()
+}
+
+/// The source `static/` directory, so development serves edits without a rebuild.
+const STATIC_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
+const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
+
+fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
+    for &b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            walk(&p, out);
+        } else {
+            out.push(p);
+        }
+    }
+}
+
+/// Development: read the asset from `static/` on every request (building the widget bundles
+/// the same way build.rs does), never cached.
+fn dev_serve(path: &str) -> Response {
+    if path.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let root = std::path::Path::new(STATIC_DIR);
+    let bundle = match path {
+        "widgets.js" => Some(("js", "// Generated from static/widgets/*.js\n", "\n// --- ", " ---\n")),
+        "widgets.css" => Some(("css", "/* Generated from static/widgets/*.css */\n", "\n/* --- ", " --- */\n")),
+        _ => None,
+    };
+    let body = match bundle {
+        Some((ext, head, before, after)) => {
+            let mut files = Vec::new();
+            walk(&root.join("widgets"), &mut files);
+            let mut out = String::from(head);
+            for p in files.iter().filter(|p| p.extension().is_some_and(|e| e == ext)) {
+                out.push_str(before);
+                out.push_str(&p.file_name().unwrap_or_default().to_string_lossy());
+                out.push_str(after);
+                out.push_str(&std::fs::read_to_string(p).unwrap_or_default());
+            }
+            out.into_bytes()
+        }
+        None => match std::fs::read(root.join(path)) {
+            Ok(b) => b,
+            Err(_) => return StatusCode::NOT_FOUND.into_response(),
+        },
+    };
+    let content_type = match path.rsplit('.').next().unwrap_or("") {
+        "css" => "text/css; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "woff2" => "font/woff2",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "json" => "application/json",
+        "txt" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    };
+    ([(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "no-store")], body).into_response()
 }
