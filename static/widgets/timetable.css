@@ -1,0 +1,17 @@
+.timetable { height: 100%; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden; }
+.tt-title { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timetable.dense .tt-title { font-size: 13px; }
+.tt-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto; display: grid; gap: 4px; align-content: start; }
+.tt-list.two { grid-template-columns: 1fr 1fr; column-gap: 12px; }
+.tt-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; }
+.timetable.dense .tt-row { font-size: 12px; }
+.tt-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tt-line { flex: none; min-width: 32px; padding: 1px 4px; text-align: center; font-size: 11px; font-weight: 700; color: var(--ink); background: var(--well); border: 1px solid var(--edge); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52px; }
+.tt-line.colored { color: #fff; border-color: transparent; text-shadow: 0 0 2px rgb(0 0 0 / 0.5); }
+.tt-time { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink); }
+.timetable.dense .tt-time { font-weight: 600; }
+.tt-delay { color: var(--down); }
+.tt-dest { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.tt-platform { flex-shrink: 1; max-width: 35%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
+.tt-platform.changed { color: var(--down); }
+.tt-updated { color: var(--ink-3); text-align: right; }

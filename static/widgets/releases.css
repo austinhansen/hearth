@@ -1,0 +1,44 @@
+.releases { height: 100%; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: hidden; --k-new: var(--accent); --k-outdated: #fb923c; --k-error: var(--down); --k-upToDate: var(--up); --k-quiet: var(--ink-3); }
+.rel-summary { display: flex; flex-direction: column; gap: 6px; }
+.rel-summary-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; color: var(--ink-2); font-size: 13.5px; }
+.rel-summary-line b { color: var(--ink); font-size: 18px; }
+.rel-summary-line small { color: var(--ink-3); }
+.rel-warn { color: #fdba74; }
+.rel-bar { display: flex; gap: 2px; height: 6px; }
+.rel-bar button { flex: 1; border: 0; padding: 0; border-radius: 3px; cursor: pointer; background: var(--k-upToDate); min-width: 3px; }
+.rel-bar .k-new { background: var(--k-new); }
+.rel-bar .k-outdated { background: var(--k-outdated); }
+.rel-bar .k-error { background: var(--k-error); }
+.rel-bar .k-quiet { background: var(--k-quiet); }
+.rel-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.rel-section-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.rel-toggle { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 0; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.rel-toggle .i { width: 14px; height: 14px; }
+.rel-toggle small { color: var(--ink-3); font-weight: 500; }
+.rel-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rel-row { display: flex; align-items: center; gap: 4px; border-radius: 10px; background: var(--well); border-left: 3px solid var(--k-upToDate); min-width: 0; }
+.rel-row.k-new { border-left-color: var(--k-new); }
+.rel-row.k-outdated { border-left-color: var(--k-outdated); }
+.rel-row.k-quiet { border-left-color: var(--k-quiet); }
+.rel-main { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rel-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rel-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rel-name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rel-version { flex: none; font-size: 12px; color: var(--ink-2); }
+.rel-tag { flex: none; font-size: 10.5px; padding: 0 6px; border-radius: var(--r-pill); background: rgb(255 255 255 / 0.08); color: var(--ink-2); white-space: nowrap; }
+.rel-tag.new { background: color-mix(in srgb, var(--k-new) 30%, transparent); color: var(--ink); }
+.rel-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--ink-3); }
+.rel-snippet { color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.layout-compact .rel-main { padding: 4px 8px; }
+.rel-pill { font-size: 10.5px; padding: 0 6px; border-radius: var(--r-pill); background: rgb(255 255 255 / 0.08); white-space: nowrap; }
+.rel-pill.ok { background: color-mix(in srgb, var(--up) 25%, transparent); color: var(--ink); }
+.rel-pill.bad { background: color-mix(in srgb, var(--k-outdated) 30%, transparent); color: var(--ink); }
+.rel-issue { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 10px; background: color-mix(in srgb, var(--down) 12%, transparent); border-left: 3px solid var(--k-error); }
+.rel-issue b { color: var(--ink); font-size: 13px; }
+.rel-issue small { color: var(--ink-3); }
+.rel-detail { display: flex; flex-direction: column; gap: 10px; }
+.rel-detail h4 { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
+.rel-desc { margin: 0; color: var(--ink-2); }
+.rel-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink-3); font-size: 12.5px; }
+.rel-run { display: flex; align-items: center; gap: 8px; }
+.rel-notes { max-height: 50vh; overflow: auto; padding: 8px 10px; border-radius: 10px; background: var(--well); }
