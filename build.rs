@@ -1,5 +1,5 @@
-//! Embeds everything under `static/` into the binary, and bundles `static/widgets/*.js` into
-//! one `widgets.js`, so adding a widget's script needs no list to update.
+//! Embeds everything under `static/` into the binary, and bundles `static/widgets/*.js` and
+//! `*.css` into one `widgets.js` and `widgets.css`, so adding a widget needs no list to update.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -55,6 +55,14 @@ fn main() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     fs::write(out.join("widgets.js"), &bundle).unwrap();
 
+    // Widget styles, likewise: static/widgets/*.css into one widgets.css.
+    let mut css = String::from("/* Generated from static/widgets/*.css by build.rs */\n");
+    for p in files.iter().filter(|p| p.parent() == Some(&stat.join("widgets")) && p.extension().is_some_and(|e| e == "css")) {
+        let _ = writeln!(css, "\n/* --- {} --- */", p.file_name().unwrap().to_string_lossy());
+        css.push_str(&fs::read_to_string(p).unwrap());
+    }
+    fs::write(out.join("widgets.css"), &css).unwrap();
+
     let mut code = String::from("pub const ASSETS: &[Asset] = &[\n");
     for p in &files {
         println!("cargo:rerun-if-changed={}", p.display());
@@ -73,6 +81,11 @@ fn main() {
         code,
         "    Asset {{ path: \"widgets.js\", content_type: \"text/javascript; charset=utf-8\", body: include_bytes!({:?}) }},",
         out.join("widgets.js").display().to_string()
+    );
+    let _ = writeln!(
+        code,
+        "    Asset {{ path: \"widgets.css\", content_type: \"text/css; charset=utf-8\", body: include_bytes!({:?}) }},",
+        out.join("widgets.css").display().to_string()
     );
     code.push_str("];\n");
     fs::write(out.join("assets.rs"), code).unwrap();
