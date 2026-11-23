@@ -10,6 +10,8 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs \
  && cargo build --release --locked \
  && rm -rf src
 
+# build.rs embeds static/ into the binary.
+COPY build.rs build.rs
 COPY src src
 COPY static static
 COPY templates templates
@@ -23,7 +25,7 @@ RUN touch src/main.rs \
 # --- runtime: just the binary ---
 FROM scratch
 COPY --from=build /src/target/release/hearth /hearth
-# Hearth's SQLite database and uploaded backgrounds live here. Owned by the runtime user
+# Hearth's SQLite database, secret key and uploaded images live here. Owned by the runtime user
 # so a named volume mounted at /data is writable with no setup.
 COPY --from=build --chown=65534:65534 /out/data /data
 ENV HEARTH_DATA_DIR=/data
