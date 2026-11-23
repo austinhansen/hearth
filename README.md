@@ -1,67 +1,68 @@
 # Hearth
 
-A start page for your home server, in the spirit of [Homarr](https://homarr.dev): every app you run on one board, with status lights and live numbers from the services that have them. You arrange it in the browser by dragging things around. There are no YAML files to edit.
+A start page for your home server: a port of [Homarr](https://homarr.dev) to Rust. You get boards of apps and widgets, wired to the services you run, and you arrange them in the browser by dragging and resizing. There are no YAML files to edit.
 
-It's a single Rust binary (a few MB) that keeps its state in one SQLite file.
+It's a single Rust binary that keeps its state in one SQLite file. It uses Homarr's model and names: the same integration kinds, widget kinds and widget options, and the same permissions.
 
-The backgrounds are painted landscapes drawn in SVG: **Dusk**, **Aurora**, **Tide**, **Grove**, **Ember** and **Bloom**. Each one comes with its own frosted-glass palette, so the cards, chips and dialogs pick up the colour of the scene behind them. You can also use your own image, either by address or by uploading it.
+The backgrounds are painted landscapes drawn in SVG: **Dusk**, **Aurora**, **Tide**, **Grove**, **Ember** and **Bloom**. Each has its own frosted-glass palette, so items and dialogs pick up the colour of the scene behind them. Any board can use your own image instead.
 
 ## Running it
 
 ```sh
 docker build -t hearth .
-docker run -d --name hearth -p 7575:7575 -v hearth-data:/data -e HEARTH_PASSWORD=change-me hearth
+docker run -d --name hearth -p 7575:7575 -v hearth-data:/data hearth
 ```
 
-Then open http://localhost:7575. On an empty board, choose **Start from an example** to get something to rearrange, or **Add a section** to start from scratch. There's a Compose file in [`deploy/docker-compose.example.yml`](deploy/docker-compose.example.yml).
+Open http://localhost:7575 and create the administrator account. Hearth makes a first board called `home`. There's a Compose file in [`deploy/docker-compose.example.yml`](deploy/docker-compose.example.yml).
 
-Without Docker: `cargo run --release` serves on port 7575 and keeps its data in `./data`.
-
-### Settings from the environment
+Without Docker, `cargo run --release` serves on port 7575 and keeps its data in `./data`.
 
 | Variable | Default | |
 | --- | --- | --- |
-| `HEARTH_PASSWORD` | none | With a password set, changing the board needs a login. **Without one, anyone who can open the page can change it.** |
-| `HEARTH_PRIVATE` | off | Set to `1` to also require the login to see the board. |
 | `HEARTH_BIND` | `0.0.0.0:7575` | Address and port to listen on. |
-| `HEARTH_DATA_DIR` | `data` (`/data` in Docker) | Where the SQLite database and uploaded background live. |
+| `HEARTH_DATA_DIR` | `data` (`/data` in Docker) | The database, the secret key and uploaded images. |
+| `HEARTH_SECRET_KEY` | generated | 64 hex characters that encrypt integration secrets. If it isn't set, Hearth generates a key and stores it as `secret.key` in the data folder. Back that file up along with the database. |
 
-Everything else (background, glass, greeting, search engine, weather, which disk to show) is under **Settings** in the page itself.
+## How it's organised
 
-## Using it
+- **Manage** (from the avatar menu, or `/manage`) holds what boards are built from:
+  - **Apps:** links with an icon, and an address to check whether each one is up.
+  - **Integrations:** connections to your services, with **Test connection**. Secrets are encrypted at rest and never sent back to the browser.
+  - **Boards, search engines, users, groups** and **server settings**.
+- **Boards** are made of sections: untitled ones, and collapsible categories. Each section holds a grid of items. Press **E** (or the pencil) to edit: drag and resize items, add items and categories, and open an item's settings. Changes save as you go. Each board has its own settings for title, logo, scene, glass, accent, columns, custom CSS and who can see it.
+- **Permissions** work as in Homarr:
+  - Groups hold global permissions, such as creating boards or using all integrations. The **admin** permission covers everything.
+  - Boards and integrations can also be shared with particular users or groups.
+  - A public board can be viewed without logging in. Its items show their data, but nothing can be changed.
+  - Acting through an integration, like pausing a download or switching off ad blocking, needs "interact" access to that integration.
+- **Search:** press Ctrl K (or /) on a board to find apps and boards. Type a search engine's short name and a space to use it, like `g cats`. Overseerr and Jellyseerr can be search engines too.
 
-- **Edit mode:** the pencil button, or press `E`. In edit mode you can drag cards between sections, drag sections by their handle, click a card to change it, and add apps or sections. Press `Esc` or **Done** to leave.
-- **Icons:** type any name from [Dashboard Icons](https://dashboardicons.com) (`jellyfin`, `home-assistant`, `github-light`…) or paste an image address. As you type an app's name, Hearth fills in the matching icon, and the matching integration if there is one.
-- **Search:** press `/`. Typing filters your apps as you go. Press Enter to open the only remaining match, or to search the web with your chosen engine.
-- **Status lights:** Hearth checks each app every 30 seconds (you can change this in Settings). An app counts as up if it answers at all below a server error, so a login page still shows green. Hover the light to see the response time. You can give an app a separate address to check, such as an internal one.
-- **Sections** can be cards or a compact list of links, and either can span the full width of the board.
-- **Backup:** Settings → Download backup saves the board, the settings and the API keys as JSON. Restoring a backup replaces the current board.
+## Integrations and widgets
 
-## Integrations
+Hearth supports all 92 of Homarr's integrations:
 
-Pick one under **Live stats** when editing an app. The API address defaults to the app's address.
+- **Downloads:** qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, aria2, slskd.
+- **The *arrs:** Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Jackett, Bazarr and Sportarr.
+- **Media servers:** Jellyfin, Emby, Plex.
+- **Requests:** Overseerr, Jellyseerr, Seerr.
+- **Ad blocking:** Pi-hole, AdGuard Home, Technitium.
+- **Smart home:** Home Assistant, Homey.
+- **System health:** Proxmox, TrueNAS, Unraid, Synology, OpenMediaVault, Glances, Dash.
+- **Networking:** UniFi, OPNsense, Gluetun, Traefik.
+- **And more:** Uptime Kuma, Immich, Paperless-ngx, Nextcloud, ntfy, Gotify, iCal feeds, and about forty services that feed the **Stats** widget.
 
-| Service | Shows | Needs |
-| --- | --- | --- |
-| Sonarr, Radarr, Lidarr, Readarr | Wanted, queued, library size | API key |
-| Prowlarr | Indexers, enabled | API key |
-| Jellyfin, Emby | Playing, movies, series | API key |
-| Plex | Playing, libraries | Plex token |
-| Tautulli | Streams, transcoding, bandwidth | API key |
-| Overseerr / Jellyseerr | Pending, processing, available requests | API key |
-| qBittorrent | Down and up speed, leeching, torrents | Username and password |
-| Pi-hole (v6) | Queries, blocked, blocked % | App password |
-| AdGuard Home | Queries, blocked, blocked % | Username and password |
-| OrbitWatch | Reading and listening now, latest | Username and password, if set |
+It also has 66 of Homarr's 67 widgets. The one missing is the AI assistant. Find them under **Add item** in edit mode. The kind picker under Manage → Integrations → New integration lists what each integration can show.
 
-Readings are cached for 15 seconds, so several open tabs don't multiply the load. API keys stay on the server: the edit form only shows whether one is saved, and leaving the field empty keeps it.
+Where Hearth differs from Homarr:
+
+- Some pickers that Homarr fills from the service are plain text fields here. These include smart-home entities, Immich albums and Umami websites.
+- Photos from services that need a login are sent inside the widget's data rather than through an image proxy.
+- Homarr's "advanced" full-screen views aren't ported.
+- The interface is English only.
 
 Home servers often use self-signed certificates, so status checks and integrations accept any certificate.
 
-## Header widgets
-
-- **Weather** comes from [Open-Meteo](https://open-meteo.com) and needs no API key. Search for a place in Settings. The place's coordinates are sent to Open-Meteo every 10 minutes.
-- **CPU, memory and disk** are the machine Hearth runs on. In Docker, CPU and memory are the host's, but the disk is whatever is mounted in the container. To show a host drive, mount it read-only (for example `/mnt/storage:/host/storage:ro`) and set **Disk to show** to that path.
+The **Docker containers** widget needs the Docker socket mounted, for example `-v /var/run/docker.sock:/var/run/docker.sock`. Only administrators can see it or use it. The **System disks** widget shows the disks mounted in the container, so mount a host drive read-only to include it.
 
 ## Development
 
