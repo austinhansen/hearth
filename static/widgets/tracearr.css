@@ -1,0 +1,35 @@
+/* The "tracearr" widget. */
+.ta { display: grid; gap: 10px; align-content: start; }
+.ta-sources { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.ta-stat { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px; background: var(--well); min-width: 0; }
+.ta-stat .i { width: 16px; height: 16px; flex: none; color: var(--ink-2); }
+.ta-stat > span { display: grid; min-width: 0; }
+.ta-stat small { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-stat b { font-size: 13.5px; font-weight: 600; }
+.ta-list { display: grid; gap: 6px; }
+.ta-card { position: relative; display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--well); overflow: hidden; }
+.ta-poster { position: absolute; top: 0; right: 0; bottom: 0; width: 50%; background-size: cover; background-position: center right; opacity: 0.25; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to left, black 20%, transparent 100%); mask-image: linear-gradient(to left, black 20%, transparent 100%); }
+.ta-line { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ta-line b { flex: 1; min-width: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-line .i { width: 14px; height: 14px; flex: none; }
+.ta-playing { color: var(--c-green); }
+.ta-paused { color: var(--c-yellow); }
+.ta-badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.ta-pill { padding: 0 7px; border-radius: var(--r-pill); font-size: 11px; white-space: nowrap; color: var(--pill); background: color-mix(in srgb, var(--pill) 16%, transparent); }
+.ta-media { position: relative; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-progress { position: relative; display: flex; align-items: center; gap: 8px; }
+.ta-progress .meter-bar { flex: 1; }
+.ta-progress small { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+.ta-section { display: grid; gap: 4px; }
+.ta-section h4 { margin: 0; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); }
+.ta-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--well); min-width: 0; }
+.ta-sev { flex: none; font-size: 12px; }
+.ta-avatar { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; flex: none; background: rgb(255 255 255 / 0.12); font-size: 11px; }
+.ta-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ta-text { display: grid; flex: 1; min-width: 0; }
+.ta-text b { font-size: 13px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-text small { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-end { display: grid; justify-items: center; gap: 2px; flex: none; }
+.ta-end small { font-size: 11px; color: var(--ink-3); }

@@ -1,0 +1,38 @@
+/* The "mediaRequests-requestList" widget, and the request search sheet it shares with the
+   request stats widget. */
+.mr { display: grid; gap: 8px; }
+.mr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink-3); font-size: 12px; }
+.mr-search { background: var(--well); }
+.mr-empty-search { display: flex; justify-content: center; }
+.mr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mr-item { position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: var(--well); overflow: hidden; }
+.mr-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.2; pointer-events: none; }
+.mr-poster { position: relative; height: 40px; width: auto; border-radius: 6px; flex: none; }
+.mr-body { position: relative; display: grid; gap: 2px; flex: 1; min-width: 0; }
+.mr-top, .mr-bottom { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mr-top { font-size: 12px; color: var(--ink-2); }
+.mr-source { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mr-user { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; }
+.mr-user img { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; flex: none; }
+.mr-user-name { color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mr-title { flex: 1; min-width: 0; font-weight: 650; font-size: 13.5px; color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.mr-title:hover, a.mr-user-name:hover { text-decoration: underline; }
+.mr-pill { flex: none; padding: 1px 7px; border-radius: var(--r-pill); font-size: 11px; white-space: nowrap; color: var(--pill); background: color-mix(in srgb, var(--pill) 16%, transparent); }
+.mr-decide { display: flex; gap: 4px; flex: none; }
+.mr-decide .approve { color: var(--c-green); background: color-mix(in srgb, var(--c-green) 16%, transparent); }
+.mr-decide .decline { color: var(--c-red); background: color-mix(in srgb, var(--c-red) 16%, transparent); }
+.mr-empty { display: grid; gap: 4px; place-content: center; text-align: center; min-height: 80px; }
+.tiny .mr-item, .narrow .mr-item { gap: 6px; }
+
+.mr-search-bar { display: flex; gap: 8px; }
+.mr-search-bar input { flex: 1; }
+.mr-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 55vh; overflow: auto; }
+.mr-result { display: flex; align-items: flex-start; gap: 12px; padding: 8px; border-radius: 10px; background: var(--well); }
+.mr-result img, .mr-poster-pad { width: 54px; height: 80px; border-radius: 6px; object-fit: cover; flex: none; background: rgb(255 255 255 / 0.06); }
+.mr-result > div { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.mr-result a { color: var(--ink); text-decoration: none; }
+.mr-result small { color: var(--ink-3); font-size: 12px; }
+.mr-result p { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mr-result .button, .mr-done { flex: none; align-self: center; }
+.mr-done { display: inline-flex; align-items: center; gap: 4px; color: var(--c-green); }
+.mr-done .i { width: 14px; height: 14px; }
