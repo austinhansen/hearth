@@ -1026,4 +1026,27 @@ pub const DEFS: &[Def] = &[
         default_url: "",
         http_auth: HttpAuth::None,
     },
+    // --- Hearth extras: not in Homarr. Keep these when regenerating this file. ---------------
+    Def {
+        kind: "tautulli",
+        name: "Tautulli",
+        icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/webp/tautulli.webp",
+        secrets: &[&["apiKey"]],
+        optional_secrets: &[],
+        categories: &["mediaService", "mediaMonitoring"],
+        default_port: 8181,
+        default_url: "",
+        http_auth: HttpAuth::Query { name: "apikey", secret: "apiKey" },
+    },
+    Def {
+        kind: "orbitWatch",
+        name: "OrbitWatch",
+        icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/png/bookorbit.png",
+        secrets: &[&[], &["username", "password"]],
+        optional_secrets: &[],
+        categories: &["mediaMonitoring"],
+        default_port: 8787,
+        default_url: "",
+        http_auth: HttpAuth::Modes(&[(&[], HttpAuth::None), (&["username", "password"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" })]),
+    },
 ];

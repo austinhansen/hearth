@@ -76,6 +76,7 @@ pub mod ical;
 pub mod anchor;
 pub mod truenas;
 pub mod synology;
+pub mod tautulli;
 pub mod unraid;
 pub mod coolify;
 pub mod immich;
@@ -97,6 +98,7 @@ pub mod wazuh;
 pub mod wud;
 pub mod llamacpp;
 pub mod mock;
+pub mod orbitwatch;
 
 use super::Registry;
 
@@ -194,4 +196,6 @@ pub fn register_all(r: &mut Registry) {
     wud::register(r);
     llamacpp::register(r);
     mock::register(r);
+    orbitwatch::register(r);
+    tautulli::register(r);
 }
