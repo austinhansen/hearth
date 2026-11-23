@@ -1,0 +1,25 @@
+.anchor-note { height: 100%; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden; }
+.anchor-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.anchor-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.anchor-titles small { color: var(--ink-3); }
+.anchor-title { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anchor-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
+.anchor-tag { font-size: 11px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--well); color: var(--ink-2); }
+.anchor-body { flex: 1; min-height: 0; overflow: auto; font-size: 13.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.anchor-doc > :first-child { margin-top: 0; }
+.anchor-doc p, .anchor-doc ul, .anchor-doc ol, .anchor-doc blockquote, .anchor-doc pre { margin: 0 0 4px; }
+.anchor-doc ul, .anchor-doc ol { padding-left: 1.3em; }
+.anchor-doc ul.checklist { list-style: none; padding-left: 0.2em; }
+.anchor-doc blockquote { border-left: 3px solid var(--edge); padding-left: 8px; color: var(--ink-3); }
+.anchor-doc pre { background: var(--well); padding: 6px 8px; border-radius: 8px; white-space: pre-wrap; }
+.anchor-doc h3, .anchor-doc h4, .anchor-doc h5, .anchor-doc h6 { margin: 4px 0; color: var(--ink); }
+.anchor-doc a { color: var(--accent); }
+.anchor-note.editing { gap: 6px; }
+.anchor-title-input { width: 100%; }
+.anchor-editor { flex: 1; min-height: 60px; width: 100%; resize: none; }
+.anchor-warn { color: var(--ink-3); }
+.anchor-pick { height: 100%; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.anchor-list { list-style: none; margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.anchor-list li { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; background: var(--well); min-width: 0; }
+.anchor-list li b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.anchor-list code { font-size: 11px; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }

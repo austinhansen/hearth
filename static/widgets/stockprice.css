@@ -1,0 +1,15 @@
+.stock { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 2px; min-width: 0; overflow: hidden; --trend: var(--ink-3); }
+.stock.trend-up { --trend: var(--up); }
+.stock.trend-down { --trend: var(--down); }
+.stock-top, .stock-mid { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.stock-symbol { display: flex; gap: 4px; align-items: baseline; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-arrow { color: var(--trend); }
+.stock-change { color: var(--trend); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 65%; font-variant-numeric: tabular-nums; }
+.stock-price-col { display: flex; flex-direction: column; min-width: 0; }
+.stock-name { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-price { font-size: clamp(16px, 7cqmin + 10px, 32px); font-weight: 700; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-range { color: var(--ink-3); white-space: nowrap; }
+.stock-chart { min-height: 0; }
+.stock-chart svg { display: block; width: 100%; height: 100%; }
+.stock-chart .line { fill: none; stroke: var(--trend); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.stock-chart .area { fill: color-mix(in srgb, var(--trend) 22%, transparent); stroke: none; }
