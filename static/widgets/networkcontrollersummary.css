@@ -1,0 +1,29 @@
+/* networkControllerSummary and networkControllerStatus */
+.ncs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; align-content: center; height: 100%; }
+.ncs-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ncs-row .ncs-name { font-weight: 500; white-space: nowrap; }
+.ncs-row small { color: var(--ink-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ncs-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--down); box-shadow: 0 0 0 3px color-mix(in srgb, var(--down) 22%, transparent); }
+.ncs-dot.up { background: var(--up); box-shadow: 0 0 0 3px color-mix(in srgb, var(--up) 22%, transparent); }
+.ncs-cards { display: grid; gap: 10px; }
+.ncs-card { display: grid; gap: 8px; }
+.ncs-card header b { font-size: 14px; }
+.ncs-matrix { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.ncs-cell { padding: 8px 10px; border-radius: var(--r-pill); background: var(--well); display: grid; gap: 4px; }
+.ncs-cell-head { display: flex; align-items: center; gap: 8px; }
+.ncs-cell dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; font-size: 12px; }
+.ncs-cell dt { color: var(--ink-3); }
+.ncs-cell dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+.ncst { display: flex; align-items: center; justify-content: center; gap: 14px; height: 100%; }
+.ncst .i { width: 34px; height: 34px; color: var(--ink-2); }
+.ncst-figures { display: flex; gap: 16px; }
+.ncst-figure { display: grid; justify-items: center; }
+.ncst-figure b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ncst-figure span { font-size: 12px; color: var(--ink-3); }
+.ncst-title { font-size: 12px; color: var(--ink-2); }
+.short .ncst .i { width: 24px; height: 24px; }
+.short .ncst-figure b { font-size: 18px; }
+.tiny .ncst { flex-direction: column; gap: 2px; }
+.tiny .ncst .i, .tiny .ncst-title { display: none; }
+.tiny .ncst-figures { gap: 10px; }

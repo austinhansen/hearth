@@ -1,0 +1,29 @@
+/* speedtestTracker */
+.speedtest { display: grid; gap: 10px; height: 100%; overflow: auto; align-content: start; }
+.st-sources { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-section { display: grid; gap: 6px; }
+.st-section header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.st-section header span { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+.st-section header small { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 6px; }
+.st-tile { position: relative; display: grid; gap: 1px; padding: 8px 10px; border-radius: var(--r-pill); background: var(--well); overflow: hidden; }
+.st-tile .i { position: absolute; right: 6px; top: 6px; width: 16px; height: 16px; opacity: 0.6; }
+.st-tile b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-tile span { font-size: 11.5px; color: var(--ink-3); }
+.st-tile.down .i { color: #5aa9ff; }
+.st-tile.up .i { color: #4fd1c5; }
+.st-tile.ping .i { color: #f0a35a; }
+.st-tile.good .i { color: var(--up); }
+.st-tile.bad .i { color: var(--down); }
+.st-chart { display: grid; gap: 2px; }
+.st-chart svg { width: 100%; height: 70px; display: block; }
+.st-chart polyline { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.st-chart polyline.down { stroke: #5aa9ff; }
+.st-chart polyline.up { stroke: #4fd1c5; }
+.st-chart polyline.ping { stroke: #f0a35a; }
+.st-legend { display: flex; gap: 10px; font-size: 11px; color: var(--ink-3); }
+.st-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.st-legend span.down::before { background: #5aa9ff; }
+.st-legend span.up::before { background: #4fd1c5; }
+.st-legend span.ping::before { background: #f0a35a; }
+.st-legend small { margin-left: auto; }

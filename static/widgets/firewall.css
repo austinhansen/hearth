@@ -1,0 +1,35 @@
+/* firewall */
+.firewall { display: grid; gap: 8px; height: 100%; overflow: auto; align-content: start; }
+.fw-panels { display: grid; gap: 10px; }
+.firewall.wide .fw-panels { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.fw-panel { display: grid; gap: 8px; }
+.firewall.wide .fw-panel { padding: 8px; border-radius: var(--r-pill); background: var(--well); }
+.fw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.fw-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-select { min-width: 0; max-width: 60%; font: inherit; font-size: 13px; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--r-pill); padding: 3px 6px; }
+.fw-version { flex: none; font-size: 11.5px; color: var(--ink-2); border: 1px solid var(--edge); border-radius: var(--r-pill); padding: 1px 7px; }
+.fw-rings { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.fw-ring { position: relative; width: 84px; height: 84px; }
+.fw-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.fw-ring circle { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+.fw-ring .track { stroke: rgb(255 255 255 / 0.12); }
+.fw-ring .bar { stroke: var(--up); transition: stroke-dasharray 0.5s ease; }
+.fw-ring.warning .bar { stroke: #e6b450; }
+.fw-ring.critical .bar { stroke: var(--down); }
+.fw-ring-label { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.15; }
+.fw-ring-label b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.fw-ring-label span { font-size: 11px; color: var(--ink-3); }
+.narrow .fw-ring { width: 64px; height: 64px; }
+.narrow .fw-ring-label b { font-size: 11.5px; }
+.fw-ifaces summary { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); cursor: pointer; list-style: none; }
+.fw-ifaces summary::-webkit-details-marker { display: none; }
+.fw-ifaces summary .i { width: 14px; height: 14px; }
+.fw-ifaces[open] summary { margin-bottom: 4px; }
+.fw-iface { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 2px 0; }
+.fw-iface-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
+.fw-tx, .fw-rx { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fw-tx { color: var(--up); }
+.fw-rx { color: #e6b450; }
+.fw-tx .i, .fw-rx .i { width: 12px; height: 12px; }
+.fw-ifaces .widget-note { font-size: 12px; }
+.fw-partial { margin: 0; font-size: 12px; color: #ffc2ca; }
