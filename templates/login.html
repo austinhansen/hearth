@@ -1,17 +1,12 @@
 {% extends "base.html" %}
-
-{% block title %}Log in · {{ l.title }}{% endblock %}
-
 {% block body %}
-<main class="page login-page">
+<main class="page center-page">
   <form class="login glass" method="post" action="/login">
-    <h1>{{ l.title }}</h1>
-    <label class="field">
-      <span>Password</span>
-      <input type="password" name="password" required autofocus autocomplete="current-password">
-    </label>
+    <h1>Log in</h1>
+    <label class="field"><span>Username</span><input name="name" required autocomplete="username" autofocus></label>
+    <label class="field"><span>Password</span><input type="password" name="password" required autocomplete="current-password"></label>
     {%- if error %}
-    <p class="form-error" role="alert">That password isn't right. It's the one set as HEARTH_PASSWORD.</p>
+    <p class="form-error" role="alert">That username and password don't match. Check both and try again.</p>
     {%- endif %}
     <button class="button primary">Log in</button>
     <a class="quiet" href="/">Back to the board</a>

@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="{{ l.scene.base }}">
-<title>{% block title %}{{ l.title }}{% endblock %}</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>{{ l.title }}</title>
+<link rel="icon" href="{{ l.favicon }}">
 <link rel="preload" href="/assets/vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/vendor/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/app.css?v={{ l.v }}">
+{% block head %}{% endblock %}
+{%- if !l.custom_css.is_empty() %}
+<style>{{ l.custom_css|safe }}</style>
+{%- endif %}
 </head>
 <body class="{% block body_class %}{% endblock %}" style="{{ l.vars }}">
 <div class="scene" data-scene="{{ l.scene.id }}" aria-hidden="true">
@@ -24,7 +28,8 @@
   <div class="layer grain"></div>
 </div>
 {% block body %}{% endblock %}
-<script src="/assets/app.js?v={{ l.v }}" defer></script>
+<div class="toast glass" data-toast role="status" aria-live="polite" hidden></div>
+<script src="/assets/hearth.js?v={{ l.v }}"></script>
 {% block scripts %}{% endblock %}
 {%- if l.dev_reload %}
 <script>

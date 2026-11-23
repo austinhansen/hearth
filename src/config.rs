@@ -4,39 +4,25 @@ use std::path::PathBuf;
 #[derive(Clone)]
 pub struct Config {
     pub bind: String,
-    /// Where Hearth keeps its SQLite database and uploaded backgrounds.
+    /// Where Hearth keeps its SQLite database, secret key and uploaded images.
     pub data_dir: PathBuf,
-    /// With a password set, changing the board needs a login.
-    pub password: Option<String>,
-    /// Require the login to see the board at all (needs `password`).
-    pub private: bool,
+    /// 64 hex characters to encrypt integration secrets with; generated if unset.
+    pub secret_key: Option<String>,
 }
 
 fn var(name: &str) -> Option<String> {
-    env::var(name)
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-}
-
-fn flag(name: &str) -> bool {
-    var(name).is_some_and(|v| !matches!(v.to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
+    env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
-        let password = var("HEARTH_PASSWORD");
-        let private = flag("HEARTH_PRIVATE");
-        if private && password.is_none() {
-            return Err("HEARTH_PRIVATE needs HEARTH_PASSWORD to be set".into());
+        if var("HEARTH_PASSWORD").is_some() {
+            eprintln!("hearth: HEARTH_PASSWORD is no longer used; create users under Manage instead");
         }
         Ok(Config {
             bind: var("HEARTH_BIND").unwrap_or_else(|| "0.0.0.0:7575".into()),
-            data_dir: var("HEARTH_DATA_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("data")),
-            password,
-            private,
+            data_dir: var("HEARTH_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data")),
+            secret_key: var("HEARTH_SECRET_KEY"),
         })
     }
 }

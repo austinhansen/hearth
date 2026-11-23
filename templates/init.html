@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="page center-page">
+  <form class="login glass" data-init>
+    <h1>Welcome to Hearth</h1>
+    <p class="hint">Create the administrator account. You can add more people, and decide what each can see and change, under Manage.</p>
+    <label class="field"><span>Username</span><input name="username" required minlength="2" maxlength="40" autocomplete="username" autofocus></label>
+    <label class="field"><span>Password</span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <label class="field"><span>Password again</span><input type="password" name="confirm" required minlength="8" autocomplete="new-password"></label>
+    <p class="form-error" data-error role="alert" hidden></p>
+    <button class="button primary">Create account</button>
+  </form>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelector("[data-init]").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const err = document.querySelector("[data-error]");
+  if (f.password.value !== f.confirm.value) { err.textContent = "The passwords don't match."; err.hidden = false; return; }
+  try {
+    await Hearth.api("POST", "/api/init", { username: f.username.value, password: f.password.value });
+    location.href = "/";
+  } catch (x) { err.textContent = x.message; err.hidden = false; }
+});
+</script>
+{% endblock %}

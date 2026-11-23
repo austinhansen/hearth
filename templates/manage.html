@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block body_class %}manage-page{% endblock %}
+{% block body %}
+<div id="app" class="page manage-shell"></div>
+<script type="application/json" id="hearth-data">{{ data|safe }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="/assets/manage.js?v={{ l.v }}"></script>
+{% endblock %}

@@ -1,22 +1,23 @@
 mod assets;
 mod auth;
-mod board;
+mod boards;
+mod catalog;
 mod config;
+mod crypto;
+mod db;
 mod integrations;
-mod pages;
+mod people;
+mod permissions;
 mod scenes;
-mod settings;
 mod status;
+mod system;
 mod web;
 mod widgets;
 
-use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
-
-#[tokio::main(flavor = "current_thread")]
+#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() {
     if let Err(e) = run().await {
         eprintln!("hearth: {e}");
@@ -26,55 +27,47 @@ async fn main() {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = config::Config::from_env()?;
-
     std::fs::create_dir_all(&cfg.data_dir)
         .map_err(|e| format!("can't create data folder {}: {e}", cfg.data_dir.display()))?;
-    let db_path = cfg.data_dir.join("hearth.db");
-    let opts = SqliteConnectOptions::from_str(&format!("sqlite://{}", db_path.display()))?
-        .create_if_missing(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .synchronous(SqliteSynchronous::Normal)
-        .foreign_keys(true)
-        .busy_timeout(Duration::from_secs(5));
-    let pool = SqlitePoolOptions::new().max_connections(4).connect_with(opts).await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
-
-    let settings = Arc::new(settings::Store::load(pool.clone()).await?);
+    let pool = db::open(&cfg.data_dir).await?;
+    let secrets = crypto::SecretBox::load(&cfg.data_dir, cfg.secret_key.as_deref())?;
+    people::ensure_builtin_groups(&pool).await?;
+    catalog::seed_search_engines(&pool).await?;
 
     // Home servers often use self-signed certificates, so don't insist on valid ones for
     // status checks and integrations.
     let client = reqwest::Client::builder()
         .user_agent(concat!("Hearth/", env!("CARGO_PKG_VERSION")))
-        .timeout(Duration::from_secs(8))
-        .connect_timeout(Duration::from_secs(4))
+        .timeout(Duration::from_secs(10))
+        .connect_timeout(Duration::from_secs(5))
         .danger_accept_invalid_certs(true)
         .redirect(reqwest::redirect::Policy::limited(4))
         .build()?;
 
     let status = Arc::new(status::Status::default());
-    status::spawn(pool.clone(), settings.clone(), status.clone(), client.clone());
+    let interval: u64 = db::get_setting(&pool, "statusInterval").await?.unwrap_or(30);
+    status::spawn(pool.clone(), Duration::from_secs(interval.clamp(10, 3600)), status.clone(), client.clone());
+
+    // Touch the registries so a broken definition fails at startup, not on first use.
+    let _ = (&*integrations::REGISTRY, &*widgets::REGISTRY);
 
     let state = Arc::new(web::AppState {
-        pool,
-        settings,
+        pool: pool.clone(),
+        cfg: cfg.clone(),
+        secrets,
         status,
         client,
-        integrations: integrations::Cache::default(),
-        weather: widgets::WeatherCache::default(),
-        machine: widgets::Machine::default(),
-        cfg: cfg.clone(),
+        machine: system::Machine::default(),
     });
 
     let listener = tokio::net::TcpListener::bind(&cfg.bind)
         .await
         .map_err(|e| format!("can't listen on {}: {e}", cfg.bind))?;
     eprintln!("hearth: serving on http://{}", cfg.bind);
-    if cfg.password.is_none() {
-        eprintln!("hearth: no HEARTH_PASSWORD set, so anyone who can reach this page can change the board");
+    if people::user_count(&pool).await? == 0 {
+        eprintln!("hearth: no users yet; open the page to create the first administrator");
     }
-    axum::serve(listener, web::router(state))
-        .with_graceful_shutdown(shutdown())
-        .await?;
+    axum::serve(listener, web::router(state)).with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }
 

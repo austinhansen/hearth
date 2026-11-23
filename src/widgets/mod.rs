@@ -1,0 +1,367 @@
+//! Widgets: what an item on a board shows. Each kind lives in its own module, which
+//! registers a definition (name, size, options, accepted integrations) and, if it needs
+//! the server, a data loader and an action handler. The matching renderer is
+//! `static/widgets/<kind>.js`.
+//!
+//! Kinds and option keys follow Homarr's (packages/widgets/src), so the two stay easy to
+//! compare.
+
+pub mod kinds;
+
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
+
+use futures::future::join_all;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::auth::Viewer;
+use crate::integrations::{self, BoxFut, Ctx};
+use crate::permissions::Access;
+use crate::web::AppState;
+
+// --- definitions -------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetDef {
+    pub kind: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+    /// Icon name in the client's icon set (see static/icons.js).
+    pub icon: &'static str,
+    /// Integration kinds this widget can show. Empty for widgets that use none.
+    pub integrations: Vec<&'static str>,
+    pub integrations_required: bool,
+    pub max_integrations: Option<usize>,
+    /// Default and minimum size in grid cells (width, height).
+    pub size: (u32, u32),
+    pub min_size: (u32, u32),
+    /// How often the board refreshes server data, in seconds. 0 means no server data.
+    pub refresh: u32,
+    pub options: Vec<Opt>,
+}
+
+impl WidgetDef {
+    pub fn new(kind: &'static str, name: &'static str, icon: &'static str) -> Self {
+        WidgetDef {
+            kind,
+            name,
+            description: "",
+            icon,
+            integrations: Vec::new(),
+            integrations_required: false,
+            max_integrations: None,
+            size: (2, 2),
+            min_size: (1, 1),
+            refresh: 0,
+            options: Vec::new(),
+        }
+    }
+    pub fn describe(mut self, d: &'static str) -> Self {
+        self.description = d;
+        self
+    }
+    pub fn size(mut self, w: u32, h: u32) -> Self {
+        self.size = (w, h);
+        self
+    }
+    pub fn min(mut self, w: u32, h: u32) -> Self {
+        self.min_size = (w, h);
+        self
+    }
+    pub fn refresh(mut self, secs: u32) -> Self {
+        self.refresh = secs;
+        self
+    }
+    /// Accept these integration kinds (and require at least one).
+    pub fn integrations(mut self, kinds: &[&'static str]) -> Self {
+        self.integrations = kinds.to_vec();
+        self.integrations_required = true;
+        self
+    }
+    /// Accept every integration in these categories.
+    pub fn integration_categories(mut self, categories: &[&str]) -> Self {
+        self.integrations = integrations::defs::DEFS
+            .iter()
+            .filter(|d| d.categories.iter().any(|c| categories.contains(c)))
+            .map(|d| d.kind)
+            .collect();
+        self.integrations_required = true;
+        self
+    }
+    pub fn optional_integrations(mut self) -> Self {
+        self.integrations_required = false;
+        self
+    }
+    pub fn max_integrations(mut self, n: usize) -> Self {
+        self.max_integrations = Some(n);
+        self
+    }
+    pub fn opt(mut self, o: Opt) -> Self {
+        self.options.push(o);
+        self
+    }
+
+    /// Options as saved, with defaults filled in and unknown keys dropped.
+    pub fn resolve_options(&self, saved: &Value) -> Value {
+        let mut out = Map::new();
+        for o in &self.options {
+            let v = saved.get(o.key).filter(|v| !v.is_null()).cloned().unwrap_or_else(|| o.default.clone());
+            out.insert(o.key.to_string(), v);
+        }
+        Value::Object(out)
+    }
+}
+
+/// One option in a widget's settings form.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opt {
+    pub key: &'static str,
+    pub label: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub help: &'static str,
+    pub default: Value,
+    #[serde(flatten)]
+    pub input: Input,
+    /// Show only when another (switch) option is on: the key of that option.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "input", rename_all = "camelCase")]
+pub enum Input {
+    Switch,
+    Text,
+    Textarea,
+    Number { min: f64, max: f64, step: f64 },
+    Slider { min: f64, max: f64, step: f64 },
+    Select { choices: Vec<(String, String)> },
+    MultiSelect { choices: Vec<(String, String)> },
+    /// A list of free-text values (feed URLs, …).
+    MultiText,
+    /// A place, picked by name: `{ name, latitude, longitude }`.
+    Location,
+    /// One app from the catalogue (its id).
+    App,
+    /// An ordered list of apps (ids).
+    Apps,
+    /// An IANA time zone name.
+    Timezone,
+    /// A date and time (ISO 8601).
+    DateTime,
+}
+
+impl Opt {
+    fn new(key: &'static str, label: &'static str, input: Input, default: Value) -> Self {
+        Opt { key, label, help: "", default, input, when: None }
+    }
+    pub fn switch(key: &'static str, label: &'static str, default: bool) -> Self {
+        Self::new(key, label, Input::Switch, json!(default))
+    }
+    pub fn text(key: &'static str, label: &'static str, default: &str) -> Self {
+        Self::new(key, label, Input::Text, json!(default))
+    }
+    pub fn textarea(key: &'static str, label: &'static str, default: &str) -> Self {
+        Self::new(key, label, Input::Textarea, json!(default))
+    }
+    pub fn number(key: &'static str, label: &'static str, default: f64, min: f64, max: f64) -> Self {
+        Self::new(key, label, Input::Number { min, max, step: 1.0 }, json!(default))
+    }
+    pub fn slider(key: &'static str, label: &'static str, default: f64, min: f64, max: f64, step: f64) -> Self {
+        Self::new(key, label, Input::Slider { min, max, step }, json!(default))
+    }
+    pub fn select(key: &'static str, label: &'static str, default: &str, choices: &[(&str, &str)]) -> Self {
+        let choices = choices.iter().map(|(v, l)| (v.to_string(), l.to_string())).collect();
+        Self::new(key, label, Input::Select { choices }, json!(default))
+    }
+    pub fn multi_select(key: &'static str, label: &'static str, default: &[&str], choices: &[(&str, &str)]) -> Self {
+        let choices = choices.iter().map(|(v, l)| (v.to_string(), l.to_string())).collect();
+        Self::new(key, label, Input::MultiSelect { choices }, json!(default))
+    }
+    pub fn multi_text(key: &'static str, label: &'static str) -> Self {
+        Self::new(key, label, Input::MultiText, json!([]))
+    }
+    pub fn location(key: &'static str, label: &'static str) -> Self {
+        Self::new(key, label, Input::Location, json!({ "name": "Paris", "latitude": 48.85341, "longitude": 2.3488 }))
+    }
+    pub fn app(key: &'static str, label: &'static str) -> Self {
+        Self::new(key, label, Input::App, Value::Null)
+    }
+    pub fn apps(key: &'static str, label: &'static str) -> Self {
+        Self::new(key, label, Input::Apps, json!([]))
+    }
+    pub fn timezone(key: &'static str, label: &'static str, default: &str) -> Self {
+        Self::new(key, label, Input::Timezone, json!(default))
+    }
+    pub fn date_time(key: &'static str, label: &'static str) -> Self {
+        Self::new(key, label, Input::DateTime, Value::Null)
+    }
+    pub fn help(mut self, h: &'static str) -> Self {
+        self.help = h;
+        self
+    }
+    pub fn when(mut self, switch_key: &'static str) -> Self {
+        self.when = Some(switch_key);
+        self
+    }
+}
+
+// --- running a widget ------------------------------------------------------------------------
+
+/// An integration attached to the item being loaded.
+pub struct Attached {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub ctx: Ctx,
+    /// May this viewer act on it (pause downloads, toggle blocking, …)?
+    pub interact: bool,
+}
+
+/// Everything a widget's data loader or action handler gets.
+pub struct WidgetCtx {
+    pub st: Arc<AppState>,
+    pub viewer: Viewer,
+    /// The saved item, when there is one (previews of unsaved items have none).
+    pub item_id: Option<String>,
+    pub board_id: String,
+    pub board_access: Access,
+    /// Options with defaults applied.
+    pub options: Value,
+    pub integrations: Vec<Attached>,
+}
+
+/// One integration's part of a widget's data: the result or what went wrong.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PerIntegration<T: Serialize> {
+    pub integration: IntegrationRef,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<T>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct IntegrationRef {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub interact: bool,
+}
+
+impl WidgetCtx {
+    pub fn opt_bool(&self, key: &str) -> bool {
+        self.options[key].as_bool().unwrap_or(false)
+    }
+    pub fn opt_f64(&self, key: &str) -> f64 {
+        self.options[key].as_f64().unwrap_or(0.0)
+    }
+    pub fn opt_str(&self, key: &str) -> &str {
+        self.options[key].as_str().unwrap_or("")
+    }
+
+    /// Run `f` for each attached integration that has the capability in `map`, all at once,
+    /// caching each result for `ttl`. `cache_key` distinguishes different arguments.
+    pub async fn each<F, T>(
+        &self,
+        map: &'static HashMap<&'static str, F>,
+        cache_key: &str,
+        ttl: std::time::Duration,
+        call: impl Fn(&F, Ctx) -> BoxFut<T>,
+    ) -> Vec<PerIntegration<T>>
+    where
+        T: Serialize + serde::de::DeserializeOwned,
+    {
+        let futs = self.integrations.iter().map(|a| {
+            let r = IntegrationRef { id: a.id.clone(), name: a.name.clone(), kind: a.kind.clone(), interact: a.interact };
+            let fut = map.get(a.kind.as_str()).map(|f| call(f, a.ctx.clone()));
+            let key = format!("{}:{cache_key}", a.id);
+            async move {
+                let Some(fut) = fut else {
+                    return PerIntegration { integration: r, data: None, error: Some("This integration can't show this widget.".into()) };
+                };
+                match integrations::cached(key, ttl, fut).await {
+                    Ok(d) => PerIntegration { integration: r, data: Some(d), error: None },
+                    Err(e) => PerIntegration { integration: r, data: None, error: Some(e.to_string()) },
+                }
+            }
+        });
+        join_all(futs).await
+    }
+
+    /// The attached integration an action targets, if this viewer may act on it.
+    pub fn for_action(&self, integration_id: &str) -> Result<&Attached, String> {
+        let a = self
+            .integrations
+            .iter()
+            .find(|a| a.id == integration_id)
+            .ok_or("That integration isn't part of this widget.")?;
+        if !a.interact {
+            return Err("You don't have permission to control this integration.".into());
+        }
+        Ok(a)
+    }
+}
+
+pub type DataFn = fn(Arc<WidgetCtx>) -> futures::future::BoxFuture<'static, Result<Value, String>>;
+pub type ActionFn = fn(Arc<WidgetCtx>, Value) -> futures::future::BoxFuture<'static, Result<Value, String>>;
+
+#[derive(Default)]
+pub struct Registry {
+    pub defs: Vec<WidgetDef>,
+    pub data: HashMap<&'static str, DataFn>,
+    pub actions: HashMap<&'static str, ActionFn>,
+}
+
+impl Registry {
+    pub fn def(&self, kind: &str) -> Option<&WidgetDef> {
+        self.defs.iter().find(|d| d.kind == kind)
+    }
+    pub fn add(&mut self, d: WidgetDef) {
+        self.defs.push(d);
+    }
+}
+
+pub static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
+    let mut r = Registry::default();
+    kinds::register_all(&mut r);
+    r.defs.sort_by_key(|d| d.name);
+    r
+});
+
+/// Serialize any result for a widget's data.
+pub fn to_value<T: Serialize>(t: T) -> Result<Value, String> {
+    serde_json::to_value(t).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_builds_and_kinds_are_unique() {
+        let r = &*REGISTRY;
+        let mut kinds: Vec<_> = r.defs.iter().map(|d| d.kind).collect();
+        kinds.sort();
+        let before = kinds.len();
+        kinds.dedup();
+        assert_eq!(before, kinds.len(), "duplicate widget kind");
+        for d in &r.defs {
+            for k in &d.integrations {
+                assert!(integrations::def(k).is_some(), "{} names unknown integration {k}", d.kind);
+            }
+        }
+    }
+
+    #[test]
+    fn options_resolve_with_defaults() {
+        let d = WidgetDef::new("t", "T", "x").opt(Opt::switch("a", "A", true)).opt(Opt::text("b", "B", "x"));
+        let v = d.resolve_options(&json!({ "b": "y", "junk": 1 }));
+        assert_eq!(v, json!({ "a": true, "b": "y" }));
+    }
+}

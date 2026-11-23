@@ -1,4 +1,5 @@
-//! Checks in the background whether each app answers, for the coloured dot on its card.
+//! Checks in the background whether each app in the catalogue answers, for the coloured
+//! light on app items.
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -9,8 +10,7 @@ use sqlx::SqlitePool;
 use tokio::sync::Notify;
 use tokio::task::JoinSet;
 
-use crate::board;
-use crate::settings::Store;
+use crate::catalog;
 
 #[derive(Clone, Serialize)]
 pub struct Ping {
@@ -25,13 +25,13 @@ pub struct Ping {
 
 #[derive(Default)]
 pub struct Status {
-    results: RwLock<HashMap<i64, Ping>>,
+    results: RwLock<HashMap<String, Ping>>,
     /// Wakes the checker early, e.g. right after an app is added.
     pub wake: Notify,
 }
 
 impl Status {
-    pub fn snapshot(&self) -> HashMap<i64, Ping> {
+    pub fn snapshot(&self) -> HashMap<String, Ping> {
         self.results.read().unwrap().clone()
     }
 }
@@ -66,10 +66,11 @@ pub async fn check(client: &reqwest::Client, url: &str) -> Ping {
     }
 }
 
-pub fn spawn(pool: SqlitePool, settings: Arc<Store>, status: Arc<Status>, client: reqwest::Client) {
+/// Check every app in the catalogue every `every`, or sooner when woken.
+pub fn spawn(pool: SqlitePool, every: Duration, status: Arc<Status>, client: reqwest::Client) {
     tokio::spawn(async move {
         loop {
-            match board::apps(&pool).await {
+            match catalog::apps(&pool).await {
                 Ok(apps) => {
                     let mut set = JoinSet::new();
                     for app in apps {
@@ -84,9 +85,8 @@ pub fn spawn(pool: SqlitePool, settings: Arc<Store>, status: Arc<Status>, client
                     }
                     *status.results.write().unwrap() = fresh;
                 }
-                Err(e) => eprintln!("hearth: status check couldn't read the board: {e}"),
+                Err(e) => eprintln!("hearth: status check couldn't read the apps: {e}"),
             }
-            let every = Duration::from_secs(settings.get().status_seconds as u64);
             tokio::select! {
                 () = tokio::time::sleep(every) => {}
                 () = status.wake.notified() => {}
