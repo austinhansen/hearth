@@ -105,8 +105,11 @@ pub fn router(state: Arc<AppState>) -> Router {
     router.fallback(pages::not_found).layer(CompressionLayer::new()).with_state(state)
 }
 
+/// Changes must carry `X-Hearth`. Reads don't need it: they change nothing, and a cross-site
+/// page can't read the answer anyway.
 async fn require_header(req: Request, next: Next) -> Response {
-    if req.headers().get("x-hearth").is_none() {
+    let reads = matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD);
+    if !reads && req.headers().get("x-hearth").is_none() {
         return ApiError::new(StatusCode::FORBIDDEN, "Missing X-Hearth header.").into_response();
     }
     next.run(req).await
