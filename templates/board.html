@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block body %}
+<div class="page" data-page="board" data-new-tab="{{ new_tab }}">
+  <header class="top">
+    <div class="hello">
+      {%- if s.greeting %}
+      <p class="greeting" data-greeting data-name="{{ s.name }}">&#8203;</p>
+      {%- endif %}
+      <p class="clock">
+        <time class="time" data-clock data-24h="{{ s.clock_24h }}">&#8203;</time>
+        <span class="date" data-date></span>
+      </p>
+    </div>
+
+    <div class="glance">
+      {%- if s.weather_ready() %}
+      <div class="glass chip weather" data-weather hidden>
+        <span class="wx-icon" data-wx-icon></span>
+        <span class="wx-text">
+          <span class="wx-temp" data-wx-temp></span>
+          <span class="wx-meta" data-wx-meta></span>
+        </span>
+      </div>
+      {%- endif %}
+      {%- if s.resources %}
+      <div class="glass chip meters" data-system hidden>
+        <span class="meter" data-meter="cpu"><span class="meter-label">CPU</span><span class="meter-value"></span><span class="meter-bar"><i></i></span></span>
+        <span class="meter" data-meter="mem"><span class="meter-label">Memory</span><span class="meter-value"></span><span class="meter-bar"><i></i></span></span>
+        <span class="meter" data-meter="disk"><span class="meter-label">Disk</span><span class="meter-value"></span><span class="meter-bar"><i></i></span></span>
+      </div>
+      {%- endif %}
+    </div>
+
+    <nav class="tools" aria-label="Board">
+      {%- if can_edit %}
+      <button type="button" class="glass round" data-edit-toggle aria-pressed="false" title="Edit the board (E)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
+        <span class="sr">Edit the board</span>
+      </button>
+      <a class="glass round" href="/settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
+        <span class="sr">Settings</span>
+      </a>
+      {%- endif %}
+      {%- if can_log_in %}
+      <a class="glass round" href="/login" title="Log in to change the board">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg>
+        <span class="sr">Log in</span>
+      </a>
+      {%- endif %}
+      {%- if logged_in %}
+      <form method="post" action="/logout">
+        <button class="glass round" title="Log out">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>
+          <span class="sr">Log out</span>
+        </button>
+      </form>
+      {%- endif %}
+    </nav>
+  </header>
+
+  {%- if s.search %}
+  <form class="search glass" role="search" data-search data-template="{{ search_template }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <input type="search" name="q" aria-label="Search the web, or type to filter apps" placeholder="Search the web, or type to filter apps" autocomplete="off" spellcheck="false" data-search-input>
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+  {%- endif %}
+
+  <main class="board" data-board>
+    {%- for sec in sections %}
+    <section class="section{% if sec.wide %} wide{% endif %}{% if sec.bookmarks %} bookmarks{% endif %}"
+             data-section="{{ sec.id }}" data-name="{{ sec.name }}" data-kind="{% if sec.bookmarks %}bookmarks{% else %}apps{% endif %}" data-wide="{{ sec.wide }}">
+      <header class="section-head">
+        <span class="handle" data-section-handle title="Drag to move this section" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg>
+        </span>
+        <h2>{{ sec.name }}</h2>
+        <button type="button" class="edit-only ghost" data-edit-section>Edit section</button>
+      </header>
+      <div class="apps" data-apps>
+        {%- for a in sec.apps %}
+        <a class="app glass" href="{% if a.url.is_empty() %}#{% else %}{{ a.url }}{% endif %}" data-app="{{ a.id }}" data-filter="{{ a.name|lower }} {{ a.description|lower }}"
+           {%- if new_tab && !a.url.is_empty() %} target="_blank" rel="noopener"{% endif %}>
+          <span class="icon">
+            <span class="mono" style="--h:{{ a.hue }}">{{ a.initial }}</span>
+            {%- if let Some(src) = a.icon %}
+            <img src="{{ src }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback="{{ a.icon_fallback }}">
+            {%- endif %}
+          </span>
+          <span class="text">
+            <span class="name">{{ a.name }}</span>
+            {%- if !a.description.is_empty() %}
+            <span class="desc">{{ a.description }}</span>
+            {%- endif %}
+          </span>
+          {%- if a.ping %}
+          <span class="dot" data-dot><span class="sr">Checking</span></span>
+          {%- endif %}
+          {%- if a.integration %}
+          <span class="stats" data-stats><span class="stat placeholder"></span><span class="stat placeholder"></span><span class="stat placeholder"></span></span>
+          {%- endif %}
+        </a>
+        {%- endfor %}
+        {%- if can_edit %}
+        <button type="button" class="add-app edit-only" data-add-app>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          {% if sec.bookmarks %}Add link{% else %}Add app{% endif %}
+        </button>
+        {%- endif %}
+      </div>
+    </section>
+    {%- endfor %}
+
+    {%- if can_edit && !sections.is_empty() %}
+    <button type="button" class="add-section edit-only" data-add-section>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Add section
+    </button>
+    {%- endif %}
+  </main>
+
+  {%- if sections.is_empty() %}
+  <div class="empty glass">
+    <h2>Your board is empty</h2>
+    {%- if can_edit %}
+    <p>Add a section, then fill it with the apps you run. Each one gets a card with its icon, a status light, and live numbers from services like Sonarr, Jellyfin or qBittorrent.</p>
+    <div class="empty-actions">
+      <button type="button" class="button primary" data-add-section>Add a section</button>
+      <button type="button" class="button" data-example>Start from an example</button>
+    </div>
+    {%- else %}
+    <p>Log in to add your apps.</p>
+    {%- endif %}
+  </div>
+  {%- endif %}
+
+  <p class="no-match" data-no-match hidden>No apps match. Press Enter to search the web.</p>
+</div>
+
+{%- if can_edit %}
+<dialog class="sheet" id="app-dialog" aria-labelledby="app-dialog-title">
+  <form method="dialog" class="sheet-body" data-app-form>
+    <header class="sheet-head">
+      <span class="icon preview" data-icon-preview><span class="mono">?</span></span>
+      <h2 id="app-dialog-title" data-title>Add app</h2>
+    </header>
+    <div class="fields">
+      <label class="field"><span>Name</span><input name="name" required maxlength="60" autocomplete="off"></label>
+      <label class="field"><span>Address</span><input name="url" type="url" placeholder="https://jellyfin.home.lan" autocomplete="off"></label>
+      <label class="field">
+        <span>Icon</span>
+        <input name="icon" list="icon-names" placeholder="jellyfin, or an image address" autocomplete="off" spellcheck="false">
+        <small>Any name from <a href="https://dashboardicons.com" target="_blank" rel="noopener">Dashboard Icons</a>. Suggestions appear as you type.</small>
+      </label>
+      <datalist id="icon-names"></datalist>
+      <label class="field"><span>Description</span><input name="description" maxlength="140" placeholder="Optional" autocomplete="off"></label>
+      <label class="field"><span>Section</span><select name="section_id" data-section-select></select></label>
+
+      <fieldset class="group">
+        <label class="check"><input type="checkbox" name="ping"> <span>Show whether it's up</span></label>
+        <label class="field" data-ping-only><span>Check this address instead</span><input name="ping_url" type="url" placeholder="Same as the address" autocomplete="off"></label>
+      </fieldset>
+
+      <fieldset class="group">
+        <label class="field">
+          <span>Live stats</span>
+          <select name="integration" data-integration>
+            <option value="">None</option>
+            {%- for k in kinds %}
+            <option value="{{ k.id }}" data-username="{{ k.username.unwrap_or_default() }}" data-secret="{{ k.secret.unwrap_or_default() }}" data-optional="{{ k.optional }}">{{ k.label }}</option>
+            {%- endfor %}
+          </select>
+        </label>
+        <label class="field" data-integration-only><span>API address</span><input name="integration_url" type="url" placeholder="Same as the address" autocomplete="off"></label>
+        <label class="field" data-username-field><span data-username-label>Username</span><input name="username" autocomplete="off"></label>
+        <label class="field" data-secret-field><span data-secret-label>API key</span><input name="secret" type="password" autocomplete="new-password" data-secret-input></label>
+      </fieldset>
+    </div>
+    <p class="form-error" data-error role="alert" hidden></p>
+    <footer class="sheet-foot">
+      <button type="button" class="button danger" data-delete hidden>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="button" data-cancel>Cancel</button>
+      <button type="submit" class="button primary" data-submit>Add app</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="sheet small" id="section-dialog" aria-labelledby="section-dialog-title">
+  <form method="dialog" class="sheet-body" data-section-form>
+    <header class="sheet-head"><h2 id="section-dialog-title" data-title>Add section</h2></header>
+    <div class="fields">
+      <label class="field"><span>Name</span><input name="name" required maxlength="60" autocomplete="off" placeholder="Media, Network, Reading…"></label>
+      <fieldset class="group choice">
+        <legend>Show as</legend>
+        <label class="check"><input type="radio" name="kind" value="apps" checked> <span>Cards, with status and stats</span></label>
+        <label class="check"><input type="radio" name="kind" value="bookmarks"> <span>A compact list of links</span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="wide"> <span>Use the full width of the board</span></label>
+    </div>
+    <p class="form-error" data-error role="alert" hidden></p>
+    <footer class="sheet-foot">
+      <button type="button" class="button danger" data-delete hidden>Delete section</button>
+      <span class="spacer"></span>
+      <button type="button" class="button" data-cancel>Cancel</button>
+      <button type="submit" class="button primary" data-submit>Add section</button>
+    </footer>
+  </form>
+</dialog>
+
+<div class="edit-bar glass edit-only">
+  <span>Drag cards and sections to rearrange them. Click a card to change it.</span>
+  <button type="button" class="button primary" data-edit-toggle>Done</button>
+</div>
+<div class="toast glass" data-toast role="status" aria-live="polite" hidden></div>
+{%- endif %}
+{% endblock %}
+
+{% block scripts %}
+{%- if can_edit %}
+<script src="/assets/edit.js?v={{ l.v }}" defer></script>
+{%- endif %}
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Log in · {{ l.title }}{% endblock %}
+
+{% block body %}
+<main class="page login-page">
+  <form class="login glass" method="post" action="/login">
+    <h1>{{ l.title }}</h1>
+    <label class="field">
+      <span>Password</span>
+      <input type="password" name="password" required autofocus autocomplete="current-password">
+    </label>
+    {%- if error %}
+    <p class="form-error" role="alert">That password isn't right. It's the one set as HEARTH_PASSWORD.</p>
+    {%- endif %}
+    <button class="button primary">Log in</button>
+    <a class="quiet" href="/">Back to the board</a>
+  </form>
+</main>
+{% endblock %}

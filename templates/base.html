@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="{{ l.scene.base }}">
+<title>{% block title %}{{ l.title }}{% endblock %}</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/vendor/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/app.css?v={{ l.v }}">
+</head>
+<body class="{% block body_class %}{% endblock %}" style="{{ l.vars }}">
+<div class="scene" data-scene="{{ l.scene.id }}" aria-hidden="true">
+  <div class="scene-art" data-scene-art>
+    {%- if l.scene.id == "custom" -%}
+    <div class="layer photo" style="background-image:url(&quot;{{ l.custom_background }}&quot;)"></div>
+    {%- else -%}
+    {{ l.scene_markup|safe }}
+    {%- endif -%}
+  </div>
+  <div class="layer dim"></div>
+  <div class="layer grain"></div>
+</div>
+{% block body %}{% endblock %}
+<script src="/assets/app.js?v={{ l.v }}" defer></script>
+{% block scripts %}{% endblock %}
+{%- if l.dev_reload %}
+<script>
+(() => {
+  let boot = null;
+  setInterval(async () => {
+    try {
+      const id = await (await fetch("/__dev/boot", { cache: "no-store" })).text();
+      if (boot && id !== boot) location.reload();
+      boot = id;
+    } catch {}
+  }, 800);
+})();
+</script>
+{%- endif %}
+</body>
+</html>
