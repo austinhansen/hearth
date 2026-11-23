@@ -1,0 +1,43 @@
+/* The Umami widget. */
+.umami { display: flex; flex-direction: column; gap: 4px; height: 100%; min-height: 0; }
+.umami.dense { gap: 1px; }
+.umami-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
+.umami-domain { color: var(--ink-3); font-size: 12px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.umami-nums { display: inline-flex; align-items: baseline; gap: 6px; color: var(--ink-3); }
+.umami-big { display: inline-flex; align-items: baseline; gap: 4px; }
+.umami-big b { font-family: var(--serif); font-size: 22px; line-height: 1; color: var(--ink); }
+.umami-nums .umami-big b { font-size: 17px; }
+.umami-big small { color: var(--ink-3); font-size: 12px; }
+.umami-secondary { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; color: var(--ink-3); font-size: 12px; }
+.umami-active { color: var(--up); }
+.umami-body { flex: 1; min-height: 0; margin-top: 4px; display: flex; flex-direction: column; }
+
+.umami-chart { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 2px; }
+.umami-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.umami-col small { font-size: 9px; color: var(--ink-3); text-align: center; white-space: nowrap; overflow: visible; }
+.umami-bars { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 1px; }
+.umami-bars i { flex: 1; min-height: 1px; border-radius: 2px 2px 0 0; opacity: 0.9; }
+.umami-bars.overlay { position: relative; }
+.umami-bars.overlay i { position: absolute; bottom: 0; left: 15%; right: 15%; }
+.umami-chart.line { flex-direction: column; gap: 2px; }
+.umami-spark { flex: 1; min-height: 0; width: 100%; }
+.umami-spark polyline { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.umami-xaxis { display: flex; justify-content: space-between; font-size: 9px; color: var(--ink-3); }
+
+.umami-events { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.umami-legend { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 12px; row-gap: 2px; color: var(--ink-3); }
+.umami-legend small { display: inline-flex; align-items: center; gap: 4px; }
+.umami-legend i { width: 8px; height: 8px; border-radius: 50%; }
+
+.umami-top { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 10px; background: var(--well); }
+.umami-top-head { color: var(--ink-3); font-weight: 500; }
+.umami-top ol { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.umami-top li { display: flex; gap: 8px; align-items: baseline; }
+.umami-top .n { width: 22px; text-align: right; color: var(--ink-3); flex-shrink: 0; }
+.umami-top .x { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.umami-sites { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; height: 100%; }
+.umami-sites ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.umami-sites li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--well); font-size: 12.5px; }
+.umami-sites li small { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.umami-sites li code { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink-2); user-select: all; word-break: break-all; }

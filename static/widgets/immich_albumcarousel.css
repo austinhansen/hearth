@@ -1,0 +1,14 @@
+.immich-carousel { position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 12px; background: var(--well); display: flex; align-items: center; justify-content: center; }
+.immich-carousel.empty { flex-direction: column; gap: 6px; color: var(--ink-3); font-size: 13.5px; }
+.immich-carousel.empty .i { width: 28px; height: 28px; }
+.immich-photo { width: 100%; height: 100%; object-fit: cover; display: block; }
+.immich-photo:not([src]) { visibility: hidden; }
+.immich-controls { position: absolute; top: 8px; right: 8px; z-index: 1; display: flex; gap: 4px; padding: 3px; border-radius: var(--r-pill); background: rgb(0 0 0 / 0.45); opacity: 0; pointer-events: none; transform: translateY(-2px); transition: opacity 120ms ease, transform 120ms ease; }
+.immich-controls .icon-button { color: #fff; }
+.immich-carousel:hover .immich-controls, .immich-carousel:focus-within .immich-controls, .immich-controls[data-visible="true"] { opacity: 1; pointer-events: auto; transform: none; }
+@media (any-pointer: coarse) { .immich-controls { opacity: 1; pointer-events: auto; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .immich-controls { transition: none; } }
+.immich-photo-info { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 3px; padding: 18px 12px 10px; background: linear-gradient(to top, rgb(0 0 0 / 0.8), transparent); color: #fff; font-size: 12px; }
+.immich-photo-date { display: inline-flex; align-items: center; gap: 5px; }
+.immich-photo-info small { color: rgb(255 255 255 / 0.7); }
+.immich-photo-error { position: absolute; left: 10px; right: 10px; bottom: 10px; }
