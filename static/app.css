@@ -91,6 +91,7 @@ svg { display: block; }
 .layer.photo {
   background-size: cover;
   background-position: center;
+  object-fit: cover;
 }
 
 /* Aurora: curtains sway, and a dim reflection lies in the lake below the treeline. */
@@ -289,6 +290,12 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .narrow input { width: 100px; }
 .suffix { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }
 
+.wallpaper-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wallpaper-heading h3 { margin: 0; }
+.wallpaper-heading a { font-size: 12px; color: var(--ink-3); }
+.wallpaper-groups { display: grid; gap: 22px; }
+.scene-group { display: grid; gap: 10px; }
+.scene-group > h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .scene-pick { display: grid; gap: 8px; cursor: pointer; }
 .scene-pick input { position: absolute; opacity: 0; pointer-events: none; }
@@ -684,8 +691,8 @@ a.bookmark:hover { background: rgb(255 255 255 / 0.08); }
 .nav-item .i { color: var(--ink-2); }
 .nav-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / 0.08); }
 .nav-foot form { margin: 0; }
-.manage-main { display: grid; gap: 18px; min-width: 0; }
-.manage-main.solo { max-width: 900px; margin: 0 auto; }
+.manage-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+.manage-main.solo { grid-column: 1 / -1; width: 100%; max-width: 900px; margin: 0 auto; }
 .manage-head { display: grid; gap: 8px; justify-items: start; }
 .manage-head h1 { margin: 0; font: 300 clamp(34px, 5vw, 50px)/1.05 var(--serif); font-variation-settings: "opsz" 144; letter-spacing: -0.02em; text-shadow: 0 2px 24px rgb(var(--shade) / 0.6); }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }

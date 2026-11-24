@@ -321,7 +321,7 @@ pub async fn board_settings(State(st): Shared, viewer: Viewer, Path(name): Path<
     let data = json!({
         "page": "board-settings",
         "board": { "id": b.id, "name": b.name, "isPublic": b.is_public, "appearance": a, "access": access_name(access) },
-        "scenes": SCENES.iter().map(|s| json!({ "id": s.id, "label": s.label, "tint": s.tint, "shadow": s.shadow, "accent": s.accent, "ink": s.ink, "base": s.base, "markup": scenes::markup(s.id) })).collect::<Vec<_>>(),
+        "scenes": SCENES.iter().map(|s| json!({ "id": s.id, "label": s.label, "group": s.group, "tint": s.tint, "shadow": s.shadow, "accent": s.accent, "ink": s.ink, "base": s.base, "markup": scenes::markup(s.id) })).collect::<Vec<_>>(),
         "users": if access == Access::Full { serde_json::to_value(people::users(&st.pool).await.unwrap_or_default()).unwrap_or_default() } else { json!([]) },
         "groups": if access == Access::Full { serde_json::to_value(people::groups(&st.pool).await.unwrap_or_default()).unwrap_or_default() } else { json!([]) },
         "viewer": viewer_json(&viewer),

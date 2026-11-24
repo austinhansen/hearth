@@ -146,14 +146,17 @@
           imageField("faviconImageUrl", "Tab icon").node,
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => save().catch((x) => toast(x.message)) }, "Save")));
       } else if (tab === "appearance") {
-        const scenes = [...D.scenes, { id: "custom", label: "Your image", tint: "22 22 30", shadow: "0 0 6", accent: "#a9d1ff", ink: "#f6f7fb", base: "#15161c", markup: "" }];
-        const picks = scenes.map((s) => {
+        const scenes = [...D.scenes, { id: "custom", label: "Your image", group: "Custom", tint: "22 22 30", shadow: "0 0 6", accent: "#a9d1ff", ink: "#f6f7fb", base: "#15161c", markup: "" }];
+        const scenePick = (s) => {
           const thumb = h("span.thumb", { html: s.id === "custom" ? (a.backgroundImageUrl ? `<span class="layer photo" style="background-image:url(${JSON.stringify(a.backgroundImageUrl)})"></span>` : '<span class="thumb-empty">Your image</span>') : s.markup });
           const radio = h("input", { type: "radio", name: "scene", value: s.id, checked: a.scene === s.id, disabled: s.id === "custom" && !a.backgroundImageUrl });
           radio.addEventListener("change", () => { a.scene = s.id; applyScene(s); });
           return h("label.scene-pick", { style: { "--base": s.base } }, radio, thumb, h("span.scene-name", s.label));
-        });
-        const bg = imageField("backgroundImageUrl", "Background image", "Choose “Your image” above to use it.");
+        };
+        const groups = [...new Set(scenes.map((s) => s.group))].map((group) => h("section.scene-group",
+          h("h3", group),
+          h("div.scenes", scenes.filter((s) => s.group === group).map(scenePick))));
+        const bg = imageField("backgroundImageUrl", "Background image", "Paste an image address or upload a file, then choose “Your image” above.");
         bg.input.addEventListener("change", () => { if (a.backgroundImageUrl) { a.scene = "custom"; draw(); applyScene(scenes.at(-1)); } });
         const slider = (key, label, min, max, cssVar, unit, scale = 1) => {
           const out = h("output", String(a[key]));
@@ -170,7 +173,10 @@
         radius.addEventListener("change", () => (a.itemRadius = radius.value));
         const status = h("input", { type: "checkbox", checked: a.disableStatus });
         status.addEventListener("change", () => (a.disableStatus = status.checked));
-        node = panel(h("h2", "Appearance"), h("div.scenes", picks), bg.node,
+        node = panel(h("h2", "Appearance"),
+          h("div.wallpaper-heading", h("h3", "Wallpaper theme"),
+            h("a", { href: "/assets/wallpapers/credits.txt", target: "_blank", rel: "noopener" }, "Image credits")),
+          h("div.wallpaper-groups", groups), bg.node,
           h("div.sliders", slider("blur", "Frost", 0, 40, "--blur", "px"), slider("glass", "Glass tint", 0, 90, "--glass", "", 0.01), slider("dim", "Dim the background", 0, 90, "--dim", "", 0.01)),
           h("div.row", check("Use my own accent colour", useAccent), accent),
           field("Item corners", radius),

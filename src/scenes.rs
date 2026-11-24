@@ -1,9 +1,10 @@
-//! The built-in backgrounds: painted landscapes drawn as SVG.
+//! Built-in backgrounds: generated SVG landscapes and bundled photo and art wallpapers.
 //!
-//! Each scene is generated once from a fixed seed (ridgelines by midpoint displacement,
+//! Each vector scene is generated once from a fixed seed (ridgelines by midpoint displacement,
 //! forests and stars by a small PRNG), so it looks hand-made but is identical on every
 //! load. Moving parts (aurora curtains, colour fields) sit in their own HTML layers so the
-//! browser can composite them on the GPU instead of re-blurring SVG every frame.
+//! browser can composite them on the GPU instead of re-blurring SVG every frame. Image
+//! wallpapers are local WebP assets, so the whole collection also works offline.
 
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -14,6 +15,8 @@ pub const DEFAULT: &str = "dusk";
 pub struct Scene {
     pub id: &'static str,
     pub label: &'static str,
+    /// The section this scene belongs to in Appearance settings.
+    pub group: &'static str,
     /// RGB triplets (CSS `rgb()` space syntax) for the glass tint and its shadows.
     pub tint: &'static str,
     pub shadow: &'static str,
@@ -21,6 +24,8 @@ pub struct Scene {
     pub ink: &'static str,
     /// Shown while the page paints, and under transparent edges.
     pub base: &'static str,
+    /// A file under `static/wallpapers/`; vector scenes draw their markup instead.
+    image: Option<&'static str>,
     draw: fn() -> String,
 }
 
@@ -28,62 +33,290 @@ pub const SCENES: &[Scene] = &[
     Scene {
         id: "dusk",
         label: "Dusk",
+        group: "Vector",
         tint: "40 22 60",
         shadow: "22 8 34",
         accent: "#ffb48c",
         ink: "#fcf2ee",
         base: "#1b1434",
+        image: None,
         draw: dusk,
     },
     Scene {
         id: "aurora",
         label: "Aurora",
+        group: "Vector",
         tint: "10 30 46",
         shadow: "0 6 14",
         accent: "#62f0b4",
         ink: "#eef8f6",
         base: "#050c18",
+        image: None,
         draw: aurora,
     },
     Scene {
         id: "tide",
         label: "Tide",
+        group: "Vector",
         tint: "14 44 68",
         shadow: "4 16 30",
         accent: "#a4d7ec",
         ink: "#eff6fa",
         base: "#0b2238",
+        image: None,
         draw: tide,
     },
     Scene {
         id: "grove",
         label: "Grove",
+        group: "Vector",
         tint: "18 42 34",
         shadow: "4 18 14",
         accent: "#eadb9f",
         ink: "#f4f7ef",
         base: "#18302a",
+        image: None,
         draw: grove,
     },
     Scene {
         id: "ember",
         label: "Ember",
+        group: "Vector",
         tint: "54 16 26",
         shadow: "26 4 10",
         accent: "#ff9d5e",
         ink: "#fdf1e9",
         base: "#1a0a12",
+        image: None,
         draw: ember,
     },
     Scene {
         id: "bloom",
         label: "Bloom",
+        group: "Vector",
         tint: "36 20 64",
         shadow: "14 6 32",
         accent: "#ff93b9",
         ink: "#fcf3fb",
         base: "#140b2a",
+        image: None,
         draw: bloom,
+    },
+    Scene {
+        id: "architecture-museum",
+        label: "Modern Museum",
+        group: "Architecture",
+        tint: "38 45 52",
+        shadow: "10 16 20",
+        accent: "#7fc4d8",
+        ink: "#f5f8fa",
+        base: "#1b252c",
+        image: Some("architecture-museum.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "architecture-facade",
+        label: "Glass & Steel",
+        group: "Architecture",
+        tint: "24 29 38",
+        shadow: "5 8 14",
+        accent: "#e2bc8a",
+        ink: "#f4f3ef",
+        base: "#111720",
+        image: Some("architecture-facade.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "architecture-curves",
+        label: "Monolith",
+        group: "Architecture",
+        tint: "28 34 44",
+        shadow: "5 9 16",
+        accent: "#b9c7dc",
+        ink: "#f2f5f8",
+        base: "#161c25",
+        image: Some("architecture-curves.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "nature-alpine",
+        label: "Alpine Lake",
+        group: "Nature",
+        tint: "18 54 62",
+        shadow: "4 18 24",
+        accent: "#f0cd8b",
+        ink: "#f0f7f5",
+        base: "#0c2830",
+        image: Some("nature-alpine.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "nature-coast",
+        label: "Sunlit Coast",
+        group: "Nature",
+        tint: "20 62 70",
+        shadow: "5 22 28",
+        accent: "#ffd1a3",
+        ink: "#f2f9f8",
+        base: "#10363e",
+        image: Some("nature-coast.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "nature-forest",
+        label: "Forest Light",
+        group: "Nature",
+        tint: "22 46 32",
+        shadow: "5 18 10",
+        accent: "#e3c788",
+        ink: "#f2f6ec",
+        base: "#102218",
+        image: Some("nature-forest.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "water-lilies",
+        label: "Water Lilies",
+        group: "Paintings",
+        tint: "34 58 66",
+        shadow: "10 20 24",
+        accent: "#d6d59c",
+        ink: "#f2f6ee",
+        base: "#14282e",
+        image: Some("water-lilies.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "great-wave",
+        label: "The Great Wave",
+        group: "Paintings",
+        tint: "30 52 68",
+        shadow: "10 16 22",
+        accent: "#e8c891",
+        ink: "#f5f3e9",
+        base: "#16232d",
+        image: Some("great-wave.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "poets-garden",
+        label: "The Poet’s Garden",
+        group: "Paintings",
+        tint: "52 58 24",
+        shadow: "18 20 6",
+        accent: "#f2cf71",
+        ink: "#f7f5e8",
+        base: "#252b14",
+        image: Some("poets-garden.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "grande-jatte",
+        label: "La Grande Jatte",
+        group: "Paintings",
+        tint: "38 58 40",
+        shadow: "12 20 10",
+        accent: "#f0cc8b",
+        ink: "#f5f6ec",
+        base: "#1b2a1c",
+        image: Some("grande-jatte.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "abstract-spectrum",
+        label: "Chromatic Flow",
+        group: "Abstract",
+        tint: "24 24 46",
+        shadow: "6 5 18",
+        accent: "#ff8e70",
+        ink: "#f4f2fa",
+        base: "#0b0c18",
+        image: Some("abstract-spectrum.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "abstract-fluid",
+        label: "Pastel Current",
+        group: "Abstract",
+        tint: "62 32 58",
+        shadow: "24 8 24",
+        accent: "#ffc0dd",
+        ink: "#fff4fb",
+        base: "#241425",
+        image: Some("abstract-fluid.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "abstract-gradient",
+        label: "Soft Spectrum",
+        group: "Abstract",
+        tint: "34 40 60",
+        shadow: "10 12 24",
+        accent: "#ffd39b",
+        ink: "#f5f5fa",
+        base: "#151a2a",
+        image: Some("abstract-gradient.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "omarchy-tokyo-night",
+        label: "Tokyo Night",
+        group: "Omarchy",
+        tint: "42 24 58",
+        shadow: "14 6 24",
+        accent: "#f7768e",
+        ink: "#f4f1fa",
+        base: "#1a1b26",
+        image: Some("omarchy-tokyo-night.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "omarchy-catppuccin",
+        label: "Catppuccin",
+        group: "Omarchy",
+        tint: "40 28 56",
+        shadow: "16 8 28",
+        accent: "#cba6f7",
+        ink: "#f5effa",
+        base: "#1e1e2e",
+        image: Some("omarchy-catppuccin.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "omarchy-everforest",
+        label: "Everforest",
+        group: "Omarchy",
+        tint: "28 46 38",
+        shadow: "10 18 14",
+        accent: "#a7c080",
+        ink: "#f0f4ea",
+        base: "#1e2721",
+        image: Some("omarchy-everforest.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "omarchy-kanagawa",
+        label: "Kanagawa",
+        group: "Omarchy",
+        tint: "37 48 58",
+        shadow: "12 16 20",
+        accent: "#d6bc8b",
+        ink: "#f4f1e8",
+        base: "#1c242a",
+        image: Some("omarchy-kanagawa.webp"),
+        draw: String::new,
+    },
+    Scene {
+        id: "omarchy-rose-pine",
+        label: "Rosé Pine",
+        group: "Omarchy",
+        tint: "54 40 58",
+        shadow: "18 10 24",
+        accent: "#c4a7e7",
+        ink: "#f7f1f7",
+        base: "#211a26",
+        image: Some("omarchy-rose-pine.webp"),
+        draw: String::new,
     },
 ];
 
@@ -91,11 +324,13 @@ pub const SCENES: &[Scene] = &[
 pub const CUSTOM: Scene = Scene {
     id: "custom",
     label: "Your image",
+    group: "Custom",
     tint: "22 22 30",
     shadow: "0 0 6",
     accent: "#a9d1ff",
     ink: "#f6f7fb",
     base: "#15161c",
+    image: None,
     draw: String::new,
 };
 
@@ -103,8 +338,20 @@ pub fn get(id: &str) -> Option<&'static Scene> {
     SCENES.iter().find(|s| s.id == id)
 }
 
-static RENDERED: LazyLock<HashMap<&'static str, String>> =
-    LazyLock::new(|| SCENES.iter().map(|s| (s.id, (s.draw)())).collect());
+static RENDERED: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| {
+    SCENES
+        .iter()
+        .map(|s| {
+            let markup = match s.image {
+                Some(image) => format!(
+                    "<img class=\"layer photo\" src=\"/assets/wallpapers/{image}\" alt=\"\" loading=\"lazy\" decoding=\"async\">"
+                ),
+                None => (s.draw)(),
+            };
+            (s.id, markup)
+        })
+        .collect()
+});
 
 /// The scene's markup, ready to drop into the page.
 pub fn markup(id: &str) -> &'static str {
@@ -585,12 +832,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_scene_renders_deterministically() {
-        for scene in SCENES {
+    fn every_vector_scene_renders_deterministically() {
+        for scene in SCENES.iter().filter(|s| s.image.is_none()) {
             let a = (scene.draw)();
             assert!(a.len() > 200, "{} is empty", scene.id);
             assert_eq!(a, (scene.draw)(), "{} is not deterministic", scene.id);
         }
+    }
+
+    #[test]
+    fn every_image_wallpaper_is_bundled() {
+        let wallpapers = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("static/wallpapers");
+        for scene in SCENES.iter().filter(|s| s.image.is_some()) {
+            let image = scene.image.unwrap();
+            assert!(wallpapers.join(image).is_file(), "{} is missing", scene.id);
+            assert!(markup(scene.id).contains(image), "{} has no image markup", scene.id);
+        }
+    }
+
+    #[test]
+    fn scene_ids_are_unique() {
+        let mut ids = std::collections::HashSet::new();
+        assert!(SCENES.iter().all(|s| ids.insert(s.id)));
     }
 
     #[test]

@@ -4,7 +4,7 @@ A start page for your home server: a port of [Homarr](https://homarr.dev) to Rus
 
 It's a single Rust binary that keeps its state in one SQLite file. It uses Homarr's model and names: the same integration kinds, widget kinds and widget options, and the same permissions.
 
-The backgrounds are painted landscapes drawn in SVG: **Dusk**, **Aurora**, **Tide**, **Grove**, **Ember** and **Bloom**. Each has its own frosted-glass palette, so items and dialogs pick up the colour of the scene behind them. Any board can use your own image instead.
+The wallpaper collection includes painted landscapes drawn in SVG (**Dusk**, **Aurora**, **Tide**, **Grove**, **Ember** and **Bloom**), modern architecture and nature photography, public-domain paintings, abstract art, and Omarchy theme wallpapers. Each has its own frosted-glass palette, so items and dialogs pick up the colour of the scene behind them. All built-in images are bundled for offline use. Any board can use your own image instead.
 
 ## Running it
 
