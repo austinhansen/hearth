@@ -80,6 +80,8 @@
 .bz-period-menu { flex: none; align-self: center; width: auto; min-height: 0; margin-left: auto; padding: 1px 20px 1px 8px;
   font-size: 11.5px; line-height: 1.5; color: var(--ink-2); border-radius: var(--r-pill);
   background-position: right 5px center; background-size: 12px; }
+/* The title stays on one line; the subtitle gives way (and trims) when the line is full. */
+.bz-chart header b { flex: none; white-space: nowrap; }
 .bz-chart header small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bz-plot { position: relative; height: 110px; border-radius: 8px; background: var(--well); overflow: hidden; }
 .bz-svg { display: block; width: 100%; height: 100%; }
