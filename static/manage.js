@@ -230,20 +230,26 @@
         const weatherChoice = choice("headerWeather", [["off", "Off"], ["now", "Now"], ["forecast", "Now + forecast"]]);
         const weatherForm = Hearth.optionsForm([
           { key: "location", input: "location", label: "Place", help: "Where the header's weather is for." },
+          { key: "showFeelsLike", input: "switch", label: "Show what it feels like", default: true },
           { key: "showTodayRange", input: "switch", label: "Show today's high and low", default: true },
           { key: "showUv", input: "switch", label: "Show the UV index", default: true },
           { key: "isFormatFahrenheit", input: "switch", label: "Fahrenheit", default: false },
           { key: "forecastDayCount", input: "slider", label: "Forecast days", min: 1, max: 7, step: 1, default: 3 },
-        ], { location: wo.location || null, showTodayRange: wo.showTodayRange !== false, showUv: wo.showUv !== false, isFormatFahrenheit: !!wo.isFormatFahrenheit, forecastDayCount: wo.forecastDayCount || 3 });
+        ], { location: wo.location || null, showFeelsLike: wo.showFeelsLike !== false, showTodayRange: wo.showTodayRange !== false, showUv: wo.showUv !== false, isFormatFahrenheit: !!wo.isFormatFahrenheit, forecastDayCount: wo.forecastDayCount || 3 });
+        // Title position only matters while there's a title to place.
+        const titleChoice = choice("headerTitle", [["full", "Full"], ["compact", "Compact"], ["hidden", "Hidden"]]);
+        const titlePosition = row("Title position", choice("headerAlign", [["left", "Left"], ["center", "Centre"]]));
+        titlePosition.hidden = a.headerTitle === "hidden";
+        titleChoice.addEventListener("click", () => { titlePosition.hidden = a.headerTitle === "hidden"; });
         const weatherMore = h("div.fields-group",
           row("Weather position", choice("headerWeatherSide", [["left", "Left"], ["right", "Right"]]), "Left puts it after the title, or beside the search bar when the title is in the middle."),
           weatherForm.node);
         node = panel(h("h2", "Layout"), field("Columns on wide screens", cols, "Items are sized in columns. Narrow screens use fewer."),
           h("h3", "Header"),
-          row("Board title", choice("headerTitle", [["full", "Full"], ["compact", "Compact"], ["hidden", "Hidden"]])),
-          row("Search", choice("headerSearch", [["bar", "Bar"], ["icon", "Icon only"], ["hidden", "Hidden"]]), "F, ⌘K or / opens search however it's shown."),
-          row("Title position", choice("headerAlign", [["left", "Left"], ["center", "Centre"]])),
           row("Height", choice("headerSize", [["normal", "Normal"], ["slim", "Slim"]]), "Slim uses smaller buttons and less space, so the board starts higher."),
+          row("Board title", titleChoice),
+          titlePosition,
+          row("Search", choice("headerSearch", [["bar", "Bar"], ["icon", "Icon only"], ["hidden", "Hidden"]]), "F, ⌘K or / opens search however it's shown."),
           row("Weather", weatherChoice), weatherMore,
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => {
             a.headerWeatherOptions = { ...(a.headerWeatherOptions || {}), ...weatherForm.values() };
