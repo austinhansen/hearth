@@ -9,7 +9,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, ApiResult, Shared, bad, forbidden, need, need_admin, not_found};
+use super::{ApiError, ApiResult, Body, Shared, bad, forbidden, need, need_admin, not_found};
 use crate::auth::{self, EVERYONE, Viewer};
 use crate::boards::{self, Grant};
 use crate::catalog::{self, AppInput, SearchEngineInput};
@@ -32,7 +32,7 @@ pub struct InitInput {
 }
 
 /// Create the first administrator. Only works while there are no users.
-pub async fn init(State(st): Shared, Json(i): Json<InitInput>) -> Result<Response, ApiError> {
+pub async fn init(State(st): Shared, Body(i): Body<InitInput>) -> Result<Response, ApiError> {
     if people::user_count(&st.pool).await? > 0 {
         return Err(bad("Hearth is already set up. Log in instead."));
     }
@@ -58,7 +58,7 @@ pub struct ProfileInput {
     home_board_id: Option<String>,
 }
 
-pub async fn update_profile(State(st): Shared, viewer: Viewer, Json(p): Json<ProfileInput>) -> ApiResult<()> {
+pub async fn update_profile(State(st): Shared, viewer: Viewer, Body(p): Body<ProfileInput>) -> ApiResult<()> {
     let id = viewer.id().ok_or_else(forbidden)?;
     let name = people::valid_username(&p.name).map_err(bad)?;
     people::update_user(&st.pool, id, &name, p.email.as_deref().map(str::trim)).await?;
@@ -73,7 +73,7 @@ pub struct PasswordChange {
     new_password: String,
 }
 
-pub async fn change_own_password(State(st): Shared, viewer: Viewer, Json(p): Json<PasswordChange>) -> Result<Response, ApiError> {
+pub async fn change_own_password(State(st): Shared, viewer: Viewer, Body(p): Body<PasswordChange>) -> Result<Response, ApiError> {
     let user = viewer.user.as_ref().ok_or_else(forbidden)?;
     let (_, hash) = people::for_login(&st.pool, &user.name).await?.ok_or_else(forbidden)?;
     if !auth::verify_password(&p.current, &hash) {
@@ -88,7 +88,7 @@ pub async fn change_own_password(State(st): Shared, viewer: Viewer, Json(p): Jso
 
 // --- apps ----------------------------------------------------------------------------------
 
-pub async fn create_app(State(st): Shared, viewer: Viewer, Json(a): Json<AppInput>) -> ApiResult<Created> {
+pub async fn create_app(State(st): Shared, viewer: Viewer, Body(a): Body<AppInput>) -> ApiResult<Created> {
     need(&viewer, "app-create")?;
     let a = a.validate().map_err(bad)?;
     let id = catalog::create_app(&st.pool, &a).await?;
@@ -96,7 +96,7 @@ pub async fn create_app(State(st): Shared, viewer: Viewer, Json(a): Json<AppInpu
     Ok(Json(Created { id }))
 }
 
-pub async fn update_app(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Json(a): Json<AppInput>) -> ApiResult<()> {
+pub async fn update_app(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(a): Body<AppInput>) -> ApiResult<()> {
     need(&viewer, "app-modify-all")?;
     let a = a.validate().map_err(bad)?;
     if !catalog::update_app(&st.pool, &id, &a).await? {
@@ -108,7 +108,8 @@ pub async fn update_app(State(st): Shared, viewer: Viewer, Path(id): Path<String
 
 pub async fn delete_app(State(st): Shared, viewer: Viewer, Path(id): Path<String>) -> ApiResult<()> {
     need(&viewer, "app-full-all")?;
-    catalog::delete_app(&st.pool, &id).await?;
+    let app = web::edit_api::find_app(&st, &id).await?;
+    catalog::delete_app(&st.pool, &app.id).await?;
     Ok(Json(()))
 }
 
@@ -122,13 +123,34 @@ async fn need_integration(st: &web::AppState, v: &Viewer, id: &str, level: Acces
 }
 
 pub async fn get_integration(State(st): Shared, viewer: Viewer, Path(id): Path<String>) -> ApiResult<store::IntegrationForm> {
+    let id = web::edit_api::integration_id(&st, &viewer, &id).await?;
     need_integration(&st, &viewer, &id, Access::Full).await?;
     Ok(Json(store::form(&st.pool, &st.secrets, &id).await?.ok_or_else(|| not_found("integration"))?))
 }
 
-pub async fn create_integration(State(st): Shared, viewer: Viewer, Json(i): Json<store::IntegrationInput>) -> ApiResult<Created> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewIntegration {
+    #[serde(flatten)]
+    input: store::IntegrationInput,
+    /// An app's id or name, instead of `appId`.
+    #[serde(default)]
+    app: Option<String>,
+    /// Check the connection first, and save nothing if it fails.
+    #[serde(default)]
+    test: bool,
+}
+
+pub async fn create_integration(State(st): Shared, viewer: Viewer, Body(n): Body<NewIntegration>) -> ApiResult<Created> {
     need(&viewer, "integration-create")?;
+    let mut i = n.input;
+    if n.app.is_some() {
+        i.app_id = web::edit_api::app_id(&st, n.app.as_deref()).await?;
+    }
     let i = i.validate(&[]).map_err(bad)?;
+    if n.test {
+        web::edit_api::failed_test(try_connect(&st, &i, i.secrets.clone()).await)?;
+    }
     let id = store::create(&st.pool, &st.secrets, &i).await?;
     // The creator gets full access to what they made.
     if let Some(uid) = viewer.id() {
@@ -147,7 +169,7 @@ pub async fn update_integration(
     State(st): Shared,
     viewer: Viewer,
     Path(id): Path<String>,
-    Json(mut i): Json<store::IntegrationInput>,
+    Body(mut i): Body<store::IntegrationInput>,
 ) -> ApiResult<()> {
     need_integration(&st, &viewer, &id, Access::Full).await?;
     let row = store::row(&st.pool, &id).await?.ok_or_else(|| not_found("integration"))?;
@@ -159,6 +181,7 @@ pub async fn update_integration(
 }
 
 pub async fn delete_integration(State(st): Shared, viewer: Viewer, Path(id): Path<String>) -> ApiResult<()> {
+    let id = web::edit_api::integration_id(&st, &viewer, &id).await?;
     need_integration(&st, &viewer, &id, Access::Full).await?;
     store::delete(&st.pool, &id).await?;
     Ok(Json(()))
@@ -175,12 +198,31 @@ pub struct TestInput {
 
 #[derive(Serialize)]
 pub struct TestResult {
-    ok: bool,
-    message: String,
+    pub ok: bool,
+    pub message: String,
+}
+
+/// Try to reach an integration with these details and secrets.
+pub async fn try_connect(st: &web::AppState, input: &store::IntegrationInput, secrets: std::collections::HashMap<String, String>) -> TestResult {
+    let ctx = Arc::new(Context {
+        integ: integrations::Integration {
+            id: "test".into(),
+            name: input.name.clone(),
+            kind: input.kind.clone(),
+            url: input.url.clone(),
+            external_url: input.external_url.clone(),
+            secrets,
+        },
+        client: st.client.clone(),
+    });
+    match integrations::test(ctx).await {
+        Ok(()) => TestResult { ok: true, message: "Connected.".into() },
+        Err(e) => TestResult { ok: false, message: e.to_string() },
+    }
 }
 
 /// Try the address and credentials in the form, before saving them.
-pub async fn test_integration(State(st): Shared, viewer: Viewer, Json(t): Json<TestInput>) -> ApiResult<TestResult> {
+pub async fn test_integration(State(st): Shared, viewer: Viewer, Body(t): Body<TestInput>) -> ApiResult<TestResult> {
     let mut input = t.input;
     let mut secrets = std::collections::HashMap::new();
     let mut saved = Vec::new();
@@ -194,22 +236,8 @@ pub async fn test_integration(State(st): Shared, viewer: Viewer, Json(t): Json<T
         need(&viewer, "integration-create")?;
     }
     let input = input.validate(&saved).map_err(bad)?;
-    secrets.extend(input.secrets);
-    let ctx = Arc::new(Context {
-        integ: integrations::Integration {
-            id: "test".into(),
-            name: input.name,
-            kind: input.kind,
-            url: input.url,
-            external_url: input.external_url,
-            secrets,
-        },
-        client: st.client.clone(),
-    });
-    Ok(Json(match integrations::test(ctx).await {
-        Ok(()) => TestResult { ok: true, message: "Connected.".into() },
-        Err(e) => TestResult { ok: false, message: e.to_string() },
-    }))
+    secrets.extend(input.secrets.clone());
+    Ok(Json(try_connect(&st, &input, secrets).await))
 }
 
 pub async fn integration_grants(State(st): Shared, viewer: Viewer, Path(id): Path<String>) -> ApiResult<Vec<Grant>> {
@@ -221,7 +249,7 @@ pub async fn set_integration_grants(
     State(st): Shared,
     viewer: Viewer,
     Path(id): Path<String>,
-    Json(grants): Json<Vec<Grant>>,
+    Body(grants): Body<Vec<Grant>>,
 ) -> ApiResult<()> {
     need_integration(&st, &viewer, &id, Access::Full).await?;
     let grants = clean_grants(grants, &["use", "interact", "full"])?;
@@ -246,7 +274,7 @@ pub fn clean_grants(grants: Vec<Grant>, allowed: &[&str]) -> Result<Vec<Grant>, 
 
 // --- search engines ------------------------------------------------------------------------
 
-pub async fn create_search_engine(State(st): Shared, viewer: Viewer, Json(e): Json<SearchEngineInput>) -> ApiResult<Created> {
+pub async fn create_search_engine(State(st): Shared, viewer: Viewer, Body(e): Body<SearchEngineInput>) -> ApiResult<Created> {
     need(&viewer, "search-engine-create")?;
     let e = e.validate().map_err(bad)?;
     Ok(Json(Created { id: catalog::save_search_engine(&st.pool, None, &e).await? }))
@@ -256,7 +284,7 @@ pub async fn update_search_engine(
     State(st): Shared,
     viewer: Viewer,
     Path(id): Path<String>,
-    Json(e): Json<SearchEngineInput>,
+    Body(e): Body<SearchEngineInput>,
 ) -> ApiResult<()> {
     need(&viewer, "search-engine-modify-all")?;
     catalog::search_engine(&st.pool, &id).await?.ok_or_else(|| not_found("search engine"))?;
@@ -283,7 +311,7 @@ pub struct UserInput {
     groups: Vec<String>,
 }
 
-pub async fn create_user(State(st): Shared, viewer: Viewer, Json(u): Json<UserInput>) -> ApiResult<Created> {
+pub async fn create_user(State(st): Shared, viewer: Viewer, Body(u): Body<UserInput>) -> ApiResult<Created> {
     need_admin(&viewer)?;
     let name = people::valid_username(&u.name).map_err(bad)?;
     let password = u.password.unwrap_or_default();
@@ -295,7 +323,7 @@ pub async fn create_user(State(st): Shared, viewer: Viewer, Json(u): Json<UserIn
     Ok(Json(Created { id }))
 }
 
-pub async fn update_user(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Json(u): Json<UserInput>) -> ApiResult<()> {
+pub async fn update_user(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(u): Body<UserInput>) -> ApiResult<()> {
     need_admin(&viewer)?;
     people::user(&st.pool, &id).await?.ok_or_else(|| not_found("user"))?;
     let name = people::valid_username(&u.name).map_err(bad)?;
@@ -308,7 +336,7 @@ pub struct NewPassword {
     password: String,
 }
 
-pub async fn set_user_password(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Json(p): Json<NewPassword>) -> ApiResult<()> {
+pub async fn set_user_password(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(p): Body<NewPassword>) -> ApiResult<()> {
     need_admin(&viewer)?;
     people::valid_password(&p.password).map_err(bad)?;
     people::set_password(&st.pool, &id, &p.password).await?;
@@ -330,13 +358,13 @@ pub async fn delete_user(State(st): Shared, viewer: Viewer, Path(id): Path<Strin
 
 // --- groups --------------------------------------------------------------------------------
 
-pub async fn create_group(State(st): Shared, viewer: Viewer, Json(g): Json<GroupInput>) -> ApiResult<Created> {
+pub async fn create_group(State(st): Shared, viewer: Viewer, Body(g): Body<GroupInput>) -> ApiResult<Created> {
     need_admin(&viewer)?;
     let g = g.validate().map_err(bad)?;
     Ok(Json(Created { id: people::save_group(&st.pool, None, &g).await? }))
 }
 
-pub async fn update_group(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Json(g): Json<GroupInput>) -> ApiResult<()> {
+pub async fn update_group(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(g): Body<GroupInput>) -> ApiResult<()> {
     need_admin(&viewer)?;
     let before = people::group(&st.pool, &id).await?.ok_or_else(|| not_found("group"))?;
     let mut g = g.validate().map_err(bad)?;
@@ -393,7 +421,7 @@ pub async fn load_server_settings(pool: &sqlx::SqlitePool) -> ServerSettings {
     }
 }
 
-pub async fn save_server_settings(State(st): Shared, viewer: Viewer, Json(s): Json<ServerSettings>) -> ApiResult<()> {
+pub async fn save_server_settings(State(st): Shared, viewer: Viewer, Body(s): Body<ServerSettings>) -> ApiResult<()> {
     need_admin(&viewer)?;
     db::set_setting(&st.pool, "homeBoardId", &s.home_board_id.filter(|v| !v.is_empty())).await?;
     db::set_setting(&st.pool, "defaultSearchEngineId", &s.default_search_engine_id.filter(|v| !v.is_empty())).await?;

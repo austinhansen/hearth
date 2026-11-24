@@ -12,6 +12,8 @@
   const apps = Object.fromEntries((D.apps || []).map((a) => [a.id, a]));
   const integrations = Object.fromEntries((D.integrations || []).map((i) => [i.id, i]));
   const columns = board.appearance.columnCount || 10;
+  /** Grid rows per square cell: rows are half a column wide. Matches src/widgets/mod.rs. */
+  const ROWS_PER_CELL = 2;
   let content = D.content; // { sections, items }
   let editing = false;
   const grids = new Map(); // section id -> GridStack
@@ -130,7 +132,8 @@
     const opts = Object.assign({}, ...(def ? def.options.map((o) => ({ [o.key]: o.default })) : []), m.item.options);
     return {
       el: m.body,
-      item: m.item,
+      // Widgets get their current size in square cells (so a height can be 1.5).
+      item: { ...m.item, w: m.el.gridstackNode?.w ?? m.item.w, h: (m.el.gridstackNode?.h ?? m.item.h) / ROWS_PER_CELL },
       options: opts,
       data: m.data,
       error: m.error,
@@ -217,8 +220,8 @@
       for (const item of content.items.filter((i) => i.sectionId === s.id)) mountItem(item, gridEl);
       const g = GridStack.init({
         column: columns,
-        cellHeight: "auto",
-        cellHeightThrottle: 100,
+        // Rows are half a column wide; kept that way by the observer below.
+        cellHeight: gridEl.offsetWidth / columns / ROWS_PER_CELL || 60,
         margin: 7,
         float: false,
         staticGrid: !editing,
@@ -228,6 +231,10 @@
         resizable: { handles: "se" },
         columnOpts: { columnMax: columns, breakpointForWindow: true, breakpoints: [{ w: 640, c: Math.min(columns, 2) }, { w: 960, c: Math.min(columns, 6) }] },
       }, gridEl);
+      new ResizeObserver(() => {
+        const rowH = Math.round((g.cellWidth() / ROWS_PER_CELL) * 10) / 10;
+        if (rowH > 0 && Math.abs(rowH - g.getCellHeight()) >= 0.5) g.cellHeight(rowH);
+      }).observe(gridEl);
       g.on("change added removed", () => { if (editing) scheduleSave(); });
       g.on("resizestop", (_e, el) => { const m = mounted.get(el.getAttribute("gs-id")); if (m) renderItem(m); });
       grids.set(s.id, g);

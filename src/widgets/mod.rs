@@ -7,6 +7,7 @@
 //! compare.
 
 pub mod kinds;
+pub mod values;
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -22,6 +23,10 @@ use crate::web::AppState;
 
 // --- definitions -------------------------------------------------------------------------
 
+/// Grid rows are half as tall as a column is wide, so items can be 1, 1½, 2... cells tall.
+/// Item heights and `y` positions are stored in rows. Keep in step with static/board.js.
+pub const ROWS_PER_CELL: u32 = 2;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetDef {
@@ -34,7 +39,8 @@ pub struct WidgetDef {
     pub integrations: Vec<&'static str>,
     pub integrations_required: bool,
     pub max_integrations: Option<usize>,
-    /// Default and minimum size in grid cells (width, height).
+    /// Default and minimum size as (columns, rows). Definitions give heights in square cells
+    /// (`.size(2, 2)` is a square); the grid stores them in rows of half a cell, see [`ROWS_PER_CELL`].
     pub size: (u32, u32),
     pub min_size: (u32, u32),
     /// How often the board refreshes server data, in seconds. 0 means no server data.
@@ -52,8 +58,8 @@ impl WidgetDef {
             integrations: Vec::new(),
             integrations_required: false,
             max_integrations: None,
-            size: (2, 2),
-            min_size: (1, 1),
+            size: (2, 2 * ROWS_PER_CELL),
+            min_size: (1, ROWS_PER_CELL),
             refresh: 0,
             options: Vec::new(),
         }
@@ -62,12 +68,14 @@ impl WidgetDef {
         self.description = d;
         self
     }
+    /// Default size, `h` in square cells.
     pub fn size(mut self, w: u32, h: u32) -> Self {
-        self.size = (w, h);
+        self.size = (w, h * ROWS_PER_CELL);
         self
     }
+    /// Minimum size, `h` in square cells.
     pub fn min(mut self, w: u32, h: u32) -> Self {
-        self.min_size = (w, h);
+        self.min_size = (w, h * ROWS_PER_CELL);
         self
     }
     pub fn refresh(mut self, secs: u32) -> Self {

@@ -162,21 +162,25 @@ pub struct GeoQuery {
 
 #[derive(Serialize)]
 pub struct Place {
-    name: String,
-    latitude: f64,
-    longitude: f64,
+    pub name: String,
+    pub latitude: f64,
+    pub longitude: f64,
 }
 
 pub async fn geocode(State(st): Shared, viewer: Viewer, Query(q): Query<GeoQuery>) -> ApiResult<Vec<Place>> {
     if !viewer.signed_in() {
         return Err(forbidden());
     }
-    let q = q.q.trim();
+    Ok(Json(find_places(&st.client, &q.q).await?))
+}
+
+/// Places matching a name, best first (Open-Meteo's geocoding).
+pub async fn find_places(client: &reqwest::Client, q: &str) -> Result<Vec<Place>, ApiError> {
+    let q = q.trim();
     if q.chars().count() < 2 {
-        return Ok(Json(Vec::new()));
+        return Ok(Vec::new());
     }
-    let v: Value = st
-        .client
+    let v: Value = client
         .get("https://geocoding-api.open-meteo.com/v1/search")
         .query(&[("name", q), ("count", "8"), ("format", "json")])
         .send()
@@ -185,15 +189,13 @@ pub async fn geocode(State(st): Shared, viewer: Viewer, Query(q): Query<GeoQuery
         .json()
         .await
         .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "The place search sent something unexpected.".into()))?;
-    Ok(Json(
-        v["results"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|r| {
-                let parts: Vec<&str> = [&r["name"], &r["admin1"], &r["country"]].iter().filter_map(|p| p.as_str()).collect();
-                Some(Place { name: parts.join(", "), latitude: r["latitude"].as_f64()?, longitude: r["longitude"].as_f64()? })
-            })
-            .collect(),
-    ))
+    Ok(v["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            let parts: Vec<&str> = [&r["name"], &r["admin1"], &r["country"]].iter().filter_map(|p| p.as_str()).collect();
+            Some(Place { name: parts.join(", "), latitude: r["latitude"].as_f64()?, longitude: r["longitude"].as_f64()? })
+        })
+        .collect())
 }

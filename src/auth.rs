@@ -69,6 +69,13 @@ impl FromRequestParts<Arc<AppState>> for Viewer {
 }
 
 pub async fn load_viewer(pool: &SqlitePool, headers: &HeaderMap) -> DbResult<Viewer> {
+    // Scripts and the command line: `Authorization: Bearer <API token>`.
+    if let Some(token) = bearer_token(headers) {
+        return match crate::tokens::user_for(pool, &token).await? {
+            Some(user) => viewer_for(pool, user).await,
+            None => Ok(Viewer::default()),
+        };
+    }
     let Some(token) = cookie_token(headers) else {
         return Ok(Viewer::default());
     };
@@ -176,6 +183,16 @@ pub fn cookie_token(headers: &HeaderMap) -> Option<String> {
         .find(|(k, _)| *k == COOKIE)
         .map(|(_, v)| v.to_string())
         .filter(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
+    // `X-Api-Key`, as Sonarr and friends take it, works too.
+    if let Some(k) = headers.get("x-api-key").and_then(|v| v.to_str().ok()) {
+        return Some(k.trim().to_string());
+    }
+    let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = v.trim().split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then(|| token.trim().to_string())
 }
 
 pub async fn create_session(pool: &SqlitePool, user_id: &str) -> DbResult<String> {

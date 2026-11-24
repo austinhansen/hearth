@@ -2,6 +2,7 @@ mod assets;
 mod auth;
 mod boards;
 mod catalog;
+mod cli;
 mod config;
 mod crypto;
 mod db;
@@ -11,6 +12,7 @@ mod permissions;
 mod scenes;
 mod status;
 mod system;
+mod tokens;
 mod web;
 mod widgets;
 
@@ -19,6 +21,10 @@ use std::time::Duration;
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() {
+    // Any command other than `serve` is the command line; see src/cli.
+    if let cli::Run::Done(code) = cli::main().await {
+        std::process::exit(code);
+    }
     if let Err(e) = run().await {
         eprintln!("hearth: {e}");
         std::process::exit(1);

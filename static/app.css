@@ -280,6 +280,11 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .hint { margin: 0; color: var(--ink-2); font-size: 14px; max-width: 64ch; }
 .row { display: flex; gap: 14px 18px; align-items: end; flex-wrap: wrap; }
 .row .check { min-height: 42px; }
+.panel > .row > input { flex: 1 1 240px; min-width: 0; }
+.token-new { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; background: rgb(255 255 255 / 0.06); border: 1px solid var(--accent); }
+.token-new p { margin: 0; font-size: 14px; }
+.token-new .row { align-items: center; }
+.token-value { flex: 1 1 260px; min-width: 0; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .grow { flex: 1 1 240px; }
 .narrow input { width: 100px; }
 .suffix { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }

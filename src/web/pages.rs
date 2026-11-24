@@ -91,7 +91,7 @@ async fn home_appearance(st: &AppState) -> Appearance {
 }
 
 /// Facts about the viewer every page script uses.
-fn viewer_json(v: &Viewer) -> Value {
+pub fn viewer_json(v: &Viewer) -> Value {
     json!({
         "signedIn": v.signed_in(),
         "id": v.id(),
@@ -203,13 +203,13 @@ pub struct BoardPage {
     pub data: String,
 }
 
-async fn board_with_access(st: &AppState, viewer: &Viewer, name: &str) -> Option<(BoardRow, Access)> {
+pub async fn board_with_access(st: &AppState, viewer: &Viewer, name: &str) -> Option<(BoardRow, Access)> {
     let b = boards::by_name(&st.pool, name).await.ok().flatten()?;
     let a = auth::board_access(&st.pool, viewer, &b.id, b.is_public, b.creator_id.as_deref()).await.ok().flatten()?;
     Some((b, a))
 }
 
-fn access_name(a: Access) -> &'static str {
+pub fn access_name(a: Access) -> &'static str {
     match a {
         Access::View => "view",
         Access::Modify => "modify",
@@ -235,13 +235,24 @@ pub async fn board(State(st): Shared, viewer: Viewer, Path(name): Path<String>) 
         return not_found().await;
     };
     let a = b.appearance();
-    let content = match boards::content(&st.pool, &b.id).await {
-        Ok(c) => c,
+    let data = match board_data(&st, &viewer, &b, access).await {
+        Ok(d) => d,
         Err(e) => {
             eprintln!("hearth: can't read board {}: {e}", b.name);
             return (StatusCode::INTERNAL_SERVER_ERROR, "Hearth couldn't read this board.").into_response();
         }
     };
+    let title = if a.page_title.is_empty() { b.name.clone() } else { a.page_title.clone() };
+    let meta = if a.meta_title.is_empty() { title } else { a.meta_title.clone() };
+    render(&BoardPage { l: layout(meta, &a), data: embed(&data) })
+}
+
+/// Everything about a board this viewer may know: the board page's data, and what
+/// `GET /api/boards/{id}` answers.
+pub async fn board_data(st: &AppState, viewer: &Viewer, b: &BoardRow, access: Access) -> Result<Value, sqlx::Error> {
+    let viewer = viewer.clone();
+    let a = b.appearance();
+    let content = boards::content(&st.pool, &b.id).await?;
     let mut apps = catalog::apps(&st.pool).await.unwrap_or_default();
     // Visitors who aren't signed in only learn about the apps placed on this board.
     if !viewer.signed_in() {
@@ -261,7 +272,7 @@ pub async fn board(State(st): Shared, viewer: Viewer, Path(name): Path<String>) 
     // who can't use them; editors also get every integration they may attach.
     let all_integrations = store::list(&st.pool).await.unwrap_or_default();
     let usable: Vec<String> = if can_modify {
-        usable_integrations(&st, &viewer).await.unwrap_or_default().into_iter().map(|i| i.id).collect()
+        usable_integrations(st, &viewer).await.unwrap_or_default().into_iter().map(|i| i.id).collect()
     } else {
         Vec::new()
     };
@@ -273,8 +284,7 @@ pub async fn board(State(st): Shared, viewer: Viewer, Path(name): Path<String>) 
         .collect();
     let settings = load_server_settings(&st.pool).await;
     let engines = catalog::search_engines(&st.pool).await.unwrap_or_default();
-    let title = if a.page_title.is_empty() { b.name.clone() } else { a.page_title.clone() };
-    let data = json!({
+    Ok(json!({
         "board": { "id": b.id, "name": b.name, "isPublic": b.is_public, "appearance": a },
         "access": access_name(access),
         "content": content,
@@ -290,9 +300,7 @@ pub async fn board(State(st): Shared, viewer: Viewer, Path(name): Path<String>) 
         "defaultSearchEngineId": settings.default_search_engine_id,
         "openSearchInNewTab": settings.open_search_in_new_tab,
         "viewer": viewer_json(&viewer),
-    });
-    let meta = if a.meta_title.is_empty() { title.clone() } else { a.meta_title.clone() };
-    render(&BoardPage { l: layout(meta, &a), data: embed(&data) })
+    }))
 }
 
 #[derive(Template)]
@@ -331,8 +339,21 @@ pub async fn manage(State(st): Shared, viewer: Viewer, section: Option<Path<Stri
     let mut parts = section.splitn(2, '/');
     let page = parts.next().unwrap_or("").to_string();
     let sub = parts.next().unwrap_or("").to_string();
+    let mut data = manage_data(&st, &viewer).await;
+    let d = data.as_object_mut().unwrap();
+    d.insert("page".into(), json!(if page.is_empty() { "overview" } else { page.as_str() }));
+    d.insert("sub".into(), json!(sub));
+    let a = home_appearance(&st).await;
+    render(&ManagePage { l: layout("Manage".into(), &a), data: embed(&data) })
+}
+
+/// The Manage area's data for this viewer: boards, apps, integrations (and the kinds that can
+/// be added), search engines, settings, and for administrators users and groups. Also what
+/// `GET /api/manage` answers.
+pub async fn manage_data(st: &AppState, viewer: &Viewer) -> Value {
+    let viewer = viewer.clone();
     let pool = &st.pool;
-    let mut data = json!({ "page": if page.is_empty() { "overview" } else { page.as_str() }, "sub": sub, "viewer": viewer_json(&viewer) });
+    let mut data = json!({ "viewer": viewer_json(&viewer) });
     let d = data.as_object_mut().unwrap();
 
     // Boards the viewer can see, with their access.
@@ -384,12 +405,11 @@ pub async fn manage(State(st): Shared, viewer: Viewer, section: Option<Path<Stri
             json!(GROUP_PERMISSIONS.iter().map(|(g, ps)| json!({ "group": g, "permissions": ps.iter().map(|(k, l)| json!({ "key": k, "label": l })).collect::<Vec<_>>() })).collect::<Vec<_>>()),
         );
     }
-    let a = home_appearance(&st).await;
-    render(&ManagePage { l: layout("Manage".into(), &a), data: embed(&data) })
+    data
 }
 
 /// Which capabilities an integration kind has, for the integrations list.
-fn capabilities(kind: &str) -> Vec<&'static str> {
+pub fn capabilities(kind: &str) -> Vec<&'static str> {
     let r = &*integrations::REGISTRY;
     let mut out = Vec::new();
     macro_rules! has {

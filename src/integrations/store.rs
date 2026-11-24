@@ -78,7 +78,7 @@ pub async fn load(pool: &SqlitePool, sb: &SecretBox, id: &str) -> DbResult<Optio
     }))
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone)]
 #[serde(default, rename_all = "camelCase")]
 pub struct IntegrationInput {
     pub name: String,

@@ -562,7 +562,44 @@
       panel(h("h2", "Password"), field("Current password", current), field("New password", next, "At least 8 characters. Changing it signs you out on other devices."),
         h("div.toolbar", h("button.button", { type: "button", onclick: async () => {
           try { await api("PUT", "/api/profile/password", { current: current.value, newPassword: next.value }); current.value = next.value = ""; toast("Password changed"); } catch (x) { toast(x.message); }
-        } }, "Change password"))));
+        } }, "Change password"))),
+      tokensPanel());
+  }
+
+  /** API tokens: for scripts and the `hearth` command line. Each acts as you. */
+  function tokensPanel() {
+    const list = h("div");
+    const fresh = h("div");
+    const tokenName = h("input", { placeholder: "What will use it, such as “laptop” or “Claude”", maxLength: 60 });
+    const when = (t) => t ? new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "never";
+    async function load() {
+      try {
+        const tokens = await api("GET", "/api/tokens");
+        list.replaceChildren(...(tokens.length ? tokens.map((t) => row(icon("key"),
+          h("div.row-main", h("b.row-title", t.name), h("small", `Made ${when(t.createdAt)} · last used ${when(t.lastUsedAt)}`)),
+          h("div.row-actions", confirmButton("Revoke", "Revoke for good", async () => { await api("DELETE", `/api/tokens/${t.id}`); load(); }, "button small danger"))))
+          : [h("p.hint", "No tokens yet.")]));
+      } catch (x) { list.replaceChildren(h("p.hint", x.message)); }
+    }
+    async function create() {
+      try {
+        const t = await api("POST", "/api/tokens", { name: tokenName.value || "hearth command line" });
+        tokenName.value = "";
+        const command = `hearth login ${location.origin} --token ${t.token}`;
+        const box = h("input.token-value", { readOnly: true, value: command, onfocus: (e) => e.target.select() });
+        fresh.replaceChildren(h("div.token-new",
+          h("p", h("b", `Token “${t.name}” made.`), " Copy it now: Hearth keeps only a fingerprint of it and can't show it again."),
+          h("div.row", box, h("button.button.small", { type: "button", onclick: async () => {
+            try { await navigator.clipboard.writeText(command); toast("Copied"); } catch { box.focus(); }
+          } }, icon("copy"), "Copy"))));
+        load();
+      } catch (x) { toast(x.message); }
+    }
+    load();
+    return panel(h("h2", "API tokens"),
+      h("p.hint", "For scripts and the hearth command line, so they (or an AI assistant) can set up your boards. A token can do anything you can, until you revoke it."),
+      fresh, list,
+      h("div.row", tokenName, h("button.button", { type: "button", onclick: create }, icon("plus"), "New token")));
   }
 
   const pages = { overview, boards, apps, integrations, "search-engines": searchEngines, users, groups, settings, about, profile, "board-settings": boardSettings };

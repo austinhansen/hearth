@@ -385,34 +385,59 @@ pub fn validate_content(
         if !seen.contains(&item.section_id) {
             return Err("An item is in a section that doesn't exist.".into());
         }
-        let def = widgets::REGISTRY.def(&item.kind).ok_or_else(|| format!("Unknown widget “{}”.", item.kind))?;
-        item.w = item.w.clamp(1, columns);
-        item.h = item.h.clamp(1, 40);
-        item.x = item.x.min(columns - item.w);
-        item.y = item.y.min(10_000);
-        item.options = def.resolve_options(&item.options);
-        let adv = &item.advanced_options;
-        item.advanced_options = serde_json::json!({
-            "title": clip(adv["title"].as_str().unwrap_or(""), 80),
-            "customCssClasses": adv["customCssClasses"].as_array().cloned().unwrap_or_default()
-                .into_iter().filter_map(|v| v.as_str().map(|s| clip(s, 40)))
-                .filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-                .collect::<Vec<_>>(),
-            "borderColor": clip(adv["borderColor"].as_str().unwrap_or(""), 32),
-        });
+        clean_item(item, columns)?;
         let before = old_links.get(item.id.as_str());
-        item.integration_ids.dedup();
         for id in &item.integration_ids {
             let had = before.is_some_and(|b| b.contains(id));
             if !had && !may_use.contains(id) {
                 return Err("You can't use one of the chosen integrations.".into());
             }
         }
-        if let Some(max) = def.max_integrations {
-            item.integration_ids.truncate(max);
-        }
     }
     Ok(c)
+}
+
+/// Fit an item to the grid and its widget: size and position in range, options with defaults
+/// filled in, advanced options cleaned. Returns the widget's definition.
+pub fn clean_item(item: &mut Item, columns: u32) -> Result<&'static widgets::WidgetDef, String> {
+    let def = widgets::REGISTRY.def(&item.kind).ok_or_else(|| format!("Unknown widget “{}”.", item.kind))?;
+    item.w = item.w.clamp(1, columns);
+    // At least one square cell tall.
+    item.h = item.h.clamp(widgets::ROWS_PER_CELL, 40 * widgets::ROWS_PER_CELL);
+    item.x = item.x.min(columns - item.w);
+    item.y = item.y.min(20_000);
+    item.options = def.resolve_options(&item.options);
+    let adv = &item.advanced_options;
+    item.advanced_options = serde_json::json!({
+        "title": clip(adv["title"].as_str().unwrap_or(""), 80),
+        "customCssClasses": adv["customCssClasses"].as_array().cloned().unwrap_or_default()
+            .into_iter().filter_map(|v| v.as_str().map(|s| clip(s, 40)))
+            .filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .collect::<Vec<_>>(),
+        "borderColor": clip(adv["borderColor"].as_str().unwrap_or(""), 32),
+    });
+    item.integration_ids.dedup();
+    if let Some(max) = def.max_integrations {
+        item.integration_ids.truncate(max);
+    }
+    Ok(def)
+}
+
+/// The first spot, top to bottom then left to right, where a `w`×`h` item fits among a
+/// section's items. `skip` leaves out an item being moved.
+pub fn free_spot(items: &[Item], section_id: &str, w: u32, h: u32, columns: u32, skip: Option<&str>) -> (u32, u32) {
+    let taken: Vec<&Item> = items.iter().filter(|i| i.section_id == section_id && Some(i.id.as_str()) != skip).collect();
+    let w = w.clamp(1, columns.max(1));
+    let overlaps = |x: u32, y: u32| taken.iter().any(|t| x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h);
+    let bottom = taken.iter().map(|t| t.y + t.h).max().unwrap_or(0);
+    for y in 0..=bottom {
+        for x in 0..=(columns.saturating_sub(w)) {
+            if !overlaps(x, y) {
+                return (x, y);
+            }
+        }
+    }
+    (0, bottom)
 }
 
 /// Whether any section or item id in `c` already belongs to a different board (so an
@@ -471,39 +496,123 @@ pub async fn save_content(pool: &SqlitePool, board_id: &str, c: &Content) -> DbR
         .await?;
     }
     for i in &c.items {
-        sqlx::query(
-            "INSERT INTO items (id, board_id, section_id, kind, options, advanced_options, x, y, w, h)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET section_id = excluded.section_id, kind = excluded.kind,
-                options = excluded.options, advanced_options = excluded.advanced_options,
-                x = excluded.x, y = excluded.y, w = excluded.w, h = excluded.h
-             WHERE items.board_id = excluded.board_id",
-        )
-        .bind(&i.id)
-        .bind(board_id)
-        .bind(&i.section_id)
-        .bind(&i.kind)
-        .bind(i.options.to_string())
-        .bind(i.advanced_options.to_string())
-        .bind(i.x)
-        .bind(i.y)
-        .bind(i.w)
-        .bind(i.h)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query("DELETE FROM item_integrations WHERE item_id = ?").bind(&i.id).execute(&mut *tx).await?;
-        for integ in &i.integration_ids {
-            sqlx::query("INSERT OR IGNORE INTO item_integrations (item_id, integration_id) SELECT ?, id FROM integrations WHERE id = ?")
-                .bind(&i.id)
-                .bind(integ)
-                .execute(&mut *tx)
-                .await?;
-        }
+        write_item(&mut tx, board_id, i).await?;
     }
     for id in existing_sections.iter().filter(|id| !keep_sections.contains(&id.as_str())) {
         sqlx::query("DELETE FROM board_sections WHERE id = ? AND board_id = ?").bind(id).bind(board_id).execute(&mut *tx).await?;
     }
     tx.commit().await
+}
+
+/// Insert or update one item and its integrations. Never touches another board's item.
+async fn write_item(tx: &mut sqlx::SqliteConnection, board_id: &str, i: &Item) -> DbResult<()> {
+    sqlx::query(
+        "INSERT INTO items (id, board_id, section_id, kind, options, advanced_options, x, y, w, h)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET section_id = excluded.section_id, kind = excluded.kind,
+            options = excluded.options, advanced_options = excluded.advanced_options,
+            x = excluded.x, y = excluded.y, w = excluded.w, h = excluded.h
+         WHERE items.board_id = excluded.board_id",
+    )
+    .bind(&i.id)
+    .bind(board_id)
+    .bind(&i.section_id)
+    .bind(&i.kind)
+    .bind(i.options.to_string())
+    .bind(i.advanced_options.to_string())
+    .bind(i.x)
+    .bind(i.y)
+    .bind(i.w)
+    .bind(i.h)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM item_integrations WHERE item_id = ? AND item_id IN (SELECT id FROM items WHERE board_id = ?)")
+        .bind(&i.id)
+        .bind(board_id)
+        .execute(&mut *tx)
+        .await?;
+    for integ in &i.integration_ids {
+        sqlx::query(
+            "INSERT OR IGNORE INTO item_integrations (item_id, integration_id)
+             SELECT ?, id FROM integrations WHERE id = ? AND EXISTS (SELECT 1 FROM items WHERE id = ? AND board_id = ?)",
+        )
+        .bind(&i.id)
+        .bind(integ)
+        .bind(&i.id)
+        .bind(board_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Save one item (new or changed), leaving the rest of the board alone.
+pub async fn save_item(pool: &SqlitePool, board_id: &str, item: &Item) -> DbResult<()> {
+    let mut tx = pool.begin().await?;
+    write_item(&mut tx, board_id, item).await?;
+    tx.commit().await
+}
+
+pub async fn delete_item(pool: &SqlitePool, board_id: &str, item_id: &str) -> DbResult<bool> {
+    let r = sqlx::query("DELETE FROM items WHERE id = ? AND board_id = ?").bind(item_id).bind(board_id).execute(pool).await?;
+    Ok(r.rows_affected() > 0)
+}
+
+/// Add a named category at the bottom of a board.
+pub async fn add_section(pool: &SqlitePool, board_id: &str, name: &str) -> DbResult<Section> {
+    let position: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(position), -1) + 1 FROM board_sections WHERE board_id = ?")
+        .bind(board_id)
+        .fetch_one(pool)
+        .await?;
+    let s = Section { id: db::new_id(), kind: "category".into(), name: clip(name, 80), position, collapsed: false };
+    sqlx::query("INSERT INTO board_sections (id, board_id, kind, name, position, collapsed) VALUES (?, ?, 'category', ?, ?, 0)")
+        .bind(&s.id)
+        .bind(board_id)
+        .bind(&s.name)
+        .bind(s.position)
+        .execute(pool)
+        .await?;
+    Ok(s)
+}
+
+pub async fn update_section(pool: &SqlitePool, board_id: &str, s: &Section) -> DbResult<()> {
+    sqlx::query("UPDATE board_sections SET name = ?, collapsed = ? WHERE id = ? AND board_id = ?")
+        .bind(&s.name)
+        .bind(s.collapsed)
+        .bind(&s.id)
+        .bind(board_id)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
+
+/// Remove a section. Its items move into `move_to`, `below` rows down, or are deleted with it.
+pub async fn remove_section(pool: &SqlitePool, board_id: &str, id: &str, move_to: Option<(&str, u32)>) -> DbResult<u64> {
+    let mut tx = pool.begin().await?;
+    let moved = match move_to {
+        Some((to, below)) => {
+            sqlx::query("UPDATE items SET section_id = ?, y = y + ? WHERE section_id = ? AND board_id = ?")
+                .bind(to)
+                .bind(below)
+                .bind(id)
+                .bind(board_id)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected()
+        }
+        None => 0,
+    };
+    sqlx::query("DELETE FROM board_sections WHERE id = ? AND board_id = ?").bind(id).bind(board_id).execute(&mut *tx).await?;
+    // Close the gap in positions.
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM board_sections WHERE board_id = ? ORDER BY position")
+        .bind(board_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    for (n, sid) in ids.iter().enumerate() {
+        sqlx::query("UPDATE board_sections SET position = ? WHERE id = ?").bind(n as i64).bind(sid).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(moved)
 }
 
 /// Update just one item's options (e.g. a notebook saving its text in view mode).
@@ -568,6 +677,31 @@ mod tests {
         assert!(a.accent.is_empty());
         assert_eq!(a.column_count, 24);
         assert!(!a.custom_css.contains("</style"));
+    }
+
+    fn item(id: &str, section: &str, x: u32, y: u32, w: u32, h: u32) -> Item {
+        Item {
+            id: id.into(),
+            section_id: section.into(),
+            kind: "clock".into(),
+            options: Value::Null,
+            advanced_options: Value::Null,
+            x,
+            y,
+            w,
+            h,
+            integration_ids: vec![],
+        }
+    }
+
+    #[test]
+    fn finds_the_first_free_spot() {
+        let items = [item("a", "s", 0, 0, 2, 2), item("b", "s", 2, 0, 2, 4), item("c", "other", 4, 0, 2, 2)];
+        assert_eq!(free_spot(&items, "s", 2, 2, 10, None), (4, 0));
+        assert_eq!(free_spot(&items, "s", 2, 2, 4, None), (0, 2));
+        assert_eq!(free_spot(&items, "s", 4, 2, 4, None), (0, 4));
+        // Moving an item ignores where it is now.
+        assert_eq!(free_spot(&items, "s", 2, 2, 4, Some("a")), (0, 0));
     }
 
     #[test]

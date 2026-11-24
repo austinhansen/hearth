@@ -37,6 +37,45 @@ Without Docker, `cargo run --release` serves on port 7575 and keeps its data in 
   - Acting through an integration, like pausing a download or switching off ad blocking, needs "interact" access to that integration.
 - **Search:** press Ctrl K (or /) on a board to find apps and boards. Type a search engine's short name and a space to use it, like `g cats`. Overseerr and Jellyseerr can be search engines too.
 
+## API and command line
+
+Everything you can set up in the browser, you can also set up through Hearth's API: boards, sections, items and their options, apps and integrations. It's meant just as much for scripts and AI assistants like Claude.
+
+**Tokens.** Calls work as a user, with an **API token**. Make one on your profile page under **API tokens**, or on the server itself without the web interface:
+
+```sh
+docker exec hearth /hearth token create --user <your name> --name laptop
+```
+
+To give an AI assistant access, make it its own token and name it after the assistant. Then you can see when it was last used and revoke it on its own.
+
+**The API.** Send the token as `Authorization: Bearer hearth_…` or `X-Api-Key: hearth_…`. `GET /api` says where to start, and `GET /api/openapi.json` describes every endpoint. For example:
+
+```sh
+curl -H "X-Api-Key: $TOKEN" http://nas:7575/api/widgets/weather          # its options
+curl -H "X-Api-Key: $TOKEN" http://nas:7575/api/boards/home/items \
+     -H 'Content-Type: application/json' \
+     -d '{"kind": "weather", "options": {"location": "Lisbon"}, "h": 3}'
+```
+
+You can name things instead of giving their ids: boards, sections, apps, integrations, and an item by the start of its id. Option values can be JSON, or text the way a person would type it, such as `"true"`, `"a,b"`, an app's name or a place name. An item gets its widget's default size and the first free spot unless you say otherwise. Every change is checked on the server, and a mistake comes back as `{"error": …}` listing what would have worked.
+
+**The command line.** The `hearth` binary wraps the same API:
+
+```sh
+hearth login http://<server>:7575 --token hearth_…   # or --user and --password to make a token
+hearth boards list
+hearth widgets list                                  # every kind of item; `widgets show clock` for its options
+hearth items add home weather --set location=Lisbon --size 2x3
+hearth apps add --name Jellyfin --href http://nas:8096 --icon jellyfin
+hearth items add home app --set appId=Jellyfin
+hearth integrations add sonarr --name Sonarr --url http://nas:8989 --secret apiKey=…
+hearth items add home calendar --integration Sonarr
+hearth boards set home scene=aurora columnCount=12
+```
+
+Every command prints JSON. `hearth --help` explains the grid and lists more examples, and every command has its own `--help`. `hearth api` calls any endpoint directly, for users, groups, permissions, search engines and server settings. `hearth login` saves the address and token in `~/.config/hearth/cli.json`, readable only by you; `HEARTH_URL` and `HEARTH_TOKEN`, or `--server` and `--token`, override it.
+
 ## Integrations and widgets
 
 Hearth supports all 92 of Homarr's integrations:
@@ -90,7 +129,7 @@ This builds and runs Hearth in Docker (the only requirement) at http://127.0.0.1
 | `static/app.js` | Clock, search, status lights, stats, weather, meters |
 | `static/edit.js` | Edit mode, drag and drop, dialogs, the Settings page |
 
-Every change goes through `/api/*` with an `X-Hearth: 1` header, which a cross-site form can't send.
+Every change the pages make goes through `/api/*` with an `X-Hearth: 1` header, which a cross-site form can't send. Requests with an API token don't need it, because a browser never adds a token by itself. The board editor saves a whole board at once; scripts change one thing at a time through `src/web/edit_api.rs`, and both go through the same checks in `boards::clean_item`. `src/web/openapi.rs` describes the API, and a test checks every path it lists is a real route. `src/cli/` is the command line, a thin layer over the API.
 
 ## Credits
 
