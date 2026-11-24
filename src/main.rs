@@ -6,6 +6,7 @@ mod cli;
 mod config;
 mod crypto;
 mod db;
+mod healthcheck;
 mod integrations;
 mod people;
 mod permissions;
@@ -19,8 +20,25 @@ mod widgets;
 use std::sync::Arc;
 use std::time::Duration;
 
-#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
-async fn main() {
+fn main() {
+    // Docker runs this every 30 seconds, so it runs before the async runtime starts and stays
+    // small; see src/healthcheck.rs.
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        if let Err(e) = healthcheck::run() {
+            eprintln!("hearth healthcheck: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("can't start the async runtime")
+        .block_on(start());
+}
+
+async fn start() {
     // Any command other than `serve` is the command line; see src/cli.
     if let cli::Run::Done(code) = cli::main().await {
         std::process::exit(code);

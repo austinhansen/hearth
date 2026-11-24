@@ -392,7 +392,8 @@ pub async fn main() -> Run {
         Some(Cmd::Token(t)) => token_cmd(t).await,
         Some(Cmd::Login { address, user, password, name }) => login(address, token, user, password, name).await,
         Some(Cmd::Logout) => client::forget().map(|had| json!({ "loggedOut": had })),
-        Some(Cmd::Healthcheck) => healthcheck().await,
+        // main() normally runs this before parsing; this covers `hearth --server … healthcheck`.
+        Some(Cmd::Healthcheck) => crate::healthcheck::run().map(|()| Value::Null),
         Some(cmd) => match Client::connect(url, token) {
             Ok(c) => remote(&c, cmd).await,
             Err(e) => Err(e),
@@ -454,39 +455,6 @@ async fn token_cmd(t: TokenCmd) -> CliResult<Value> {
             Ok(json!({ "revoked": id }))
         }
     }
-}
-
-// --- health check --------------------------------------------------------------------------
-
-/// Where to reach a server listening on `bind` from the same machine: 0.0.0.0 and :: mean
-/// every address, so ask the loopback one.
-fn local_address(bind: &str) -> String {
-    let (host, port) = bind.rsplit_once(':').unwrap_or((bind, "7575"));
-    let host = match host {
-        "0.0.0.0" | "" => "127.0.0.1",
-        "[::]" => "[::1]",
-        h => h,
-    };
-    format!("http://{host}:{port}")
-}
-
-async fn healthcheck() -> CliResult<Value> {
-    let bind = crate::config::Config::from_env()?.bind;
-    let url = format!("{}/healthz", local_address(&bind));
-    let res = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
-        .map_err(|e| e.to_string())?
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("{url} didn't answer: {e}"))?;
-    let status = res.status();
-    let body = res.text().await.unwrap_or_default();
-    if !status.is_success() {
-        return Err(format!("{url} answered {status}: {}", body.trim()));
-    }
-    Ok(json!({ "healthy": true }))
 }
 
 // --- logging in ------------------------------------------------------------------------------
@@ -789,14 +757,6 @@ mod tests {
     fn no_command_means_serve() {
         let cli = Cli::try_parse_from(["hearth"]).unwrap();
         assert!(cli.cmd.is_none());
-    }
-
-    #[test]
-    fn health_check_asks_the_loopback_address() {
-        assert_eq!(local_address("0.0.0.0:7575"), "http://127.0.0.1:7575");
-        assert_eq!(local_address("[::]:8080"), "http://[::1]:8080");
-        assert_eq!(local_address("127.0.0.1:7577"), "http://127.0.0.1:7577");
-        assert_eq!(local_address("192.168.1.5:80"), "http://192.168.1.5:80");
     }
 
     #[test]
