@@ -230,6 +230,7 @@
           row("Board title", choice("headerTitle", [["full", "Full"], ["compact", "Compact"], ["hidden", "Hidden"]])),
           row("Search", choice("headerSearch", [["bar", "Bar"], ["icon", "Icon only"], ["hidden", "Hidden"]]), "F, ⌘K or / opens search however it's shown."),
           row("Title position", choice("headerAlign", [["left", "Left"], ["center", "Centre"]])),
+          row("Height", choice("headerSize", [["normal", "Normal"], ["slim", "Slim"]]), "Slim uses smaller buttons and less space, so the board starts higher."),
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => save().catch((x) => toast(x.message)) }, "Save")));
       } else if (tab === "css") {
         const css = h("textarea.code", { rows: 16, spellcheck: false, value: a.customCss || "", placeholder: ".kind-clock { … }" });

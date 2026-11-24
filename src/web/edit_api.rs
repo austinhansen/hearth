@@ -81,7 +81,7 @@ fn merge_appearance(current: Appearance, changes: Map<String, Value>) -> Result<
                 return Err(format!("scene is one of: {}, random, or custom (with backgroundImageUrl).", ids.join(", ")));
             }
         }
-        for (key, choices) in [("headerTitle", boards::HEADER_TITLE), ("headerSearch", boards::HEADER_SEARCH), ("headerAlign", boards::HEADER_ALIGN)] {
+        for (key, choices) in [("headerTitle", boards::HEADER_TITLE), ("headerSearch", boards::HEADER_SEARCH), ("headerAlign", boards::HEADER_ALIGN), ("headerSize", boards::HEADER_SIZE)] {
             if k == key && !choices.contains(&v.as_str().unwrap_or("")) {
                 return Err(format!("{key} is one of: {}.", choices.join(", ")));
             }
@@ -728,7 +728,9 @@ mod tests {
         c.insert("headerTitle".into(), json!("compact"));
         c.insert("headerSearch".into(), json!("icon"));
         c.insert("headerAlign".into(), json!("center"));
+        c.insert("headerSize".into(), json!("slim"));
         let a = merge_appearance(Appearance::default(), c).unwrap();
+        assert_eq!(a.header_size, "slim");
         assert_eq!((a.header_title.as_str(), a.header_search.as_str(), a.header_align.as_str()), ("compact", "icon", "center"));
         let mut c = Map::new();
         c.insert("headerSearch".into(), json!("floating"));
@@ -736,5 +738,6 @@ mod tests {
         // Boards saved before these settings existed get the full header.
         let old: Appearance = serde_json::from_value(json!({ "scene": "tide" })).unwrap();
         assert_eq!((old.header_title.as_str(), old.header_search.as_str(), old.header_align.as_str()), ("full", "bar", "left"));
+        assert_eq!(old.header_size, "normal");
     }
 }

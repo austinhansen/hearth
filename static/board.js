@@ -45,7 +45,7 @@
     const searchIcon = searchMode === "icon"
       ? h("button.icon-button.glass", { type: "button", title: "Search (F)", "aria-label": "Search", onclick: openSpotlight }, icon("search"))
       : null;
-    return h(`header.board-header.title-${titleMode}.search-${searchMode}` + (a.headerAlign === "center" ? ".centred" : ""),
+    return h(`header.board-header.title-${titleMode}.search-${searchMode}` + (a.headerAlign === "center" ? ".centred" : "") + (a.headerSize === "slim" ? ".slim" : ""),
       titleMode === "hidden" ? null : h("a.board-title", { href: "/" }, logo, h("span", title)),
       searchBar,
       h("div.header-tools", searchIcon, editBtn, userMenu()),

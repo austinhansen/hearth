@@ -45,12 +45,15 @@ pub struct Appearance {
     pub header_search: String,
     /// Where the title sits: "left" or "center".
     pub header_align: String,
+    /// How tall the header is: "normal", or "slim" (smaller controls, less space around it).
+    pub header_size: String,
 }
 
 /// The choices for each header setting; the first is the default.
 pub const HEADER_TITLE: &[&str] = &["full", "compact", "hidden"];
 pub const HEADER_SEARCH: &[&str] = &["bar", "icon", "hidden"];
 pub const HEADER_ALIGN: &[&str] = &["left", "center"];
+pub const HEADER_SIZE: &[&str] = &["normal", "slim"];
 
 impl Default for Appearance {
     fn default() -> Self {
@@ -74,6 +77,7 @@ impl Default for Appearance {
             header_title: HEADER_TITLE[0].into(),
             header_search: HEADER_SEARCH[0].into(),
             header_align: HEADER_ALIGN[0].into(),
+            header_size: HEADER_SIZE[0].into(),
         }
     }
 }
@@ -113,7 +117,7 @@ impl Appearance {
         if !["xs", "sm", "md", "lg", "xl"].contains(&self.item_radius.as_str()) {
             self.item_radius = "md".into();
         }
-        for (v, choices) in [(&mut self.header_title, HEADER_TITLE), (&mut self.header_search, HEADER_SEARCH), (&mut self.header_align, HEADER_ALIGN)] {
+        for (v, choices) in [(&mut self.header_title, HEADER_TITLE), (&mut self.header_search, HEADER_SEARCH), (&mut self.header_align, HEADER_ALIGN), (&mut self.header_size, HEADER_SIZE)] {
             if !choices.contains(&v.as_str()) {
                 *v = choices[0].into();
             }
