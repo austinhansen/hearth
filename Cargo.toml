@@ -20,6 +20,7 @@ sha2 = "0.10"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 sysinfo = "0.40.4"
 tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", default-features = false, features = ["compression-gzip"] }
 
 [profile.release]
@@ -28,6 +29,3 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
-
-[dev-dependencies]
-tower = { version = "0.5", features = ["util"] }

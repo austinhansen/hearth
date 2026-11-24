@@ -210,31 +210,18 @@ fn schemas() -> Value {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use axum::body::Body;
     use axum::http::{Request, header};
     use tower::ServiceExt;
 
     use super::*;
-    use crate::web::{AppState, router};
+    use crate::web::router;
 
     /// Every documented path and method is a real route: it answers with JSON, not the
     /// "nothing here" page or 405.
     #[tokio::test]
     async fn every_documented_route_exists() {
-        let dir = std::env::temp_dir().join(format!("hearth-openapi-{}", crate::db::new_id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let pool = crate::db::open(&dir).await.unwrap();
-        let cfg = crate::config::Config { bind: String::new(), data_dir: dir.clone(), secret_key: None };
-        let state = Arc::new(AppState {
-            pool,
-            secrets: crate::crypto::SecretBox::load(&dir, None).unwrap(),
-            cfg,
-            status: Default::default(),
-            client: reqwest::Client::new(),
-            machine: Default::default(),
-        });
+        let (state, dir) = crate::web::test_state().await;
         let app = router(state);
         for (method, path, _, _) in ops() {
             let uri: String = path.split('/').map(|s| if s.starts_with('{') { "x" } else { s }).collect::<Vec<_>>().join("/");

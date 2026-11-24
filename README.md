@@ -60,6 +60,21 @@ curl -H "X-Api-Key: $TOKEN" http://nas:7575/api/boards/home/items \
 
 You can name things instead of giving their ids: boards, sections, apps, integrations, and an item by the start of its id. Option values can be JSON, or text the way a person would type it, such as `"true"`, `"a,b"`, an app's name or a place name. An item gets its widget's default size and the first free spot unless you say otherwise. Every change is checked on the server, and a mistake comes back as `{"error": …}` listing what would have worked.
 
+**MCP.** Hearth is also an MCP server at `/mcp`, so an assistant gets Hearth's tools (add an item, connect Sonarr, restyle a board, and so on) with instructions on how boards work. It takes the same tokens. In Claude Code:
+
+```sh
+claude mcp add --transport http hearth http://<server>:7575/mcp --header "Authorization: Bearer hearth_…"
+```
+
+In Claude Desktop, which needs a bridge to send the header, add this to `claude_desktop_config.json`:
+
+```json
+{ "mcpServers": { "hearth": { "command": "npx",
+  "args": ["-y", "mcp-remote", "http://<server>:7575/mcp", "--header", "Authorization: Bearer hearth_…"] } } }
+```
+
+Connectors added in claude.ai sign in with OAuth, which Hearth doesn't offer, so use one of the two above.
+
 **The command line.** The `hearth` binary wraps the same API:
 
 ```sh
@@ -129,7 +144,7 @@ This builds and runs Hearth in Docker (the only requirement) at http://127.0.0.1
 | `static/app.js` | Clock, search, status lights, stats, weather, meters |
 | `static/edit.js` | Edit mode, drag and drop, dialogs, the Settings page |
 
-Every change the pages make goes through `/api/*` with an `X-Hearth: 1` header, which a cross-site form can't send. Requests with an API token don't need it, because a browser never adds a token by itself. The board editor saves a whole board at once; scripts change one thing at a time through `src/web/edit_api.rs`, and both go through the same checks in `boards::clean_item`. `src/web/openapi.rs` describes the API, and a test checks every path it lists is a real route. `src/cli/` is the command line, a thin layer over the API.
+Every change the pages make goes through `/api/*` with an `X-Hearth: 1` header, which a cross-site form can't send. Requests with an API token don't need it, because a browser never adds a token by itself. The board editor saves a whole board at once; scripts change one thing at a time through `src/web/edit_api.rs`, and both go through the same checks in `boards::clean_item`. `src/web/openapi.rs` describes the API, and a test checks every path it lists is a real route. `src/web/mcp.rs` is the MCP server: each tool is a request to the API with the caller's token. `src/cli/` is the command line, a thin layer over the API.
 
 ## Credits
 

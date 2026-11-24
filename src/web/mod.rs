@@ -4,6 +4,7 @@ pub mod api;
 pub mod board_api;
 pub mod edit_api;
 pub mod manage_api;
+pub mod mcp;
 pub mod openapi;
 pub mod pages;
 pub mod read_api;
@@ -120,6 +121,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/manage", get(pages::manage))
         .route("/manage/{*section}", get(pages::manage))
         .route("/profile", get(pages::profile))
+        .route("/mcp", post(mcp::handle).get(mcp::no_stream).delete(mcp::no_stream))
         .route("/api", get(openapi::index))
         .route("/api/openapi.json", get(openapi::spec))
         .route("/api/status", get(api::status))
@@ -236,4 +238,22 @@ pub fn need(v: &Viewer, permission: &str) -> Result<(), ApiError> {
 
 pub fn need_admin(v: &Viewer) -> Result<(), ApiError> {
     need(v, "admin")
+}
+
+/// A Hearth with a fresh database in a temporary folder, for tests. Remove the folder after.
+#[cfg(test)]
+pub async fn test_state() -> (Arc<AppState>, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("hearth-test-{}", crate::db::new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pool = crate::db::open(&dir).await.unwrap();
+    crate::people::ensure_builtin_groups(&pool).await.unwrap();
+    let state = Arc::new(AppState {
+        pool,
+        secrets: SecretBox::load(&dir, None).unwrap(),
+        cfg: Config { bind: String::new(), data_dir: dir.clone(), secret_key: None },
+        status: Default::default(),
+        client: reqwest::Client::new(),
+        machine: Default::default(),
+    });
+    (state, dir)
 }
