@@ -44,7 +44,7 @@ pub fn register(r: &mut Registry) {
         .integrations(&["beszel"])
         .size(1, 1)
         .refresh(10)
-        .opt(Opt::text("systemId", "System", "").help("The system's name or ID in Beszel. Leave empty to show the first system; you can also switch systems in the widget."))
+        .opt(Opt::text("systemId", "System", "").help("The system's name or ID in Beszel. With a system here, the widget shows its name and lets you switch systems. Leave empty to show the first system, without its name."))
         .opt(Opt::select("timePeriod", "Time period", "1h", &PERIODS));
     for (key, label, _) in CHARTS {
         def = def.opt(Opt::switch(key, label, true));

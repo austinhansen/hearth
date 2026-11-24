@@ -43,7 +43,7 @@
   };
 
   /** One chart panel: title, an SVG area chart, and a legend that follows the pointer. */
-  function chart(c, period) {
+  function chart(c, period, lead = null, tail = null) {
     const W = 320, H = 110, n = c.times.length;
     const f = fmt(c.unit);
     // Stacked charts draw cumulative bands.
@@ -96,17 +96,24 @@
     });
     box.addEventListener("pointerleave", () => { cursor.setAttribute("visibility", "hidden"); show(n - 1); });
     return h("section.bz-chart",
-      h("header", h("b", c.title), h("small", c.subtitle)),
+      h("header", lead, h("b", c.title), h("small", c.subtitle), tail),
       box,
       h("div.bz-axis", h("small", timeLabel(c.times[0], period)), when, h("small", timeLabel(c.times[n - 1], period))),
       legend);
   }
 
-  /** The charts for a loaded selection, or a note. */
-  function charts(d) {
+  /** The charts for a loaded selection, or a note. `lead` and `tail` go on the first chart's
+   *  title line, in place of a header row. */
+  function charts(d, lead = null, tail = null) {
     if (d.note) return Hearth.W.note(d.note);
     if (!d.charts || !d.charts.length) return Hearth.W.note("No stats recorded for this period yet.");
-    return h("div.bz-charts", d.charts.map((c) => chart(c, d.timePeriod)));
+    return h("div.bz-charts", d.charts.map((c, i) => i === 0 ? chart(c, d.timePeriod, lead, tail) : chart(c, d.timePeriod)));
+  }
+
+  /** A period picker as one small menu, for where a row of buttons won't fit. */
+  function periodMenu(current, onPick) {
+    return h("select.bz-select.bz-period-menu.no-drag", { "aria-label": "Time period", onchange: (e) => onPick(e.target.value) },
+      PERIODS.map(([v, l]) => h("option", { value: v, selected: v === current }, l)));
   }
 
   /** A period picker as a row of small buttons. */
@@ -142,13 +149,24 @@
     render(ctx) {
       const { pending, needsIntegrations, errors, put } = Hearth.W;
       if (needsIntegrations(ctx) || pending(ctx)) return;
+      // With no system named in the options, the widget shows the first system without its name
+      // (and without the picker, which would show it).
+      const named = String(ctx.options.systemId || "").trim() !== "";
       const draw = (d) => {
-        const picker = d.systems && d.systems.length > 1 && ctx.item.id
+        const picker = !named ? null : d.systems && d.systems.length > 1 && ctx.item.id
           ? h("select.bz-select.no-drag", { onchange: (e) => choose({ system: e.target.value, timePeriod: d.timePeriod }) },
             d.systems.map((sys) => h("option", { value: sys.value, selected: d.selected && sys.value === d.selected.value }, sys.label)))
           : d.selected ? h("b.bz-name", d.selected.label) : null;
-        const head = h("header.bz-head", d.selected ? dot(d.selected.status) : null, picker,
-          ctx.item.id ? periods(d.timePeriod, (p) => choose({ system: d.selected ? d.selected.value : "", timePeriod: p })) : null);
+        const pick = (p) => choose({ system: d.selected ? d.selected.value : "", timePeriod: p });
+        const status = d.selected ? dot(d.selected.status) : null;
+        // Without a name there's no header row: the light and a period menu sit on the first
+        // chart's title line, leaving the space to the charts.
+        if (!named && d.charts && d.charts.length && !d.note) {
+          const menu = ctx.item.id ? periodMenu(d.timePeriod, pick) : null;
+          put(ctx.el, h("div.beszel.bz-stats", charts(d, status, menu)), errors(d.results));
+          return;
+        }
+        const head = h("header.bz-head", status, picker, ctx.item.id ? periods(d.timePeriod, pick) : null);
         put(ctx.el, h("div.beszel.bz-stats", head, charts(d)), errors(d.results));
       };
       // A choice made in this browser overrides the saved options. It's fetched through the
@@ -169,7 +187,9 @@
         }
       };
       const choose = (sel) => { setLocal(ctx, sel); fetchSel(sel); };
-      const local = ctx.item.id ? getLocal(ctx) : null;
+      let local = ctx.item.id ? getLocal(ctx) : null;
+      // A system picked here earlier can't be seen or changed without the picker: keep only the period.
+      if (local && !named) local = { system: "", timePeriod: local.timePeriod };
       if (!local) { draw(ctx.data); return; }
       const c = cache.get(ctx.item.id);
       const fresh = c && c.key === JSON.stringify(local) && (c.busy || Date.now() - c.at < 8000);
