@@ -72,6 +72,10 @@ fn merge_appearance(current: Appearance, changes: Map<String, Value>) -> Result<
         let v = match (old, text) {
             (Value::Number(_), Some(t)) => json!(t.parse::<i64>().map_err(|_| format!("{k} needs a whole number, not “{t}”."))?),
             (Value::Bool(_), Some(t)) => json!(matches!(t.to_ascii_lowercase().as_str(), "true" | "yes" | "on" | "1")),
+            (Value::Object(_), Some(t)) => serde_json::from_str::<Value>(t)
+                .ok()
+                .filter(Value::is_object)
+                .ok_or_else(|| format!("{k} needs a JSON object, like {{\"location\": {{\"name\": \"Lisbon\", \"latitude\": 38.72, \"longitude\": -9.14}}}}."))?,
             _ => v,
         };
         if k == "scene" {
@@ -81,7 +85,7 @@ fn merge_appearance(current: Appearance, changes: Map<String, Value>) -> Result<
                 return Err(format!("scene is one of: {}, random, or custom (with backgroundImageUrl).", ids.join(", ")));
             }
         }
-        for (key, choices) in [("headerTitle", boards::HEADER_TITLE), ("headerSearch", boards::HEADER_SEARCH), ("headerAlign", boards::HEADER_ALIGN), ("headerSize", boards::HEADER_SIZE)] {
+        for (key, choices) in [("headerTitle", boards::HEADER_TITLE), ("headerSearch", boards::HEADER_SEARCH), ("headerAlign", boards::HEADER_ALIGN), ("headerSize", boards::HEADER_SIZE), ("headerWeather", boards::HEADER_WEATHER)] {
             if k == key && !choices.contains(&v.as_str().unwrap_or("")) {
                 return Err(format!("{key} is one of: {}.", choices.join(", ")));
             }
@@ -739,5 +743,16 @@ mod tests {
         let old: Appearance = serde_json::from_value(json!({ "scene": "tide" })).unwrap();
         assert_eq!((old.header_title.as_str(), old.header_search.as_str(), old.header_align.as_str()), ("full", "bar", "left"));
         assert_eq!(old.header_size, "normal");
+        assert_eq!(old.header_weather, "off");
+        // The header weather's options come as an object, or as JSON text from the command line.
+        let mut c = Map::new();
+        c.insert("headerWeather".into(), json!("forecast"));
+        c.insert("headerWeatherOptions".into(), json!(r#"{"location": {"name": "Lisbon", "latitude": 38.72, "longitude": -9.14}, "forecastDayCount": 4}"#));
+        let a = merge_appearance(Appearance::default(), c).unwrap();
+        assert_eq!(a.header_weather, "forecast");
+        assert_eq!(a.header_weather_options["location"]["name"], "Lisbon");
+        let mut c = Map::new();
+        c.insert("headerWeatherOptions".into(), json!("Lisbon"));
+        assert!(merge_appearance(Appearance::default(), c).unwrap_err().contains("needs a JSON object"));
     }
 }

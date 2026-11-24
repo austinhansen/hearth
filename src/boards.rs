@@ -47,6 +47,11 @@ pub struct Appearance {
     pub header_align: String,
     /// How tall the header is: "normal", or "slim" (smaller controls, less space around it).
     pub header_size: String,
+    /// Weather in the header: "off", "now" (current conditions) or "forecast" (and the days ahead).
+    pub header_weather: String,
+    /// The header weather's place and units, as weather widget options: location,
+    /// isFormatFahrenheit, forecastDayCount.
+    pub header_weather_options: Value,
 }
 
 /// The choices for each header setting; the first is the default.
@@ -54,6 +59,7 @@ pub const HEADER_TITLE: &[&str] = &["full", "compact", "hidden"];
 pub const HEADER_SEARCH: &[&str] = &["bar", "icon", "hidden"];
 pub const HEADER_ALIGN: &[&str] = &["left", "center"];
 pub const HEADER_SIZE: &[&str] = &["normal", "slim"];
+pub const HEADER_WEATHER: &[&str] = &["off", "now", "forecast"];
 
 impl Default for Appearance {
     fn default() -> Self {
@@ -78,6 +84,8 @@ impl Default for Appearance {
             header_search: HEADER_SEARCH[0].into(),
             header_align: HEADER_ALIGN[0].into(),
             header_size: HEADER_SIZE[0].into(),
+            header_weather: HEADER_WEATHER[0].into(),
+            header_weather_options: Value::Object(Default::default()),
         }
     }
 }
@@ -117,10 +125,13 @@ impl Appearance {
         if !["xs", "sm", "md", "lg", "xl"].contains(&self.item_radius.as_str()) {
             self.item_radius = "md".into();
         }
-        for (v, choices) in [(&mut self.header_title, HEADER_TITLE), (&mut self.header_search, HEADER_SEARCH), (&mut self.header_align, HEADER_ALIGN), (&mut self.header_size, HEADER_SIZE)] {
+        for (v, choices) in [(&mut self.header_title, HEADER_TITLE), (&mut self.header_search, HEADER_SEARCH), (&mut self.header_align, HEADER_ALIGN), (&mut self.header_size, HEADER_SIZE), (&mut self.header_weather, HEADER_WEATHER)] {
             if !choices.contains(&v.as_str()) {
                 *v = choices[0].into();
             }
+        }
+        if !self.header_weather_options.is_object() {
+            self.header_weather_options = Value::Object(Default::default());
         }
         self.custom_css = self.custom_css.chars().take(20_000).collect::<String>().replace("</", "<\\/");
         self

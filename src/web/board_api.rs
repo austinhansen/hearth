@@ -185,6 +185,30 @@ pub async fn item_data(State(st): Shared, viewer: Viewer, Path(item_id): Path<St
     run_data(ctx, &item.kind).await
 }
 
+/// The weather for a board's header: the weather widget's data, from the board's header
+/// weather settings. Anyone who may view the board may ask.
+pub async fn header_weather(State(st): Shared, viewer: Viewer, Path(board_id): Path<String>) -> ApiResult<DataOut> {
+    let (b, access) = board_for(&st, &viewer, &board_id, Access::View).await?;
+    let a = b.appearance();
+    if a.header_weather == "off" {
+        return Err(bad("This board doesn't show weather in its header."));
+    }
+    if !a.header_weather_options["location"].is_object() {
+        return Err(bad("Choose a place for the header's weather in Board settings → Layout."));
+    }
+    let def = widgets::REGISTRY.def("weather").ok_or_else(|| bad("Unknown widget."))?;
+    let ctx = WidgetCtx {
+        integrations: Vec::new(),
+        options: def.resolve_options(&a.header_weather_options),
+        st: st.clone(),
+        viewer,
+        item_id: None,
+        board_id: b.id,
+        board_access: access,
+    };
+    run_data(ctx, "weather").await
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewInput {

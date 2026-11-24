@@ -48,8 +48,42 @@
     return h(`header.board-header.title-${titleMode}.search-${searchMode}` + (a.headerAlign === "center" ? ".centred" : "") + (a.headerSize === "slim" ? ".slim" : ""),
       titleMode === "hidden" ? null : h("a.board-title", { href: "/" }, logo, h("span", title)),
       searchBar,
-      h("div.header-tools", searchIcon, editBtn, userMenu()),
+      h("div.header-tools", headerWeather(), searchIcon, editBtn, userMenu()),
     );
+  }
+
+  /** The weather in the header, when the board asks for it: now, or now and the days ahead.
+   *  It loads after the page and refreshes every ten minutes, as the weather widget does. */
+  let weatherTimer = null;
+  function headerWeather() {
+    const a = board.appearance;
+    if (!a.headerWeather || a.headerWeather === "off") return null;
+    const { WEATHER, WEATHER_TEXT, icon: wicon } = Hearth.W;
+    const el = h("div.header-weather.glass", { "aria-live": "polite" });
+    const o = a.headerWeatherOptions || {};
+    const t = (v) => Math.round(v) + "°";
+    const load = async () => {
+      try {
+        const { data: d } = await api("GET", `/api/boards/${board.id}/header-weather`);
+        const c = d.current;
+        const today = d.forecast[0] || {};
+        el.title = `${d.place ? String(d.place).split(",")[0] + ": " : ""}${WEATHER_TEXT(c.code)}, ${t(today.max)} / ${t(today.min)}`;
+        const days = a.headerWeather === "forecast"
+          ? d.forecast.slice(1, 1 + Math.max(1, Math.min(7, o.forecastDayCount || 3))).map((f) => h("span.hw-day",
+            h("small", new Date(f.date + "T12:00").toLocaleDateString(undefined, { weekday: "short" })),
+            wicon(WEATHER(f.code), "hw-icon"), h("b", t(f.max))))
+          : [];
+        el.replaceChildren(h("span.hw-now", wicon(WEATHER(c.code, c.isDay), "hw-icon"), h("b", t(c.temp))), ...days);
+        el.hidden = false;
+      } catch {
+        el.hidden = true; // No place set yet, or Open-Meteo can't be reached: leave the header as it was.
+      }
+    };
+    el.hidden = true;
+    load();
+    clearInterval(weatherTimer);
+    weatherTimer = setInterval(() => { if (!document.hidden) load(); }, 600_000);
+    return el;
   }
 
   function userMenu() {

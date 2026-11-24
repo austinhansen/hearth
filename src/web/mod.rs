@@ -128,6 +128,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/scenes/pick", get(api::scene_pick))
         .route("/api/search", get(api::search))
         .route("/api/items/{id}/data", get(board_api::item_data))
+        .route("/api/boards/{id}/header-weather", get(board_api::header_weather))
         .route("/uploads/{name}", get(api::uploaded))
         .route("/healthz", get(healthz))
         .route("/assets/{*path}", get(assets::serve))

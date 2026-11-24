@@ -188,7 +188,9 @@ enum BoardsCmd {
         blur (0-40), glass (0-90), dim (0-90), accent (a CSS colour, empty for the scene's),\n\
         columnCount (1-24), itemRadius (xs|sm|md|lg|xl), customCss, disableStatus,\n\
         headerTitle (full|compact|hidden), headerSearch (bar|icon|hidden), headerAlign\n\
-        (left|center), headerSize (normal|slim), and\n\
+        (left|center), headerSize (normal|slim), headerWeather (off|now|forecast),\n\
+        headerWeatherOptions (JSON: location {name, latitude, longitude},\n\
+        isFormatFahrenheit, forecastDayCount), and\n\
         public (true|false). scene is one of the names `boards show` lists under scenes,\n\
         random (a built-in scene that changes every shuffleMinutes), or custom with a\n\
         backgroundImageUrl.")]
