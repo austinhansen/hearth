@@ -104,7 +104,7 @@
     const tabs = [["general", "General"], ["appearance", "Appearance"], ["layout", "Layout"], ["css", "Custom CSS"], ...(full ? [["access", "Access"], ["danger", "Delete or rename"]] : [])];
     let tab = location.hash.slice(1) || "general";
     const content = h("div");
-    const tabBar = h("nav.tabs", tabs.map(([id, label]) => h("a.tab", { href: "#" + id, onclick: () => setTimeout(draw), class: id === tab ? "active" : null }, label)));
+    const tabBar = h("nav.tabs", tabs.map(([id, label]) => h("a.tab", { href: "#" + id, onclick: () => setTimeout(draw), class: id === tab ? "active" : null, "data-label": label }, label)));
 
     const text = (key, label, help, attrs = {}) => {
       const i = h("input", { value: a[key] || "", ...attrs });

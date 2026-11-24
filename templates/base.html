@@ -10,6 +10,9 @@
 <link rel="preload" href="/assets/vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/vendor/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/app.css?v={{ l.v }}">
+<!-- Don't paint until the page's scripts have drawn it (the marker after them), so moving
+     between pages never shows a half-drawn or empty frame. -->
+<link rel="expect" href="#drawn" blocking="render">
 {% block head %}{% endblock %}
 {%- if !l.custom_css.is_empty() %}
 <style>{{ l.custom_css|safe }}</style>
@@ -31,6 +34,7 @@
 <div class="toast glass" data-toast role="status" aria-live="polite" hidden></div>
 <script src="/assets/hearth.js?v={{ l.v }}"></script>
 {% block scripts %}{% endblock %}
+<span id="drawn" hidden></span>
 {%- if l.dev_reload %}
 <script>
 // Development only (dev/run.sh): reload when the server restarts after a rebuild or a script
