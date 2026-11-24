@@ -1,5 +1,7 @@
 # Hearth
 
+![A Hearth board on the Aurora wallpaper, with a clock, weather, calendar, air quality, app links, a news feed, a to-do list and a countdown](docs/screenshot.webp)
+
 A start page for your home server: a port of [Homarr](https://homarr.dev) to Rust. You get boards of apps and widgets, wired to the services you run, and you arrange them in the browser by dragging and resizing. There are no YAML files to edit.
 
 It's a single Rust binary that keeps its state in one SQLite file. It uses Homarr's model and names: the same integration kinds, widget kinds and widget options, and the same permissions.
