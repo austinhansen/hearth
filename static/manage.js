@@ -150,12 +150,36 @@
         const scenePick = (s) => {
           const thumb = h("span.thumb", { html: s.id === "custom" ? (a.backgroundImageUrl ? `<span class="layer photo" style="background-image:url(${JSON.stringify(a.backgroundImageUrl)})"></span>` : '<span class="thumb-empty">Your image</span>') : s.markup });
           const radio = h("input", { type: "radio", name: "scene", value: s.id, checked: a.scene === s.id, disabled: s.id === "custom" && !a.backgroundImageUrl });
-          radio.addEventListener("change", () => { a.scene = s.id; applyScene(s); });
+          radio.addEventListener("change", () => { a.scene = s.id; applyScene(s); $(".shuffle-options").hidden = true; });
           return h("label.scene-pick", { style: { "--base": s.base } }, radio, thumb, h("span.scene-name", s.label));
         };
+        // Random: a built-in scene picked for you, from every section or one, changing on a timer.
+        const sections = [...new Set(D.scenes.map((s) => s.group))];
+        const mosaic = sections.slice(1).map((g) => D.scenes.find((s) => s.group === g)).filter(Boolean).slice(0, 4);
+        const randomThumb = h("span.thumb.thumb-random",
+          h("span.thumb-mosaic", mosaic.map((s) => h("span", { html: s.markup }))),
+          h("span.thumb-badge", icon("shuffle")));
+        const preview = async () => {
+          try {
+            const q = new URLSearchParams({ group: a.shuffleGroup || "", minutes: a.shuffleMinutes || 0 });
+            applyScene(await api("GET", `/api/scenes/pick?${q}`));
+          } catch (x) { toast(x.message); }
+        };
+        const randomRadio = h("input", { type: "radio", name: "scene", value: "random", checked: a.scene === "random" });
+        const randomPick = h("label.scene-pick", { style: { "--base": "#15161c" } }, randomRadio, randomThumb, h("span.scene-name", "Random"));
+        const from = h("select", h("option", { value: "", selected: !a.shuffleGroup }, "Every wallpaper"),
+          ...sections.map((g) => h("option", { value: g, selected: a.shuffleGroup === g }, g)));
+        const every = h("select", ...[[0, "Every visit"], [15, "Every 15 minutes"], [60, "Every hour"], [360, "Every 6 hours"], [1440, "Every day"]]
+          .map(([v, l]) => h("option", { value: v, selected: a.shuffleMinutes === v }, l)));
+        from.addEventListener("change", () => { a.shuffleGroup = from.value; preview(); });
+        every.addEventListener("change", () => { a.shuffleMinutes = Number(every.value); });
+        const shuffleOptions = h("div.shuffle-options", field("Pick from", from), field("Change", every));
+        shuffleOptions.hidden = a.scene !== "random";
+        randomRadio.addEventListener("change", () => { a.scene = "random"; shuffleOptions.hidden = false; preview(); });
         const groups = [...new Set(scenes.map((s) => s.group))].map((group) => h("section.scene-group",
           h("h3", group),
           h("div.scenes", scenes.filter((s) => s.group === group).map(scenePick))));
+        groups.splice(-1, 0, h("section.scene-group", h("h3", "Random"), h("div.scenes", randomPick), shuffleOptions));
         const bg = imageField("backgroundImageUrl", "Background image", "Paste an image address or upload a file, then choose “Your image” above.");
         bg.input.addEventListener("change", () => { if (a.backgroundImageUrl) { a.scene = "custom"; draw(); applyScene(scenes.at(-1)); } });
         const slider = (key, label, min, max, cssVar, unit, scale = 1) => {

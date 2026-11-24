@@ -338,6 +338,65 @@ pub fn get(id: &str) -> Option<&'static Scene> {
     SCENES.iter().find(|s| s.id == id)
 }
 
+/// The `scene` value that picks a built-in scene by itself, changing over time.
+pub const RANDOM: &str = "random";
+
+/// How often a random background may change, in minutes; 0 means on every visit.
+pub const SHUFFLE_MINUTES: &[u32] = &[0, 15, 60, 360, 1440];
+
+/// Whether `group` names a section of built-in scenes (empty means all of them).
+pub fn is_group(group: &str) -> bool {
+    group.is_empty() || SCENES.iter().any(|s| s.group == group)
+}
+
+/// The scenes a random background picks from: one section, or all of them.
+fn pool(group: &str) -> Vec<&'static Scene> {
+    let all: Vec<_> = SCENES.iter().filter(|s| group.is_empty() || s.group == group).collect();
+    if all.is_empty() { SCENES.iter().collect() } else { all }
+}
+
+/// The pool's order for one round, shuffled from the round number.
+fn round_order(round: u64, n: usize) -> Vec<usize> {
+    let mut rng = Rng::new(round.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x5eed);
+    let mut order: Vec<usize> = (0..n).collect();
+    for i in (1..n).rev() {
+        order.swap(i, (rng.next() * (i + 1) as f64) as usize % (i + 1));
+    }
+    order
+}
+
+/// The scene a random background shows at `now_ms` (Unix time in milliseconds).
+///
+/// Time is cut into slots of `minutes`, and the pool is dealt out in shuffled rounds, so
+/// every scene shows once before any repeats, and two slots in a row never match. The same
+/// slot gives the same scene on every load. With `minutes` 0 it's a fresh pick each time.
+pub fn pick(group: &str, minutes: u32, now_ms: u64) -> &'static Scene {
+    let pool = pool(group);
+    let n = pool.len();
+    if minutes == 0 {
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+        return pool[(Rng::new(seed).next() * n as f64) as usize % n];
+    }
+    let slot = now_ms / (u64::from(minutes) * 60_000);
+    let (round, pos) = (slot / n as u64, (slot % n as u64) as usize);
+    let mut order = round_order(round, n);
+    // Don't repeat the last scene of the round before.
+    if n > 1 && round > 0 && order[0] == round_order(round - 1, n)[n - 1] {
+        order.swap(0, 1);
+    }
+    pool[order[pos]]
+}
+
+/// When the scene picked at `now_ms` gives way to the next one, in Unix milliseconds.
+pub fn next_change(minutes: u32, now_ms: u64) -> Option<u64> {
+    let len = u64::from(minutes) * 60_000;
+    (len > 0).then(|| (now_ms / len + 1) * len)
+}
+
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
 static RENDERED: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| {
     SCENES
         .iter()
@@ -854,6 +913,26 @@ mod tests {
     fn scene_ids_are_unique() {
         let mut ids = std::collections::HashSet::new();
         assert!(SCENES.iter().all(|s| ids.insert(s.id)));
+        assert!(get(RANDOM).is_none());
+    }
+
+    #[test]
+    fn random_scenes_deal_every_scene_and_never_repeat_back_to_back() {
+        let hour = 60 * 60_000;
+        for group in ["", "Vector", "Paintings"] {
+            let n = pool(group).len();
+            let picks: Vec<&str> = (0..n as u64 * 6).map(|slot| pick(group, 60, slot * hour + 5).id).collect();
+            assert!(picks.windows(2).all(|w| w[0] != w[1]), "{group:?} repeats");
+            for round in picks.chunks(n) {
+                assert_eq!(round.iter().collect::<std::collections::HashSet<_>>().len(), n, "{group:?} skips a scene");
+            }
+            assert!(picks.iter().all(|id| group.is_empty() || get(id).unwrap().group == group));
+        }
+        // The same slot gives the same scene; the change comes at the slot's end.
+        assert_eq!(pick("", 15, 1_000).id, pick("", 15, 899_999).id);
+        assert_eq!(next_change(15, 1_000), Some(900_000));
+        assert_eq!(next_change(0, 1_000), None);
+        assert!(is_group("Nature") && is_group("") && !is_group("Nowhere"));
     }
 
     #[test]

@@ -125,6 +125,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api", get(openapi::index))
         .route("/api/openapi.json", get(openapi::spec))
         .route("/api/status", get(api::status))
+        .route("/api/scenes/pick", get(api::scene_pick))
         .route("/api/search", get(api::search))
         .route("/api/items/{id}/data", get(board_api::item_data))
         .route("/uploads/{name}", get(api::uploaded))

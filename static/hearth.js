@@ -258,6 +258,7 @@ const Hearth = (() => {
     pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
     external: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14v4.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1h4.5"/>',
     refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"/>',
+    shuffle: '<path d="M3.5 7h3.2c1.6 0 3 .8 3.9 2.1l2.8 4.3c.9 1.3 2.3 2.1 3.9 2.1h3.2M3.5 17h3.2c1.6 0 3-.8 3.9-2.1M13.4 9.1c.9-1.3 2.3-2.1 3.9-2.1h3.2M18 4.5L20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5"/>',
     home: '<path d="M4 11l8-7 8 7M6.5 9v11h11V9"/>',
     board: '<rect x="3.5" y="4" width="7.5" height="9" rx="1.5"/><rect x="13" y="4" width="7.5" height="5.5" rx="1.5"/><rect x="3.5" y="15" width="7.5" height="5" rx="1.5"/><rect x="13" y="11.5" width="7.5" height="8.5" rx="1.5"/>',
     plug: '<path d="M9 3.5V8M15 3.5V8M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5v4"/>',
@@ -399,7 +400,26 @@ const Hearth = (() => {
     return String(src).replace(/^(\s*[-*+]\s+)\[( |x|X)\]/gm, (all, pre) => (i++ === n ? `${pre}[${on ? "x" : " "}]` : all));
   }
 
+  /** Put a scene behind the page, fading it in over the one before once its images are ready. */
+  async function showScene(s, accent) {
+    const scene = $(".scene");
+    const old = $("[data-scene-art]");
+    if (!scene || !old) return;
+    const art = document.createElement("div");
+    art.className = "scene-art";
+    art.setAttribute("data-scene-art", "");
+    art.innerHTML = s.markup || "";
+    await Promise.all([...art.querySelectorAll("img")].map((img) => { img.loading = "eager"; return img.decode().catch(() => {}); }));
+    for (const [k, v] of [["--tint", s.tint], ["--shade", s.shadow], ["--accent", accent || s.accent], ["--ink", s.ink], ["--base", s.base]]) document.body.style.setProperty(k, v);
+    scene.dataset.scene = s.id;
+    $$("[data-scene-art]").forEach((el) => el !== old && el.remove());
+    old.removeAttribute("data-scene-art");
+    old.after(art);
+    setTimeout(() => old.remove(), 1700);
+  }
+
   return {
+    showScene,
     h, append, $, $$, data, api, toast, confirmButton, sheet, field, check, iconInput, iconImg, iconNames,
     resolveIcon, icon: icon_, bytes, speed, num, duration, ago, esc, markdown, toggleCheck,
   };

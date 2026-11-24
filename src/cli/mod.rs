@@ -178,10 +178,13 @@ enum BoardsCmd {
     /// Change a board's appearance (`boards show` lists the settings), or public=true|false
     #[command(long_about = "Change a board's appearance with key=value pairs.\n\n\
         Settings: pageTitle, metaTitle, logoImageUrl, faviconImageUrl, scene, backgroundImageUrl,\n\
+        shuffleGroup (a section; empty for all) and shuffleMinutes (0, 15, 60, 360 or 1440) for a\n\
+        random scene,\n\
         blur (0-40), glass (0-90), dim (0-90), accent (a CSS colour, empty for the scene's),\n\
         columnCount (1-24), itemRadius (xs|sm|md|lg|xl), customCss, disableStatus, and\n\
-        public (true|false). scene is one of the names `boards show` lists under scenes, or\n\
-        custom with a backgroundImageUrl.")]
+        public (true|false). scene is one of the names `boards show` lists under scenes,\n\
+        random (a built-in scene that changes every shuffleMinutes), or custom with a\n\
+        backgroundImageUrl.")]
     Set {
         board: String,
         #[arg(required = true, value_name = "KEY=VALUE")]

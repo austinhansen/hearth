@@ -630,6 +630,27 @@
     setTimeout(pollStatus, 20_000);
   }
 
+  // --- random background ---------------------------------------------------------------------
+
+  /** With a random background, move on to the next scene when its time slot ends. */
+  function shuffleBackground() {
+    const a = board.appearance;
+    if (a.scene !== "random" || !a.shuffleMinutes) return;
+    const len = a.shuffleMinutes * 60_000;
+    const next = () => {
+      const at = (Math.floor(Date.now() / len) + 1) * len;
+      setTimeout(async () => {
+        try {
+          const q = new URLSearchParams({ group: a.shuffleGroup || "", minutes: a.shuffleMinutes, at });
+          await Hearth.showScene(await api("GET", `/api/scenes/pick?${q}`), a.accent);
+        } catch {}
+        next();
+      }, Math.max(1000, at - Date.now()));
+    };
+    next();
+  }
+
   render();
   pollStatus();
+  shuffleBackground();
 })();

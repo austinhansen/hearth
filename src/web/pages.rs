@@ -33,7 +33,11 @@ pub struct Layout {
 }
 
 pub fn layout(title: String, a: &Appearance) -> Layout {
-    let scene = if a.scene == "custom" { &scenes::CUSTOM } else { scenes::get(&a.scene).unwrap_or(&SCENES[0]) };
+    let scene = match a.scene.as_str() {
+        "custom" => &scenes::CUSTOM,
+        scenes::RANDOM => scenes::pick(&a.shuffle_group, a.shuffle_minutes, scenes::now_ms()),
+        id => scenes::get(id).unwrap_or(&SCENES[0]),
+    };
     let accent = if a.accent.is_empty() { scene.accent.to_string() } else { a.accent.clone() };
     Layout {
         v: assets::VERSION.as_str(),

@@ -76,10 +76,18 @@ fn merge_appearance(current: Appearance, changes: Map<String, Value>) -> Result<
         };
         if k == "scene" {
             let scene = v.as_str().unwrap_or("");
-            if scene != "custom" && scenes::get(scene).is_none() {
+            if scene != "custom" && scene != scenes::RANDOM && scenes::get(scene).is_none() {
                 let ids: Vec<&str> = scenes::SCENES.iter().map(|s| s.id).collect();
-                return Err(format!("scene is one of: {}, or custom (with backgroundImageUrl).", ids.join(", ")));
+                return Err(format!("scene is one of: {}, random, or custom (with backgroundImageUrl).", ids.join(", ")));
             }
+        }
+        if k == "shuffleGroup" && !scenes::is_group(v.as_str().unwrap_or("")) {
+            let mut groups: Vec<&str> = scenes::SCENES.iter().map(|s| s.group).collect();
+            groups.dedup();
+            return Err(format!("shuffleGroup is empty (every scene) or one of: {}.", groups.join(", ")));
+        }
+        if k == "shuffleMinutes" && !v.as_u64().is_some_and(|m| scenes::SHUFFLE_MINUTES.iter().any(|&x| u64::from(x) == m)) {
+            return Err("shuffleMinutes is one of 0 (every visit), 15, 60, 360 or 1440.".into());
         }
         a.insert(k, v);
     }

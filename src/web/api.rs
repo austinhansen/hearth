@@ -10,7 +10,37 @@ use serde_json::Value;
 use super::{ApiError, ApiResult, Shared, bad, forbidden};
 use crate::auth::{self, Viewer};
 use crate::integrations::{self, store};
-use crate::{boards, catalog, db};
+use crate::{boards, catalog, db, scenes};
+
+#[derive(Deserialize)]
+pub struct ScenePick {
+    #[serde(default)]
+    group: String,
+    #[serde(default = "default_minutes")]
+    minutes: u32,
+    /// Unix milliseconds; now when left out. A board asks for the slot it is about to show,
+    /// so a clock that runs a little ahead or behind the server's still gets the next scene.
+    at: Option<u64>,
+}
+
+fn default_minutes() -> u32 {
+    60
+}
+
+/// The scene a random background shows now (or `at`), and when it next changes. It holds
+/// only built-in artwork, so anyone may ask, signed in or not.
+pub async fn scene_pick(Query(q): Query<ScenePick>) -> Response {
+    if !scenes::is_group(&q.group) || !scenes::SHUFFLE_MINUTES.contains(&q.minutes) {
+        return bad("Unknown group or interval.").into_response();
+    }
+    let at = q.at.unwrap_or_else(scenes::now_ms);
+    let s = scenes::pick(&q.group, q.minutes, at);
+    Json(serde_json::json!({
+        "id": s.id, "label": s.label, "group": s.group, "tint": s.tint, "shadow": s.shadow, "accent": s.accent,
+        "ink": s.ink, "base": s.base, "markup": scenes::markup(s.id), "nextChange": scenes::next_change(q.minutes, at),
+    }))
+    .into_response()
+}
 
 pub async fn status(State(st): Shared) -> Response {
     ([(header::CACHE_CONTROL, "no-store")], Json(st.status.snapshot())).into_response()

@@ -168,7 +168,7 @@ fn schemas() -> Value {
             "name": { "type": "string" },
             "public": { "type": "boolean" },
             "appearance": { "type": "object", "description": "Only the settings to change. pageTitle, metaTitle, logoImageUrl, faviconImageUrl, \
-                scene (one of GET /api/boards/{board} scenes, or custom with backgroundImageUrl), backgroundImageUrl, blur (0-40), glass (0-90), \
+                scene (one of GET /api/boards/{board} scenes, random, or custom with backgroundImageUrl), backgroundImageUrl, shuffleGroup (the section a random scene comes from; empty for all), shuffleMinutes (how often it changes: 0 every visit, 15, 60, 360, 1440), blur (0-40), glass (0-90), \
                 dim (0-90), accent (a CSS colour; empty for the scene's), columnCount (1-24), itemRadius (xs|sm|md|lg|xl), customCss, disableStatus." },
         } },
         "SectionInput": { "type": "object", "additionalProperties": false, "properties": {

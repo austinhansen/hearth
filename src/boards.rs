@@ -19,9 +19,13 @@ pub struct Appearance {
     pub meta_title: String,
     pub logo_image_url: String,
     pub favicon_image_url: String,
-    /// One of `scenes::SCENES`, or "custom" for `background_image_url`.
+    /// One of `scenes::SCENES`, "custom" for `background_image_url`, or "random".
     pub scene: String,
     pub background_image_url: String,
+    /// With a random scene: the section to pick from (empty for all of them)…
+    pub shuffle_group: String,
+    /// …and how often it changes, in minutes (one of `scenes::SHUFFLE_MINUTES`; 0 is every visit).
+    pub shuffle_minutes: u32,
     /// Frost in px (0–40), glass tint and background dim in percent.
     pub blur: i32,
     pub glass: i32,
@@ -46,6 +50,8 @@ impl Default for Appearance {
             favicon_image_url: String::new(),
             scene: scenes::DEFAULT.into(),
             background_image_url: String::new(),
+            shuffle_group: String::new(),
+            shuffle_minutes: 60,
             blur: 18,
             glass: 22,
             dim: 10,
@@ -68,7 +74,13 @@ impl Appearance {
                 u.clear();
             }
         }
-        if self.scene != "custom" && scenes::get(&self.scene).is_none() {
+        if !scenes::is_group(&self.shuffle_group) {
+            self.shuffle_group.clear();
+        }
+        if !scenes::SHUFFLE_MINUTES.contains(&self.shuffle_minutes) {
+            self.shuffle_minutes = 60;
+        }
+        if self.scene != "custom" && self.scene != scenes::RANDOM && scenes::get(&self.scene).is_none() {
             self.scene = scenes::DEFAULT.into();
         }
         if self.scene == "custom" && self.background_image_url.is_empty() {
