@@ -54,9 +54,16 @@ impl Default for Machine {
         let state = System::new().ok().and_then(|mut sys| {
             sys.refresh_cpu_usage();
             sys.refresh_memory();
-            Some(State { sys, nets: Networks::new_with_refreshed_list().ok()?, at: Instant::now(), rates: (0.0, 0.0) })
+            Some(State {
+                sys,
+                nets: Networks::new_with_refreshed_list().ok()?,
+                at: Instant::now(),
+                rates: (0.0, 0.0),
+            })
         });
-        Machine { state: Mutex::new(state) }
+        Machine {
+            state: Mutex::new(state),
+        }
     }
 }
 
@@ -70,7 +77,9 @@ impl Machine {
             st.sys.refresh_memory();
             let _ = st.nets.refresh(true);
             let secs = elapsed.as_secs_f64().max(0.001);
-            let (rx, tx) = st.nets.iter().fold((0u64, 0u64), |(r, t), (_, n)| (r + n.received(), t + n.transmitted()));
+            let (rx, tx) = st.nets.iter().fold((0u64, 0u64), |(r, t), (_, n)| {
+                (r + n.received(), t + n.transmitted())
+            });
             st.rates = (rx as f64 / secs, tx as f64 / secs);
             st.at = Instant::now();
         }
@@ -79,7 +88,10 @@ impl Machine {
             c.iter()
                 .filter(|c| {
                     let l = c.label().to_lowercase();
-                    l.contains("cpu") || l.contains("package") || l.contains("tctl") || l.contains("core")
+                    l.contains("cpu")
+                        || l.contains("package")
+                        || l.contains("tctl")
+                        || l.contains("core")
                 })
                 .filter_map(|c| c.temperature())
                 .reduce(f32::max)
@@ -87,7 +99,12 @@ impl Machine {
         Some(Resources {
             cpu: st.sys.global_cpu_usage(),
             cpu_cores: st.sys.cpus().iter().map(|c| c.usage()).collect(),
-            cpu_name: st.sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default(),
+            cpu_name: st
+                .sys
+                .cpus()
+                .first()
+                .map(|c| c.brand().trim().to_string())
+                .unwrap_or_default(),
             mem_used: st.sys.used_memory(),
             mem_total: st.sys.total_memory(),
             swap_used: st.sys.used_swap(),
@@ -103,7 +120,9 @@ impl Machine {
     }
 
     pub fn disks(&self) -> Vec<DiskInfo> {
-        let Ok(disks) = Disks::new_with_refreshed_list() else { return Vec::new() };
+        let Ok(disks) = Disks::new_with_refreshed_list() else {
+            return Vec::new();
+        };
         let mut seen = std::collections::HashSet::new();
         disks
             .iter()

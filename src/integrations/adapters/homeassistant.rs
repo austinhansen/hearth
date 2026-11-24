@@ -24,15 +24,28 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("homeAssistant", |c| Box::pin(test(c)));
-    r.calendar.insert("homeAssistant", |c, q| Box::pin(calendar(c, q)));
-    r.notifications.insert("homeAssistant", |c| Box::pin(notifications(c)));
-    r.smart_home_state.insert("homeAssistant", |c, s| Box::pin(snapshot_value(c, s)));
-    r.smart_home_action.insert("homeAssistant", |c, v| Box::pin(action_value(c, v)));
+    r.calendar
+        .insert("homeAssistant", |c, q| Box::pin(calendar(c, q)));
+    r.notifications
+        .insert("homeAssistant", |c| Box::pin(notifications(c)));
+    r.smart_home_state
+        .insert("homeAssistant", |c, s| Box::pin(snapshot_value(c, s)));
+    r.smart_home_action
+        .insert("homeAssistant", |c, v| Box::pin(action_value(c, v)));
     r.stats.insert("homeAssistant", |c| Box::pin(stats(c)));
-    r.extra.insert(("homeAssistant", "catalog"), |c, _| Box::pin(catalog_value(c)));
-    r.extra.insert(("homeAssistant", "history"), |c, v| Box::pin(history_value(c, v)));
-    r.extra.insert(("homeAssistant", "forecast"), |c, v| Box::pin(forecast_value(c, v)));
-    r.extra.insert(("homeAssistant", "dismissNotification"), |c, v| Box::pin(dismiss_notification(c, v)));
+    r.extra.insert(("homeAssistant", "catalog"), |c, _| {
+        Box::pin(catalog_value(c))
+    });
+    r.extra.insert(("homeAssistant", "history"), |c, v| {
+        Box::pin(history_value(c, v))
+    });
+    r.extra.insert(("homeAssistant", "forecast"), |c, v| {
+        Box::pin(forecast_value(c, v))
+    });
+    r.extra
+        .insert(("homeAssistant", "dismissNotification"), |c, v| {
+            Box::pin(dismiss_notification(c, v))
+        });
 }
 
 fn bearer(c: &Ctx, method: Method, path: &str) -> R<reqwest::RequestBuilder> {
@@ -48,7 +61,12 @@ async fn test(c: Ctx) -> R<()> {
 
 async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
     let calendars: Value = c.json(bearer(&c, Method::GET, "/api/calendars")?).await?;
-    let ids: Vec<String> = calendars.as_array().into_iter().flatten().filter_map(|cal| opt_text(&cal["entity_id"])).collect();
+    let ids: Vec<String> = calendars
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|cal| opt_text(&cal["entity_id"]))
+        .collect();
     let futs = ids.iter().map(|id| {
         let req = bearer(&c, Method::GET, &format!("/api/calendars/{id}"))
             .map(|r| r.query(&[("start", q.start.to_rfc3339()), ("end", q.end.to_rfc3339())]));
@@ -57,7 +75,13 @@ async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
     });
     let mut out = Vec::new();
     for events in futures::future::try_join_all(futs).await? {
-        out.extend(events.as_array().into_iter().flatten().filter_map(map_calendar_event));
+        out.extend(
+            events
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(map_calendar_event),
+        );
     }
     Ok(out)
 }
@@ -102,7 +126,12 @@ fn map_notifications(list: &Value, href: &str) -> Vec<Notification> {
             Some(Notification {
                 id,
                 time: super::util::date(&n["created_at"]),
-                title: n["title"].as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Home Assistant").to_string(),
+                title: n["title"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or("Home Assistant")
+                    .to_string(),
                 body: text(&n["message"]),
                 href: Some(href.to_string()),
             })
@@ -111,7 +140,9 @@ fn map_notifications(list: &Value, href: &str) -> Vec<Notification> {
 }
 
 async fn dismiss_notification(c: Ctx, v: Value) -> R<Value> {
-    let id = v["id"].as_str().ok_or_else(|| Error::Other("Say which notification to dismiss.".into()))?;
+    let id = v["id"]
+        .as_str()
+        .ok_or_else(|| Error::Other("Say which notification to dismiss.".into()))?;
     let res = ws::session(
         &c,
         &[json!({ "type": "call_service", "domain": "persistent_notification", "service": "dismiss", "service_data": { "notification_id": id } })],
@@ -141,7 +172,9 @@ pub struct RawState {
 }
 
 fn ms(v: &Value) -> i64 {
-    super::util::date(v).map(|d| d.timestamp_millis()).unwrap_or(0)
+    super::util::date(v)
+        .map(|d| d.timestamp_millis())
+        .unwrap_or(0)
 }
 
 pub fn parse_states(v: &Value) -> Vec<RawState> {
@@ -216,8 +249,14 @@ fn parse_registry(areas: &Value, floors: &Value, devices: &Value, entities: &Val
         }
     }
     for e in entities["entities"].as_array().into_iter().flatten() {
-        let Some(id) = opt_text(&e["ei"]) else { continue };
-        let area_id = opt_text(&e["ai"]).or_else(|| e["di"].as_str().and_then(|d| r.device_areas.get(d).cloned().flatten()));
+        let Some(id) = opt_text(&e["ei"]) else {
+            continue;
+        };
+        let area_id = opt_text(&e["ai"]).or_else(|| {
+            e["di"]
+                .as_str()
+                .and_then(|d| r.device_areas.get(d).cloned().flatten())
+        });
         r.entries.insert(
             id,
             Lookup {
@@ -246,7 +285,10 @@ async fn world(c: &Ctx, with_registry: bool) -> R<World> {
     let mut res = ws::session(c, &cmds).await?.into_iter();
     let states = parse_states(&res.next().unwrap_or(Ok(Value::Null))?);
     if !with_registry {
-        return Ok(World { states, registry: None });
+        return Ok(World {
+            states,
+            registry: None,
+        });
     }
     let areas = res.next().unwrap_or(Ok(Value::Null));
     // Older Home Assistant versions have no floors.
@@ -259,7 +301,9 @@ async fn world(c: &Ctx, with_registry: bool) -> R<World> {
     let registry = match (areas, floors, devices, entities) {
         (Ok(a), Ok(f), Ok(d), Ok(e)) => Some(parse_registry(&a, &f, &d, &e)),
         // Tokens without admin rights can't read the registry: rooms are off, as in Homarr.
-        (Err(Error::Other(m)), ..) | (_, _, Err(Error::Other(m)), _) | (.., Err(Error::Other(m)))
+        (Err(Error::Other(m)), ..)
+        | (_, _, Err(Error::Other(m)), _)
+        | (.., Err(Error::Other(m)))
             if REGISTRY_UNSUPPORTED.iter().any(|code| m.starts_with(code)) =>
         {
             None
@@ -314,7 +358,9 @@ fn a_rgb(v: &Value) -> Option<Value> {
     (a.len() == 3 && a.iter().all(|c| c.as_f64().is_some())).then(|| v.clone())
 }
 fn a_pct255(v: &Value) -> Option<Value> {
-    v.as_f64().filter(|n| n.is_finite()).map(|n| json!((n / 255.0 * 100.0).round()))
+    v.as_f64()
+        .filter(|n| n.is_finite())
+        .map(|n| json!((n / 255.0 * 100.0).round()))
 }
 
 fn domain_attributes(domain: &str, a: &serde_json::Map<String, Value>, out: &mut Attrs) {
@@ -323,13 +369,37 @@ fn domain_attributes(domain: &str, a: &serde_json::Map<String, Value>, out: &mut
     match domain {
         "light" => {
             let modes = a_texts(g("supported_color_modes"));
-            let mode_list: Vec<String> = modes.as_ref().and_then(|m| serde_json::from_value(m.clone()).ok()).unwrap_or_default();
+            let mode_list: Vec<String> = modes
+                .as_ref()
+                .and_then(|m| serde_json::from_value(m.clone()).ok())
+                .unwrap_or_default();
             let caps = smart::light_capabilities(&mode_list);
-            out.set("brightness", if caps.brightness { a_pct255(g("brightness")) } else { None });
-            out.set("colorTempKelvin", if caps.color_temperature { a_num(g("color_temp_kelvin")) } else { None });
+            out.set(
+                "brightness",
+                if caps.brightness {
+                    a_pct255(g("brightness"))
+                } else {
+                    None
+                },
+            );
+            out.set(
+                "colorTempKelvin",
+                if caps.color_temperature {
+                    a_num(g("color_temp_kelvin"))
+                } else {
+                    None
+                },
+            );
             out.set("minColorTempKelvin", a_num(g("min_color_temp_kelvin")));
             out.set("maxColorTempKelvin", a_num(g("max_color_temp_kelvin")));
-            out.set("rgbColor", if caps.color { a_rgb(g("rgb_color")) } else { None });
+            out.set(
+                "rgbColor",
+                if caps.color {
+                    a_rgb(g("rgb_color"))
+                } else {
+                    None
+                },
+            );
             out.set("colorMode", a_text(g("color_mode")));
             out.set("colorModes", modes);
             out.set("effect", a_text(g("effect")));
@@ -337,9 +407,30 @@ fn domain_attributes(domain: &str, a: &serde_json::Map<String, Value>, out: &mut
         }
         "climate" => {
             out.set("currentTemperature", a_num(g("current_temperature")));
-            out.set("targetTemperature", if features & 1 != 0 { a_num(g("temperature")) } else { None });
-            out.set("targetTemperatureLow", if features & 2 != 0 { a_num(g("target_temp_low")) } else { None });
-            out.set("targetTemperatureHigh", if features & 2 != 0 { a_num(g("target_temp_high")) } else { None });
+            out.set(
+                "targetTemperature",
+                if features & 1 != 0 {
+                    a_num(g("temperature"))
+                } else {
+                    None
+                },
+            );
+            out.set(
+                "targetTemperatureLow",
+                if features & 2 != 0 {
+                    a_num(g("target_temp_low"))
+                } else {
+                    None
+                },
+            );
+            out.set(
+                "targetTemperatureHigh",
+                if features & 2 != 0 {
+                    a_num(g("target_temp_high"))
+                } else {
+                    None
+                },
+            );
             out.set("minTemperature", a_num(g("min_temp")));
             out.set("maxTemperature", a_num(g("max_temp")));
             out.set("temperatureStep", a_num(g("target_temp_step")));
@@ -386,7 +477,10 @@ fn domain_attributes(domain: &str, a: &serde_json::Map<String, Value>, out: &mut
         }
         "media_player" => {
             out.set("mediaTitle", a_text(g("media_title")));
-            out.set("mediaArtist", a_text(g("media_artist")).or_else(|| a_text(g("media_album_artist"))));
+            out.set(
+                "mediaArtist",
+                a_text(g("media_artist")).or_else(|| a_text(g("media_album_artist"))),
+            );
             out.set("mediaAlbum", a_text(g("media_album_name")));
             out.set("mediaSeriesTitle", a_text(g("media_series_title")));
             out.set("mediaContentType", a_text(g("media_content_type")));
@@ -397,7 +491,10 @@ fn domain_attributes(domain: &str, a: &serde_json::Map<String, Value>, out: &mut
             out.set("isMuted", a_bool(g("is_volume_muted")));
             out.set("mediaDuration", a_num(g("media_duration")));
             out.set("mediaPosition", a_num(g("media_position")));
-            out.set("mediaPositionUpdatedAt", a_time(g("media_position_updated_at")));
+            out.set(
+                "mediaPositionUpdatedAt",
+                a_time(g("media_position_updated_at")),
+            );
             out.set("shuffle", a_bool(g("shuffle")));
             out.set("repeat", a_text(g("repeat")));
         }
@@ -472,7 +569,9 @@ pub fn normalize_entity(raw: &RawState, ctx: &Lookup) -> Entity {
     let s = |k: &str| g(k).as_str().filter(|s| !s.is_empty()).map(str::to_string);
     Entity {
         id: raw.entity_id.clone(),
-        name: s("friendly_name").or_else(|| ctx.registry_name.clone()).unwrap_or_else(|| raw.entity_id.clone()),
+        name: s("friendly_name")
+            .or_else(|| ctx.registry_name.clone())
+            .unwrap_or_else(|| raw.entity_id.clone()),
         domain,
         area_id: ctx.area_id.clone(),
         state: raw.state.clone(),
@@ -491,7 +590,11 @@ pub fn normalize_entity(raw: &RawState, ctx: &Lookup) -> Entity {
 /// short-lived `token` query parameter so browsers can load them; Homarr strips it and
 /// proxies the image, Hearth has no image proxy and keeps the signed link instead.
 fn picture_url(c: &Ctx, raw: &RawState) -> Option<String> {
-    let picture = raw.attributes.get("entity_picture")?.as_str().filter(|s| !s.is_empty())?;
+    let picture = raw
+        .attributes
+        .get("entity_picture")?
+        .as_str()
+        .filter(|s| !s.is_empty())?;
     if raw.state == "unavailable" {
         return None;
     }
@@ -509,11 +612,22 @@ fn picture_url(c: &Ctx, raw: &RawState) -> Option<String> {
 
 // --- selection -----------------------------------------------------------------------------
 
-fn resolve_selection(states: &[RawState], lookup: &dyn Fn(&str) -> Lookup, sel: &Selection) -> Vec<String> {
+fn resolve_selection(
+    states: &[RawState],
+    lookup: &dyn Fn(&str) -> Lookup,
+    sel: &Selection,
+) -> Vec<String> {
     let known: HashSet<&str> = states.iter().map(|s| s.entity_id.as_str()).collect();
-    let explicit: Vec<String> = sel.entity_ids.iter().filter(|id| known.contains(id.as_str())).cloned().collect();
-    let domains: Option<HashSet<&str>> = (!sel.domains.is_empty()).then(|| sel.domains.iter().map(String::as_str).collect());
-    let areas: Option<HashSet<&str>> = (!sel.area_ids.is_empty()).then(|| sel.area_ids.iter().map(String::as_str).collect());
+    let explicit: Vec<String> = sel
+        .entity_ids
+        .iter()
+        .filter(|id| known.contains(id.as_str()))
+        .cloned()
+        .collect();
+    let domains: Option<HashSet<&str>> =
+        (!sel.domains.is_empty()).then(|| sel.domains.iter().map(String::as_str).collect());
+    let areas: Option<HashSet<&str>> =
+        (!sel.area_ids.is_empty()).then(|| sel.area_ids.iter().map(String::as_str).collect());
     let excluded: HashSet<&str> = sel.excluded_entity_ids.iter().map(String::as_str).collect();
     let include_all = explicit.is_empty() && areas.is_none() && sel.entity_ids.is_empty();
     let implicit = states.iter().map(|s| s.entity_id.as_str()).filter(|id| {
@@ -530,17 +644,31 @@ fn resolve_selection(states: &[RawState], lookup: &dyn Fn(&str) -> Lookup, sel: 
         include_all
     });
     let mut seen = HashSet::new();
-    explicit.into_iter().chain(implicit.map(str::to_string)).filter(|id| seen.insert(id.clone())).collect()
+    explicit
+        .into_iter()
+        .chain(implicit.map(str::to_string))
+        .filter(|id| seen.insert(id.clone()))
+        .collect()
 }
 
-fn resolve_snapshot_ids(states: &[RawState], lookup: &dyn Fn(&str) -> Lookup, areas: &[Area], sel: &Selection) -> R<Vec<String>> {
+fn resolve_snapshot_ids(
+    states: &[RawState],
+    lookup: &dyn Fn(&str) -> Lookup,
+    areas: &[Area],
+    sel: &Selection,
+) -> R<Vec<String>> {
     let known: HashSet<&str> = states.iter().map(|s| s.entity_id.as_str()).collect();
     let excluded: HashSet<&str> = sel.excluded_entity_ids.iter().map(String::as_str).collect();
     let domains: HashSet<&str> = sel.domains.iter().map(String::as_str).collect();
     let ambient = areas
         .iter()
         .filter(|a| sel.area_ids.contains(&a.id))
-        .flat_map(|a| [a.temperature_entity_id.clone(), a.humidity_entity_id.clone()])
+        .flat_map(|a| {
+            [
+                a.temperature_entity_id.clone(),
+                a.humidity_entity_id.clone(),
+            ]
+        })
         .flatten()
         .filter(|id| {
             known.contains(id.as_str())
@@ -549,7 +677,11 @@ fn resolve_snapshot_ids(states: &[RawState], lookup: &dyn Fn(&str) -> Lookup, ar
                 && (domains.is_empty() || domains.contains(domain_of(id)))
         });
     let mut seen = HashSet::new();
-    let ids: Vec<String> = resolve_selection(states, lookup, sel).into_iter().chain(ambient).filter(|id| seen.insert(id.clone())).collect();
+    let ids: Vec<String> = resolve_selection(states, lookup, sel)
+        .into_iter()
+        .chain(ambient)
+        .filter(|id| seen.insert(id.clone()))
+        .collect();
     smart::check_limit(ids.len())?;
     Ok(ids)
 }
@@ -561,7 +693,8 @@ async fn snapshot(c: &Ctx, sel: &Selection) -> R<smart::Snapshot> {
     let reg = w.registry.unwrap_or_default();
     let lookup = |id: &str| reg.lookup(id);
     let ids = resolve_snapshot_ids(&w.states, &lookup, &reg.areas, sel)?;
-    let by_id: HashMap<&str, &RawState> = w.states.iter().map(|s| (s.entity_id.as_str(), s)).collect();
+    let by_id: HashMap<&str, &RawState> =
+        w.states.iter().map(|s| (s.entity_id.as_str(), s)).collect();
     let entities: Vec<Entity> = ids
         .iter()
         .filter_map(|id| by_id.get(id.as_str()))
@@ -573,9 +706,22 @@ async fn snapshot(c: &Ctx, sel: &Selection) -> R<smart::Snapshot> {
             e
         })
         .collect();
-    let used: HashSet<Option<&str>> = entities.iter().map(|e| e.area_id.as_deref()).chain(sel.area_ids.iter().map(|a| Some(a.as_str()))).collect();
-    let areas = reg.areas.iter().filter(|a| used.contains(&Some(a.id.as_str()))).cloned().collect();
-    Ok(smart::Snapshot { entities, areas, updated_at: chrono::Utc::now().timestamp_millis() })
+    let used: HashSet<Option<&str>> = entities
+        .iter()
+        .map(|e| e.area_id.as_deref())
+        .chain(sel.area_ids.iter().map(|a| Some(a.as_str())))
+        .collect();
+    let areas = reg
+        .areas
+        .iter()
+        .filter(|a| used.contains(&Some(a.id.as_str())))
+        .cloned()
+        .collect();
+    Ok(smart::Snapshot {
+        entities,
+        areas,
+        updated_at: chrono::Utc::now().timestamp_millis(),
+    })
 }
 
 async fn snapshot_value(c: Ctx, selection: String) -> R<Value> {
@@ -595,7 +741,11 @@ async fn catalog_value(c: Ctx) -> R<Value> {
             json!({ "id": e.id, "domain": e.domain, "name": e.name, "areaId": e.area_id, "icon": e.icon, "deviceClass": e.device_class, "hidden": ctx.hidden })
         })
         .collect();
-    entities.sort_by(|a, b| text(&a["name"]).to_lowercase().cmp(&text(&b["name"]).to_lowercase()));
+    entities.sort_by(|a, b| {
+        text(&a["name"])
+            .to_lowercase()
+            .cmp(&text(&b["name"]).to_lowercase())
+    });
     Ok(json!({ "entities": entities, "areas": reg.areas, "floors": reg.floors }))
 }
 
@@ -607,7 +757,9 @@ fn resolve_action(e: &Entity, action: Action) -> Action {
     match e.domain.as_str() {
         "climate" => {
             if e.state != "off" {
-                return Action::SetHvacMode { value: "off".into() };
+                return Action::SetHvacMode {
+                    value: "off".into(),
+                };
             }
             let modes = e.strings("hvacModes");
             let value = ["heat_cool", "heat", "cool"]
@@ -641,12 +793,35 @@ pub fn service_call(domain: &str, action: &Action) -> Option<(String, String, Va
         None => json!({}),
     };
     const ON_OFF: &[&str] = &[
-        "light", "switch", "fan", "input_boolean", "humidifier", "automation", "siren", "remote", "media_player", "climate",
-        "water_heater", "script", "group",
+        "light",
+        "switch",
+        "fan",
+        "input_boolean",
+        "humidifier",
+        "automation",
+        "siren",
+        "remote",
+        "media_player",
+        "climate",
+        "water_heater",
+        "script",
+        "group",
     ];
     const TOGGLE: &[&str] = &[
-        "light", "switch", "fan", "input_boolean", "humidifier", "automation", "siren", "remote", "media_player", "climate",
-        "cover", "valve", "script", "group",
+        "light",
+        "switch",
+        "fan",
+        "input_boolean",
+        "humidifier",
+        "automation",
+        "siren",
+        "remote",
+        "media_player",
+        "climate",
+        "cover",
+        "valve",
+        "script",
+        "group",
     ];
     let pct = |v: f64, lo: f64, hi: f64| v.clamp(lo, hi);
     match action {
@@ -670,39 +845,71 @@ pub fn service_call(domain: &str, action: &Action) -> Option<(String, String, Va
             if *value <= 0.0 {
                 call("light", "turn_off", none)
             } else {
-                call("light", "turn_on", json!({ "brightness_pct": pct(*value, 1.0, 100.0) }))
+                call(
+                    "light",
+                    "turn_on",
+                    json!({ "brightness_pct": pct(*value, 1.0, 100.0) }),
+                )
             }
         }
-        Action::SetColorTemp { value } if domain == "light" => call("light", "turn_on", json!({ "color_temp_kelvin": value.round() })),
-        Action::SetRgbColor { value } if domain == "light" => call("light", "turn_on", json!({ "rgb_color": value })),
-        Action::SetEffect { value } if domain == "light" => call("light", "turn_on", json!({ "effect": value })),
+        Action::SetColorTemp { value } if domain == "light" => call(
+            "light",
+            "turn_on",
+            json!({ "color_temp_kelvin": value.round() }),
+        ),
+        Action::SetRgbColor { value } if domain == "light" => {
+            call("light", "turn_on", json!({ "rgb_color": value }))
+        }
+        Action::SetEffect { value } if domain == "light" => {
+            call("light", "turn_on", json!({ "effect": value }))
+        }
         Action::SetTemperature { value } if domain == "climate" || domain == "water_heater" => {
             call(domain, "set_temperature", json!({ "temperature": value }))
         }
-        Action::SetTemperatureRange { low, high } if domain == "climate" => {
-            call("climate", "set_temperature", json!({ "target_temp_low": low, "target_temp_high": high }))
+        Action::SetTemperatureRange { low, high } if domain == "climate" => call(
+            "climate",
+            "set_temperature",
+            json!({ "target_temp_low": low, "target_temp_high": high }),
+        ),
+        Action::SetHvacMode { value } if domain == "climate" => {
+            call("climate", "set_hvac_mode", json!({ "hvac_mode": value }))
         }
-        Action::SetHvacMode { value } if domain == "climate" => call("climate", "set_hvac_mode", json!({ "hvac_mode": value })),
         Action::SetPresetMode { value } if domain == "climate" || domain == "fan" => {
             call(domain, "set_preset_mode", json!({ "preset_mode": value }))
         }
-        Action::SetFanMode { value } if domain == "climate" => call("climate", "set_fan_mode", json!({ "fan_mode": value })),
+        Action::SetFanMode { value } if domain == "climate" => {
+            call("climate", "set_fan_mode", json!({ "fan_mode": value }))
+        }
         Action::SetHumidity { value } if domain == "humidifier" || domain == "climate" => {
             call(domain, "set_humidity", json!({ "humidity": value }))
         }
         Action::SetMode { value } => match domain {
             "humidifier" => call("humidifier", "set_mode", json!({ "mode": value })),
-            "water_heater" => call("water_heater", "set_operation_mode", json!({ "operation_mode": value })),
+            "water_heater" => call(
+                "water_heater",
+                "set_operation_mode",
+                json!({ "operation_mode": value }),
+            ),
             _ => None,
         },
         Action::SetPosition { value } => match domain {
-            "cover" => call("cover", "set_cover_position", json!({ "position": pct(*value, 0.0, 100.0) })),
-            "valve" => call("valve", "set_valve_position", json!({ "position": pct(*value, 0.0, 100.0) })),
+            "cover" => call(
+                "cover",
+                "set_cover_position",
+                json!({ "position": pct(*value, 0.0, 100.0) }),
+            ),
+            "valve" => call(
+                "valve",
+                "set_valve_position",
+                json!({ "position": pct(*value, 0.0, 100.0) }),
+            ),
             _ => None,
         },
-        Action::SetTiltPosition { value } if domain == "cover" => {
-            call("cover", "set_cover_tilt_position", json!({ "tilt_position": pct(*value, 0.0, 100.0) }))
-        }
+        Action::SetTiltPosition { value } if domain == "cover" => call(
+            "cover",
+            "set_cover_tilt_position",
+            json!({ "tilt_position": pct(*value, 0.0, 100.0) }),
+        ),
         Action::Open | Action::Close | Action::Stop if domain == "cover" || domain == "valve" => {
             let verb = match action {
                 Action::Open => "open",
@@ -714,16 +921,26 @@ pub fn service_call(domain: &str, action: &Action) -> Option<(String, String, Va
         Action::Lock { code: c } if domain == "lock" => call("lock", "lock", code(c)),
         Action::Unlock { code: c } if domain == "lock" => call("lock", "unlock", code(c)),
         Action::OpenLatch { code: c } if domain == "lock" => call("lock", "open", code(c)),
-        Action::MediaPlayPause if domain == "media_player" => call(domain, "media_play_pause", none),
+        Action::MediaPlayPause if domain == "media_player" => {
+            call(domain, "media_play_pause", none)
+        }
         Action::MediaPlay if domain == "media_player" => call(domain, "media_play", none),
         Action::MediaPause if domain == "media_player" => call(domain, "media_pause", none),
         Action::MediaNext if domain == "media_player" => call(domain, "media_next_track", none),
-        Action::MediaPrevious if domain == "media_player" => call(domain, "media_previous_track", none),
-        Action::SetVolume { value } if domain == "media_player" => {
-            call(domain, "volume_set", json!({ "volume_level": pct(*value, 0.0, 1.0) }))
+        Action::MediaPrevious if domain == "media_player" => {
+            call(domain, "media_previous_track", none)
         }
-        Action::SetMuted { value } if domain == "media_player" => call(domain, "volume_mute", json!({ "is_volume_muted": value })),
-        Action::SelectSource { value } if domain == "media_player" => call(domain, "select_source", json!({ "source": value })),
+        Action::SetVolume { value } if domain == "media_player" => call(
+            domain,
+            "volume_set",
+            json!({ "volume_level": pct(*value, 0.0, 1.0) }),
+        ),
+        Action::SetMuted { value } if domain == "media_player" => {
+            call(domain, "volume_mute", json!({ "is_volume_muted": value }))
+        }
+        Action::SelectSource { value } if domain == "media_player" => {
+            call(domain, "select_source", json!({ "source": value }))
+        }
         Action::Trigger => match domain {
             "scene" => call("scene", "turn_on", none),
             "script" => call("script", "turn_on", none),
@@ -734,25 +951,43 @@ pub fn service_call(domain: &str, action: &Action) -> Option<(String, String, Va
         Action::SelectOption { value } if domain == "input_select" || domain == "select" => {
             call(domain, "select_option", json!({ "option": value }))
         }
-        Action::SetValue { value } if domain == "input_number" || domain == "number" => call(domain, "set_value", json!({ "value": value })),
-        Action::SetFanPercentage { value } if domain == "fan" => call("fan", "set_percentage", json!({ "percentage": pct(*value, 0.0, 100.0) })),
-        Action::SetOscillating { value } if domain == "fan" => call("fan", "oscillate", json!({ "oscillating": value })),
-        Action::Increment if domain == "counter" || domain == "input_number" => call(domain, "increment", none),
-        Action::Decrement if domain == "counter" || domain == "input_number" => call(domain, "decrement", none),
+        Action::SetValue { value } if domain == "input_number" || domain == "number" => {
+            call(domain, "set_value", json!({ "value": value }))
+        }
+        Action::SetFanPercentage { value } if domain == "fan" => call(
+            "fan",
+            "set_percentage",
+            json!({ "percentage": pct(*value, 0.0, 100.0) }),
+        ),
+        Action::SetOscillating { value } if domain == "fan" => {
+            call("fan", "oscillate", json!({ "oscillating": value }))
+        }
+        Action::Increment if domain == "counter" || domain == "input_number" => {
+            call(domain, "increment", none)
+        }
+        Action::Decrement if domain == "counter" || domain == "input_number" => {
+            call(domain, "decrement", none)
+        }
         Action::VacuumStart => match domain {
             "vacuum" => call("vacuum", "start", none),
             "lawn_mower" => call("lawn_mower", "start_mowing", none),
             _ => None,
         },
-        Action::VacuumPause if domain == "vacuum" || domain == "lawn_mower" => call(domain, "pause", none),
+        Action::VacuumPause if domain == "vacuum" || domain == "lawn_mower" => {
+            call(domain, "pause", none)
+        }
         Action::VacuumReturn => match domain {
             "vacuum" => call("vacuum", "return_to_base", none),
             "lawn_mower" => call("lawn_mower", "dock", none),
             _ => None,
         },
         Action::VacuumLocate if domain == "vacuum" => call("vacuum", "locate", none),
-        Action::AlarmArm { mode, code: c } if domain == "alarm_control_panel" => call(domain, &format!("alarm_arm_{mode}"), code(c)),
-        Action::AlarmDisarm { code: c } if domain == "alarm_control_panel" => call(domain, "alarm_disarm", code(c)),
+        Action::AlarmArm { mode, code: c } if domain == "alarm_control_panel" => {
+            call(domain, &format!("alarm_arm_{mode}"), code(c))
+        }
+        Action::AlarmDisarm { code: c } if domain == "alarm_control_panel" => {
+            call(domain, "alarm_disarm", code(c))
+        }
         Action::Install if domain == "update" => call("update", "install", none),
         Action::TimerStart if domain == "timer" => call("timer", "start", none),
         Action::TimerPause if domain == "timer" => call("timer", "pause", none),
@@ -762,7 +997,13 @@ pub fn service_call(domain: &str, action: &Action) -> Option<(String, String, Va
 }
 
 async fn execute(c: &Ctx, entity: &Entity, action: Action) -> R<Value> {
-    let not_supported = |a: &Action| Error::Other(format!("Action {} is not supported for {}", a.kind(), entity.id));
+    let not_supported = |a: &Action| {
+        Error::Other(format!(
+            "Action {} is not supported for {}",
+            a.kind(),
+            entity.id
+        ))
+    };
     if !smart::supports(entity, &action) {
         return Err(not_supported(&action));
     }
@@ -770,7 +1011,8 @@ async fn execute(c: &Ctx, entity: &Entity, action: Action) -> R<Value> {
     if !smart::supports(entity, &resolved) {
         return Err(not_supported(&action));
     }
-    let (domain, service, data) = service_call(&entity.domain, &resolved).ok_or_else(|| not_supported(&action))?;
+    let (domain, service, data) =
+        service_call(&entity.domain, &resolved).ok_or_else(|| not_supported(&action))?;
     let res = ws::session(
         c,
         &[json!({ "type": "call_service", "domain": domain, "service": service, "service_data": data, "target": { "entity_id": entity.id } })],
@@ -785,7 +1027,14 @@ async fn execute(c: &Ctx, entity: &Entity, action: Action) -> R<Value> {
 
 async fn action_value(c: Ctx, v: Value) -> R<Value> {
     let (entity_id, action) = smart::parse_action_input(&v)?;
-    let snap = snapshot(&c, &Selection { entity_ids: vec![entity_id.clone()], ..Default::default() }).await?;
+    let snap = snapshot(
+        &c,
+        &Selection {
+            entity_ids: vec![entity_id.clone()],
+            ..Default::default()
+        },
+    )
+    .await?;
     let entity = smart::checked_entity(snap, &entity_id)?;
     execute(&c, &entity, action).await
 }
@@ -796,8 +1045,14 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
     Ok(vec![
         stat("Entities", w.states.len()),
         stat("Unavailable entities", count(&|s| s.state == "unavailable")),
-        stat("Lights on", count(&|s| s.entity_id.starts_with("light.") && s.state == "on")),
-        stat("People home", count(&|s| s.entity_id.starts_with("person.") && s.state == "home")),
+        stat(
+            "Lights on",
+            count(&|s| s.entity_id.starts_with("light.") && s.state == "on"),
+        ),
+        stat(
+            "People home",
+            count(&|s| s.entity_id.starts_with("person.") && s.state == "home"),
+        ),
     ])
 }
 
@@ -830,7 +1085,12 @@ async fn history_value(c: Ctx, v: Value) -> R<Value> {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|i| (text(&i["s"]), ((i["lu"].as_f64().or(i["lc"].as_f64()).unwrap_or(0.0)) * 1000.0) as i64))
+                .map(|i| {
+                    (
+                        text(&i["s"]),
+                        ((i["lu"].as_f64().or(i["lc"].as_f64()).unwrap_or(0.0)) * 1000.0) as i64,
+                    )
+                })
                 .collect();
             json!({ "entityId": id, "points": smart::bucket_history(&states, s, e, samples) })
         })
@@ -839,8 +1099,15 @@ async fn history_value(c: Ctx, v: Value) -> R<Value> {
 }
 
 async fn forecast_value(c: Ctx, v: Value) -> R<Value> {
-    let id = v["entityId"].as_str().filter(|id| id.starts_with("weather.")).ok_or_else(|| Error::Other("Choose a weather entity.".into()))?;
-    let kind = if v["type"] == "hourly" { "hourly" } else { "daily" };
+    let id = v["entityId"]
+        .as_str()
+        .filter(|id| id.starts_with("weather."))
+        .ok_or_else(|| Error::Other("Choose a weather entity.".into()))?;
+    let kind = if v["type"] == "hourly" {
+        "hourly"
+    } else {
+        "daily"
+    };
     let res = ws::session(
         &c,
         &[json!({
@@ -906,10 +1173,16 @@ pub mod smart {
             self.attributes.get(k).and_then(Value::as_f64)
         }
         pub fn flag(&self, k: &str) -> bool {
-            self.attributes.get(k).and_then(Value::as_bool).unwrap_or(false)
+            self.attributes
+                .get(k)
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
         }
         pub fn strings(&self, k: &str) -> Vec<String> {
-            self.attributes.get(k).and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default()
+            self.attributes
+                .get(k)
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default()
         }
         fn features(&self) -> i64 {
             self.num("supportedFeatures").unwrap_or(0.0) as i64
@@ -950,8 +1223,16 @@ pub mod smart {
     impl Selection {
         /// Parse and bound a selection as Homarr's router does.
         pub fn parse(s: &str) -> R<Selection> {
-            let sel: Selection = if s.trim().is_empty() { Selection::default() } else { serde_json::from_str(s)? };
-            if sel.entity_ids.len() > 200 || sel.area_ids.len() > 50 || sel.domains.len() > 400 || sel.excluded_entity_ids.len() > 400 {
+            let sel: Selection = if s.trim().is_empty() {
+                Selection::default()
+            } else {
+                serde_json::from_str(s)?
+            };
+            if sel.entity_ids.len() > 200
+                || sel.area_ids.len() > 50
+                || sel.domains.len() > 400
+                || sel.excluded_entity_ids.len() > 400
+            {
                 return Err(Error::Other(
                     "This selection is too large. Select at most 200 individual entities, 50 rooms and 400 exclusions per widget.".into(),
                 ));
@@ -962,14 +1243,20 @@ pub mod smart {
 
     pub fn check_limit(n: usize) -> R<()> {
         if n > ENTITY_LIMIT {
-            return Err(Error::Other(format!("Selected {n} entities; the maximum is {ENTITY_LIMIT}. Narrow the selection.")));
+            return Err(Error::Other(format!(
+                "Selected {n} entities; the maximum is {ENTITY_LIMIT}. Narrow the selection."
+            )));
         }
         Ok(())
     }
 
     /// Lowercase letters, digits and underscores on both sides of one dot.
     pub fn valid_entity_id(id: &str) -> bool {
-        let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        let ok = |s: &str| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        };
         matches!(id.split_once('.'), Some((d, o)) if ok(d) && ok(o)) && id.len() <= 255
     }
 
@@ -1028,16 +1315,23 @@ pub mod smart {
     impl Action {
         /// The action's `type`, for messages.
         pub fn kind(&self) -> String {
-            serde_json::to_value(self).ok().and_then(|v| v["type"].as_str().map(str::to_string)).unwrap_or_default()
+            serde_json::to_value(self)
+                .ok()
+                .and_then(|v| v["type"].as_str().map(str::to_string))
+                .unwrap_or_default()
         }
     }
 
     /// `{ entityId, action: { type, … } }`, checked as Homarr's router checks it.
     pub fn parse_action_input(v: &Value) -> R<(String, Action)> {
-        let id = v["entityId"].as_str().filter(|id| valid_entity_id(id)).ok_or_else(|| {
-            Error::Other("Expected an entity ID such as light.living_room.".into())
-        })?;
-        let action: Action = serde_json::from_value(v["action"].clone()).map_err(|e| Error::Other(format!("That action isn't valid: {e}")))?;
+        let id = v["entityId"]
+            .as_str()
+            .filter(|id| valid_entity_id(id))
+            .ok_or_else(|| {
+                Error::Other("Expected an entity ID such as light.living_room.".into())
+            })?;
+        let action: Action = serde_json::from_value(v["action"].clone())
+            .map_err(|e| Error::Other(format!("That action isn't valid: {e}")))?;
         if let Action::AlarmArm { mode, .. } = &action {
             if !["away", "home", "night", "vacation", "custom_bypass"].contains(&mode.as_str()) {
                 return Err(Error::Other(format!("Unknown alarm mode {mode}.")));
@@ -1045,7 +1339,9 @@ pub mod smart {
         }
         if let Action::SetRgbColor { value } = &action {
             if value.iter().any(|c| !(0..=255).contains(c)) {
-                return Err(Error::Other("Colors are three numbers from 0 to 255.".into()));
+                return Err(Error::Other(
+                    "Colors are three numbers from 0 to 255.".into(),
+                ));
             }
         }
         Ok((id.to_string(), action))
@@ -1053,7 +1349,11 @@ pub mod smart {
 
     /// The entity an action targets, refusing missing and unavailable ones.
     pub fn checked_entity(snap: Snapshot, id: &str) -> R<Entity> {
-        let e = snap.entities.into_iter().find(|e| e.id == id).ok_or_else(|| Error::Other(format!("Entity {id} was not found")))?;
+        let e = snap
+            .entities
+            .into_iter()
+            .find(|e| e.id == id)
+            .ok_or_else(|| Error::Other(format!("Entity {id} was not found")))?;
         if e.state == "unavailable" {
             return Err(Error::Other(format!("Entity {id} is unavailable")));
         }
@@ -1068,7 +1368,16 @@ pub mod smart {
 
     pub fn light_capabilities(modes: &[String]) -> LightCaps {
         const COLOR: &[&str] = &["hs", "xy", "rgb", "rgbw", "rgbww"];
-        const BRIGHTNESS: &[&str] = &["brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white"];
+        const BRIGHTNESS: &[&str] = &[
+            "brightness",
+            "color_temp",
+            "hs",
+            "xy",
+            "rgb",
+            "rgbw",
+            "rgbww",
+            "white",
+        ];
         LightCaps {
             brightness: modes.iter().any(|m| BRIGHTNESS.contains(&m.as_str())),
             color: modes.iter().any(|m| COLOR.contains(&m.as_str())),
@@ -1078,12 +1387,15 @@ pub mod smart {
 
     /// "single", "range" or none: how a climate entity takes its target temperature.
     pub fn climate_temperature_mode(e: &Entity) -> Option<&'static str> {
-        if e.domain != "climate" || ["dry", "fan_only", "unknown", "unavailable"].contains(&e.state.as_str()) {
+        if e.domain != "climate"
+            || ["dry", "fan_only", "unknown", "unavailable"].contains(&e.state.as_str())
+        {
             return None;
         }
         let single = e.has(1);
         let range = e.has(2);
-        let reported = e.num("targetTemperatureLow").is_some() && e.num("targetTemperatureHigh").is_some();
+        let reported =
+            e.num("targetTemperatureLow").is_some() && e.num("targetTemperatureHigh").is_some();
         if range && (e.state == "heat_cool" || !single || (e.state == "auto" && reported)) {
             return Some("range");
         }
@@ -1114,10 +1426,17 @@ pub mod smart {
                 }
                 true
             }
-            Action::SetFanPercentage { value } => d == "fan" && e.has(1) && within(*value, Some(0.0), Some(100.0)),
+            Action::SetFanPercentage { value } => {
+                d == "fan" && e.has(1) && within(*value, Some(0.0), Some(100.0))
+            }
             Action::SetOscillating { .. } => d == "fan" && e.has(2),
-            Action::SetPosition { value } => d == "valve" || (d == "cover" && e.has(COVER_SET) && within(*value, Some(0.0), Some(100.0))),
-            Action::SetTiltPosition { value } => d == "cover" && e.has(COVER_TILT) && within(*value, Some(0.0), Some(100.0)),
+            Action::SetPosition { value } => {
+                d == "valve"
+                    || (d == "cover" && e.has(COVER_SET) && within(*value, Some(0.0), Some(100.0)))
+            }
+            Action::SetTiltPosition { value } => {
+                d == "cover" && e.has(COVER_TILT) && within(*value, Some(0.0), Some(100.0))
+            }
             Action::Open => d == "valve" || (d == "cover" && e.has(COVER_OPEN)),
             Action::Close => d == "valve" || (d == "cover" && e.has(COVER_CLOSE)),
             Action::Stop => d == "valve" || (d == "cover" && e.has(COVER_STOP)),
@@ -1151,18 +1470,32 @@ pub mod smart {
                     && within(*low, e.num("minTemperature"), e.num("maxTemperature"))
                     && within(*high, e.num("minTemperature"), e.num("maxTemperature"))
             }
-            Action::SetHvacMode { value } => d == "climate" && e.strings("hvacModes").contains(value),
+            Action::SetHvacMode { value } => {
+                d == "climate" && e.strings("hvacModes").contains(value)
+            }
             Action::SetHumidity { value } => {
                 (d == "humidifier" || (d == "climate" && e.has(4)))
                     && value.fract() == 0.0
-                    && within(*value, Some(e.num("minHumidity").unwrap_or(0.0)), Some(e.num("maxHumidity").unwrap_or(100.0)))
+                    && within(
+                        *value,
+                        Some(e.num("minHumidity").unwrap_or(0.0)),
+                        Some(e.num("maxHumidity").unwrap_or(100.0)),
+                    )
             }
-            Action::SetBrightness { .. } => d == "light" && light_capabilities(&e.strings("colorModes")).brightness,
-            Action::SetRgbColor { .. } => d == "light" && light_capabilities(&e.strings("colorModes")).color,
+            Action::SetBrightness { .. } => {
+                d == "light" && light_capabilities(&e.strings("colorModes")).brightness
+            }
+            Action::SetRgbColor { .. } => {
+                d == "light" && light_capabilities(&e.strings("colorModes")).color
+            }
             Action::SetColorTemp { value } => {
                 d == "light"
                     && light_capabilities(&e.strings("colorModes")).color_temperature
-                    && within(*value, e.num("minColorTempKelvin"), e.num("maxColorTempKelvin"))
+                    && within(
+                        *value,
+                        e.num("minColorTempKelvin"),
+                        e.num("maxColorTempKelvin"),
+                    )
             }
             _ => true,
         }
@@ -1170,8 +1503,15 @@ pub mod smart {
 
     /// `{ entityIds, hours, samples }` bounded as in Homarr's router.
     pub fn history_input(v: &Value) -> (Vec<String>, u32, usize) {
-        let mut ids: Vec<String> =
-            v["entityIds"].as_array().into_iter().flatten().filter_map(|i| i.as_str()).filter(|i| valid_entity_id(i)).map(str::to_string).take(20).collect();
+        let mut ids: Vec<String> = v["entityIds"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|i| i.as_str())
+            .filter(|i| valid_entity_id(i))
+            .map(str::to_string)
+            .take(20)
+            .collect();
         ids.sort();
         let hours = v["hours"].as_u64().unwrap_or(24).clamp(1, 168) as u32;
         let samples = v["samples"].as_u64().unwrap_or(48).clamp(2, 200) as usize;
@@ -1180,11 +1520,20 @@ pub mod smart {
 
     /// Evenly spaced points from a state history (Homarr's bucketHistory): the mean of the
     /// numeric states in each step, or the last known value when nothing changed.
-    pub fn bucket_history(states: &[(String, i64)], start: i64, end: i64, samples: usize) -> Vec<Value> {
+    pub fn bucket_history(
+        states: &[(String, i64)],
+        start: i64,
+        end: i64,
+        samples: usize,
+    ) -> Vec<Value> {
         let mut obs: Vec<(i64, Option<f64>)> = states
             .iter()
             .map(|(s, t)| {
-                let v = s.trim().parse::<f64>().ok().filter(|v| v.is_finite() && !s.trim().is_empty());
+                let v = s
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && !s.trim().is_empty());
                 ((*t).max(start), v)
             })
             .collect();
@@ -1214,7 +1563,11 @@ pub mod smart {
                     }
                 }
             }
-            let value = if count > 0 { Some((sum / count as f64 * 100.0).round() / 100.0) } else { current };
+            let value = if count > 0 {
+                Some((sum / count as f64 * 100.0).round() / 100.0)
+            } else {
+                current
+            };
             points.push(json!({ "time": time, "value": value }));
         }
         points
@@ -1239,7 +1592,11 @@ mod ws {
         const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut out = String::new();
         for chunk in bytes.chunks(3) {
-            let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+            let b = [
+                chunk[0],
+                *chunk.get(1).unwrap_or(&0),
+                *chunk.get(2).unwrap_or(&0),
+            ];
             let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
             for i in 0..4 {
                 if i <= chunk.len() {
@@ -1304,7 +1661,10 @@ mod ws {
         let mut payload = vec![0u8; len as usize];
         s.read_exact(&mut payload).await?;
         if masked {
-            payload.iter_mut().enumerate().for_each(|(i, b)| *b ^= mask[i % 4]);
+            payload
+                .iter_mut()
+                .enumerate()
+                .for_each(|(i, b)| *b ^= mask[i % 4]);
         }
         Ok((fin, opcode, payload))
     }
@@ -1315,7 +1675,10 @@ mod ws {
 
     impl<S: AsyncRead + AsyncWrite + Unpin> Conn<S> {
         async fn send(&mut self, v: &Value) -> R<()> {
-            self.s.write_all(&frame(1, v.to_string().as_bytes())).await.map_err(io)?;
+            self.s
+                .write_all(&frame(1, v.to_string().as_bytes()))
+                .await
+                .map_err(io)?;
             self.s.flush().await.map_err(io)
         }
 
@@ -1372,13 +1735,19 @@ mod ws {
         if res.status() != reqwest::StatusCode::SWITCHING_PROTOCOLS {
             return Err(Error::from_status(res.status()));
         }
-        let mut conn = Conn { s: res.upgrade().await.map_err(|e| Error::Other(format!("The WebSocket upgrade failed ({e}).")))? };
+        let mut conn = Conn {
+            s: res
+                .upgrade()
+                .await
+                .map_err(|e| Error::Other(format!("The WebSocket upgrade failed ({e}).")))?,
+        };
         // auth_required → auth → auth_ok / auth_invalid
         loop {
             let msgs = conn.recv().await?;
             if let Some(m) = msgs.iter().find(|m| m["type"] == "auth_required") {
                 let _ = m;
-                conn.send(&json!({ "type": "auth", "access_token": token })).await?;
+                conn.send(&json!({ "type": "auth", "access_token": token }))
+                    .await?;
             }
             if msgs.iter().any(|m| m["type"] == "auth_invalid") {
                 return Err(Error::Unauthorized);
@@ -1398,18 +1767,28 @@ mod ws {
                 if m["type"] != "result" {
                     continue;
                 }
-                let Some(slot) = m["id"].as_u64().and_then(|id| results.get_mut((id as usize).wrapping_sub(1))) else { continue };
+                let Some(slot) = m["id"]
+                    .as_u64()
+                    .and_then(|id| results.get_mut((id as usize).wrapping_sub(1)))
+                else {
+                    continue;
+                };
                 *slot = Some(if m["success"] == true {
                     Ok(m["result"].clone())
                 } else {
                     let code = m["error"]["code"].as_str().unwrap_or("unknown_error");
-                    let msg = m["error"]["message"].as_str().unwrap_or("Home Assistant rejected the command");
+                    let msg = m["error"]["message"]
+                        .as_str()
+                        .unwrap_or("Home Assistant rejected the command");
                     Err(Error::Other(format!("{code}: {msg}")))
                 });
             }
         }
         let _ = conn.s.write_all(&frame(8, &[])).await;
-        Ok(results.into_iter().map(|r| r.unwrap_or(Ok(Value::Null))).collect())
+        Ok(results
+            .into_iter()
+            .map(|r| r.unwrap_or(Ok(Value::Null)))
+            .collect())
     }
 
     #[cfg(test)]
@@ -1502,12 +1881,28 @@ mod tests {
         assert!(!all.contains(&"lock.front".to_string()));
         assert!(!all.contains(&"automation.morning".to_string()));
         // A room brings its ambient temperature sensor along.
-        let room = Selection { area_ids: vec!["kitchen".into()], domains: vec!["light".into(), "sensor".into()], ..Default::default() };
+        let room = Selection {
+            area_ids: vec!["kitchen".into()],
+            domains: vec!["light".into(), "sensor".into()],
+            ..Default::default()
+        };
         let ids = resolve_snapshot_ids(&s, &lookup, &r.areas, &room).unwrap();
-        assert_eq!(ids, vec!["light.kitchen".to_string(), "sensor.kitchen_temp".to_string()]);
+        assert_eq!(
+            ids,
+            vec![
+                "light.kitchen".to_string(),
+                "sensor.kitchen_temp".to_string()
+            ]
+        );
         // Explicit entities come through even when hidden.
-        let one = Selection { entity_ids: vec!["lock.front".into()], ..Default::default() };
-        assert_eq!(resolve_snapshot_ids(&s, &lookup, &r.areas, &one).unwrap(), vec!["lock.front".to_string()]);
+        let one = Selection {
+            entity_ids: vec!["lock.front".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_snapshot_ids(&s, &lookup, &r.areas, &one).unwrap(),
+            vec!["lock.front".to_string()]
+        );
     }
 
     #[test]
@@ -1517,23 +1912,59 @@ mod tests {
         assert!(supports(&light, &Action::SetBrightness { value: 40.0 }));
         assert_eq!(
             service_call("light", &Action::SetBrightness { value: 140.0 }),
-            Some(("light".into(), "turn_on".into(), json!({ "brightness_pct": 100.0 })))
+            Some((
+                "light".into(),
+                "turn_on".into(),
+                json!({ "brightness_pct": 100.0 })
+            ))
         );
-        assert_eq!(service_call("light", &Action::SetBrightness { value: 0.0 }).unwrap().1, "turn_off");
+        assert_eq!(
+            service_call("light", &Action::SetBrightness { value: 0.0 })
+                .unwrap()
+                .1,
+            "turn_off"
+        );
         assert!(!supports(&light, &Action::SetColorTemp { value: 9000.0 }));
         let climate = normalize_entity(&s[2], &Lookup::default());
-        assert!(matches!(resolve_action(&climate, Action::Toggle), Action::SetHvacMode { ref value } if value == "off"));
+        assert!(
+            matches!(resolve_action(&climate, Action::Toggle), Action::SetHvacMode { ref value } if value == "off")
+        );
         assert!(supports(&climate, &Action::SetTemperature { value: 21.0 }));
         assert!(!supports(&climate, &Action::SetTemperature { value: 50.0 }));
         let lock = normalize_entity(&s[5], &Lookup::default());
-        assert!(matches!(resolve_action(&lock, Action::Toggle), Action::Unlock { .. }));
+        assert!(matches!(
+            resolve_action(&lock, Action::Toggle),
+            Action::Unlock { .. }
+        ));
         assert_eq!(
-            service_call("lock", &Action::Unlock { code: Some("1234".into()) }),
+            service_call(
+                "lock",
+                &Action::Unlock {
+                    code: Some("1234".into())
+                }
+            ),
             Some(("lock".into(), "unlock".into(), json!({ "code": "1234" })))
         );
-        assert_eq!(service_call("automation", &Action::Trigger).unwrap().1, "trigger");
-        assert_eq!(service_call("cover", &Action::Open).unwrap().1, "open_cover");
-        assert_eq!(service_call("alarm_control_panel", &Action::AlarmArm { mode: "away".into(), code: None }).unwrap().1, "alarm_arm_away");
+        assert_eq!(
+            service_call("automation", &Action::Trigger).unwrap().1,
+            "trigger"
+        );
+        assert_eq!(
+            service_call("cover", &Action::Open).unwrap().1,
+            "open_cover"
+        );
+        assert_eq!(
+            service_call(
+                "alarm_control_panel",
+                &Action::AlarmArm {
+                    mode: "away".into(),
+                    code: None
+                }
+            )
+            .unwrap()
+            .1,
+            "alarm_arm_away"
+        );
         assert!(service_call("sensor", &Action::Toggle).is_none());
     }
 
@@ -1542,14 +1973,28 @@ mod tests {
         let (id, a) = parse_action_input(&json!({ "entityId": "light.kitchen", "action": { "type": "setRgbColor", "value": [1, 2, 3] } })).unwrap();
         assert_eq!(id, "light.kitchen");
         assert!(matches!(a, Action::SetRgbColor { value: [1, 2, 3] }));
-        assert!(parse_action_input(&json!({ "entityId": "Light.Kitchen", "action": { "type": "toggle" } })).is_err());
-        assert!(parse_action_input(&json!({ "entityId": "light.kitchen", "action": { "type": "explode" } })).is_err());
+        assert!(
+            parse_action_input(
+                &json!({ "entityId": "Light.Kitchen", "action": { "type": "toggle" } })
+            )
+            .is_err()
+        );
+        assert!(
+            parse_action_input(
+                &json!({ "entityId": "light.kitchen", "action": { "type": "explode" } })
+            )
+            .is_err()
+        );
         assert_eq!(Action::MediaPlayPause.kind(), "mediaPlayPause");
     }
 
     #[test]
     fn buckets_history() {
-        let states = vec![("10".to_string(), 0), ("20".to_string(), 50), ("unavailable".to_string(), 80)];
+        let states = vec![
+            ("10".to_string(), 0),
+            ("20".to_string(), 50),
+            ("unavailable".to_string(), 80),
+        ];
         let points = bucket_history(&states, 0, 100, 3);
         assert_eq!(points[0], json!({ "time": 0, "value": 10.0 }));
         assert_eq!(points[1], json!({ "time": 50, "value": 20.0 }));
@@ -1636,16 +2081,24 @@ mod tests {
                 f.extend(p);
                 f
             };
-            s.write_all(&send(json!({ "type": "auth_required" }))).await.unwrap();
+            s.write_all(&send(json!({ "type": "auth_required" })))
+                .await
+                .unwrap();
             loop {
-                let Ok((_, op, payload)) = ws_read(&mut s).await else { break };
+                let Ok((_, op, payload)) = ws_read(&mut s).await else {
+                    break;
+                };
                 if op == 8 {
                     break;
                 }
                 let msg: Value = serde_json::from_slice(&payload).unwrap();
                 if msg["type"] == "auth" {
                     let ok = msg["access_token"] == "secret";
-                    s.write_all(&send(json!({ "type": if ok { "auth_ok" } else { "auth_invalid" } }))).await.unwrap();
+                    s.write_all(&send(
+                        json!({ "type": if ok { "auth_ok" } else { "auth_invalid" } }),
+                    ))
+                    .await
+                    .unwrap();
                     continue;
                 }
                 let mut res = answer(&msg);
@@ -1670,7 +2123,9 @@ mod tests {
         s.read_exact(&mut mask).await?;
         let mut p = vec![0u8; len as usize];
         s.read_exact(&mut p).await?;
-        p.iter_mut().enumerate().for_each(|(i, b)| *b ^= mask[i % 4]);
+        p.iter_mut()
+            .enumerate()
+            .for_each(|(i, b)| *b ^= mask[i % 4]);
         Ok((true, head[0] & 0x0F, p))
     }
 
@@ -1682,7 +2137,9 @@ mod tests {
                 kind: "homeAssistant".into(),
                 url: url.into(),
                 external_url: String::new(),
-                secrets: [("apiKey".to_string(), token.to_string())].into_iter().collect(),
+                secrets: [("apiKey".to_string(), token.to_string())]
+                    .into_iter()
+                    .collect(),
             },
             client: reqwest::Client::new(),
         })
@@ -1704,7 +2161,15 @@ mod tests {
         })
         .await;
         let c = ctx(&url, "secret");
-        let snap = snapshot(&c, &Selection { area_ids: vec!["kitchen".into()], ..Default::default() }).await.unwrap();
+        let snap = snapshot(
+            &c,
+            &Selection {
+                area_ids: vec!["kitchen".into()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(snap.entities.len(), 1);
         assert_eq!(snap.entities[0].area_id.as_deref(), Some("kitchen"));
         assert_eq!(snap.areas[0].name, "Kitchen");
@@ -1725,6 +2190,9 @@ mod tests {
         assert_eq!(out, json!({ "contextId": "c-1" }));
 
         let url = fake_ha(|_| json!({ "success": true, "result": null })).await;
-        assert!(matches!(ws::session(&ctx(&url, "wrong"), &[]).await, Err(Error::Unauthorized)));
+        assert!(matches!(
+            ws::session(&ctx(&url, "wrong"), &[]).await,
+            Err(Error::Unauthorized)
+        ));
     }
 }

@@ -32,7 +32,11 @@ pub fn register(r: &mut Registry) {
                 ],
             ))
             .opt(status_filter())
-            .opt(Opt::switch("fahrenheit", "Temperature in Fahrenheit", false))
+            .opt(Opt::switch(
+                "fahrenheit",
+                "Temperature in Fahrenheit",
+                false,
+            ))
             .opt(Opt::select(
                 "sortBy",
                 "Sort by",
@@ -51,10 +55,18 @@ pub fn register(r: &mut Registry) {
                     ("agentVersion", "Agent version"),
                 ],
             ))
-            .opt(Opt::select("sortDirection", "Sort direction", "asc", &[("asc", "Ascending"), ("desc", "Descending")])),
+            .opt(Opt::select(
+                "sortDirection",
+                "Sort direction",
+                "asc",
+                &[("asc", "Ascending"), ("desc", "Descending")],
+            )),
     );
-    r.data.insert("beszelSystemTable", |c| Box::pin(systems_data(c)));
-    r.actions.insert("beszelSystemTable", |c, p| Box::pin(super::beszelsystemstats::chart_action(c, p)));
+    r.data
+        .insert("beszelSystemTable", |c| Box::pin(systems_data(c)));
+    r.actions.insert("beszelSystemTable", |c, p| {
+        Box::pin(super::beszelsystemstats::chart_action(c, p))
+    });
 }
 
 #[cfg(test)]

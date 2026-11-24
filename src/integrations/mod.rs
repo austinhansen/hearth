@@ -33,9 +33,20 @@ pub enum HttpAuth {
     /// The adapter does its own authentication.
     Adapter,
     Bearer(&'static str),
-    Header { name: &'static str, prefix: &'static str, secret: &'static str },
-    Query { name: &'static str, secret: &'static str },
-    Basic { user: &'static str, fixed_user: &'static str, pass: &'static str },
+    Header {
+        name: &'static str,
+        prefix: &'static str,
+        secret: &'static str,
+    },
+    Query {
+        name: &'static str,
+        secret: &'static str,
+    },
+    Basic {
+        user: &'static str,
+        fixed_user: &'static str,
+        pass: &'static str,
+    },
     /// Pick by which secrets are present (the first mode whose secrets all exist, most first).
     Modes(&'static [(&'static [&'static str], HttpAuth)]),
 }
@@ -60,7 +71,9 @@ pub fn def(kind: &str) -> Option<&'static Def> {
 
 /// Kinds people can create (the mock integration is for development only).
 pub fn creatable() -> impl Iterator<Item = &'static Def> {
-    defs::DEFS.iter().filter(|d| d.kind != "mock" || cfg!(debug_assertions))
+    defs::DEFS
+        .iter()
+        .filter(|d| d.kind != "mock" || cfg!(debug_assertions))
 }
 
 /// Human labels for secret kinds.
@@ -94,8 +107,16 @@ pub fn secret_label(kind: &str) -> &'static str {
 pub fn secret_is_public(kind: &str) -> bool {
     matches!(
         kind,
-        "username" | "tokenId" | "realm" | "topic" | "patchmonApiKey" | "githubAppId" | "githubInstallationId" | "slug"
-            | "wazuhIndexerUrl" | "wazuhIndexerUsername"
+        "username"
+            | "tokenId"
+            | "realm"
+            | "topic"
+            | "patchmonApiKey"
+            | "githubAppId"
+            | "githubInstallationId"
+            | "slug"
+            | "wazuhIndexerUrl"
+            | "wazuhIndexerUsername"
     )
 }
 
@@ -126,15 +147,26 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Unauthorized => write!(f, "The credentials were refused. Check the API key, username or password."),
-            Error::NotFound => write!(f, "Nothing answers at that address. Check the URL and any base path."),
+            Error::Unauthorized => write!(
+                f,
+                "The credentials were refused. Check the API key, username or password."
+            ),
+            Error::NotFound => write!(
+                f,
+                "Nothing answers at that address. Check the URL and any base path."
+            ),
             Error::Status(s) => write!(f, "The service answered with an error ({s})."),
-            Error::Connect => write!(f, "Can't connect. Check the address and that the service is running."),
+            Error::Connect => write!(
+                f,
+                "Can't connect. Check the address and that the service is running."
+            ),
             Error::Timeout => write!(f, "The service took too long to answer."),
             Error::Tls => write!(f, "The secure connection failed."),
             Error::Parse(what) => write!(f, "The service sent something unexpected ({what})."),
             Error::Unsupported => write!(f, "This integration doesn't support that."),
-            Error::MissingSecret(k) => write!(f, "The {} is missing.", secret_label(k).to_lowercase()),
+            Error::MissingSecret(k) => {
+                write!(f, "The {} is missing.", secret_label(k).to_lowercase())
+            }
             Error::Other(m) => write!(f, "{m}"),
         }
     }
@@ -145,7 +177,11 @@ impl From<reqwest::Error> for Error {
         if e.is_timeout() {
             Error::Timeout
         } else if e.is_connect() {
-            if format!("{e:?}").contains("certificate") { Error::Tls } else { Error::Connect }
+            if format!("{e:?}").contains("certificate") {
+                Error::Tls
+            } else {
+                Error::Connect
+            }
         } else if e.is_decode() {
             Error::Parse(e.to_string())
         } else if let Some(s) = e.status() {
@@ -208,7 +244,11 @@ impl Context {
 
     /// For links people click: the external address if one is set.
     pub fn external_url(&self, path: &str) -> String {
-        let base = if self.integ.external_url.is_empty() { &self.integ.url } else { &self.integ.external_url };
+        let base = if self.integ.external_url.is_empty() {
+            &self.integ.url
+        } else {
+            &self.integ.external_url
+        };
         format!("{}{}", base.trim_end_matches('/'), path)
     }
 
@@ -272,10 +312,22 @@ fn apply_auth(c: &Context, auth: &HttpAuth, req: RequestBuilder) -> R<RequestBui
     Ok(match auth {
         HttpAuth::None | HttpAuth::Adapter => req,
         HttpAuth::Bearer(k) => req.bearer_auth(c.secret(k)?),
-        HttpAuth::Header { name, prefix, secret } => req.header(*name, format!("{prefix}{}", c.secret(secret)?)),
+        HttpAuth::Header {
+            name,
+            prefix,
+            secret,
+        } => req.header(*name, format!("{prefix}{}", c.secret(secret)?)),
         HttpAuth::Query { name, secret } => req.query(&[(*name, c.secret(secret)?)]),
-        HttpAuth::Basic { user, fixed_user, pass } => {
-            let u = if fixed_user.is_empty() { c.secret(user).unwrap_or("") } else { fixed_user };
+        HttpAuth::Basic {
+            user,
+            fixed_user,
+            pass,
+        } => {
+            let u = if fixed_user.is_empty() {
+                c.secret(user).unwrap_or("")
+            } else {
+                fixed_user
+            };
             req.basic_auth(u, Some(c.secret(pass)?))
         }
         HttpAuth::Modes(modes) => {

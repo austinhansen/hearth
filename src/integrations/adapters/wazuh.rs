@@ -29,15 +29,25 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("wazuh", |c| Box::pin(test(c)));
     r.stats.insert("wazuh", |c| Box::pin(stats(c)));
-    r.notifications.insert("wazuh", |c| Box::pin(notifications(c)));
-    r.extra.insert(("wazuh", "agents"), |c, _| Box::pin(agents_overview(c)));
-    r.extra.insert(("wazuh", "alerts"), |c, a| Box::pin(alerts_extra(c, a)));
-    r.extra.insert(("wazuh", "summary"), |c, a| Box::pin(summary_extra(c, a)));
-    r.extra.insert(("wazuh", "timeline"), |c, a| Box::pin(timeline(c, a)));
-    r.extra.insert(("wazuh", "topList"), |c, a| Box::pin(top_list(c, a)));
-    r.extra.insert(("wazuh", "vulnerabilities"), |c, a| Box::pin(vulnerabilities(c, a)));
+    r.notifications
+        .insert("wazuh", |c| Box::pin(notifications(c)));
+    r.extra
+        .insert(("wazuh", "agents"), |c, _| Box::pin(agents_overview(c)));
+    r.extra
+        .insert(("wazuh", "alerts"), |c, a| Box::pin(alerts_extra(c, a)));
+    r.extra
+        .insert(("wazuh", "summary"), |c, a| Box::pin(summary_extra(c, a)));
+    r.extra
+        .insert(("wazuh", "timeline"), |c, a| Box::pin(timeline(c, a)));
+    r.extra
+        .insert(("wazuh", "topList"), |c, a| Box::pin(top_list(c, a)));
+    r.extra.insert(("wazuh", "vulnerabilities"), |c, a| {
+        Box::pin(vulnerabilities(c, a))
+    });
     r.extra.insert(("wazuh", "fim"), |c, a| Box::pin(fim(c, a)));
-    r.extra.insert(("wazuh", "authFailures"), |c, a| Box::pin(auth_failures(c, a)));
+    r.extra.insert(("wazuh", "authFailures"), |c, a| {
+        Box::pin(auth_failures(c, a))
+    });
 }
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -87,11 +97,19 @@ fn target_error(t: Target, e: Error) -> Error {
         Error::Connect => format!(
             "Can't reach {whom}. Check the address, port and firewall; a default all-in-one install only lets the indexer listen on localhost."
         ),
-        Error::Timeout => format!("{who} didn't answer within 15 seconds. It may be overloaded, or the address may be wrong."),
-        Error::Tls => format!("The secure connection to {whom} failed. Check its address and certificate."),
+        Error::Timeout => format!(
+            "{who} didn't answer within 15 seconds. It may be overloaded, or the address may be wrong."
+        ),
+        Error::Tls => {
+            format!("The secure connection to {whom} failed. Check its address and certificate.")
+        }
         Error::Status(s) => format!("{who} answered with an error ({s})."),
-        Error::NotFound => format!("{who} answered 404. Check that the address points to the server API or indexer, not the dashboard."),
-        Error::Parse(_) => format!("{who} sent something unexpected. Check that the address points to the server API or indexer, not the dashboard."),
+        Error::NotFound => format!(
+            "{who} answered 404. Check that the address points to the server API or indexer, not the dashboard."
+        ),
+        Error::Parse(_) => format!(
+            "{who} sent something unexpected. Check that the address points to the server API or indexer, not the dashboard."
+        ),
         other => return other,
     })
 }
@@ -113,7 +131,11 @@ fn endpoints(c: &Context) -> Endpoints {
     let s = |k: &str| c.secret(k).unwrap_or("").to_string();
     let has_api = c.has_secret("username") && c.has_secret("password");
     let has_indexer = c.has_secret("wazuhIndexerUsername") && c.has_secret("wazuhIndexerPassword");
-    let api = has_api.then(|| Endpoint { url: c.integ.url.trim_end_matches('/').to_string(), user: s("username"), pass: s("password") });
+    let api = has_api.then(|| Endpoint {
+        url: c.integ.url.trim_end_matches('/').to_string(),
+        user: s("username"),
+        pass: s("password"),
+    });
     let indexer_url = if !has_indexer {
         None
     } else if c.has_secret("wazuhIndexerUrl") {
@@ -132,10 +154,15 @@ fn endpoints(c: &Context) -> Endpoints {
 }
 
 /// JWTs by integration id.
-static TOKENS: LazyLock<Mutex<HashMap<String, (String, Instant)>>> = LazyLock::new(Default::default);
+static TOKENS: LazyLock<Mutex<HashMap<String, (String, Instant)>>> =
+    LazyLock::new(Default::default);
 
 async fn send(t: Target, req: reqwest::RequestBuilder) -> R<reqwest::Response> {
-    let res = req.timeout(REQUEST_TIMEOUT).send().await.map_err(|e| target_error(t, e.into()))?;
+    let res = req
+        .timeout(REQUEST_TIMEOUT)
+        .send()
+        .await
+        .map_err(|e| target_error(t, e.into()))?;
     if !res.status().is_success() {
         return Err(target_error(t, Error::from_status(res.status())));
     }
@@ -143,9 +170,17 @@ async fn send(t: Target, req: reqwest::RequestBuilder) -> R<reqwest::Response> {
 }
 
 async fn authenticate(c: &Context, api: &Endpoint) -> R<String> {
-    let req = c.client.post(format!("{}/security/user/authenticate?raw=true", api.url)).basic_auth(&api.user, Some(&api.pass));
+    let req = c
+        .client
+        .post(format!("{}/security/user/authenticate?raw=true", api.url))
+        .basic_auth(&api.user, Some(&api.pass));
     let res = send(Target::Api, req).await?;
-    let token = res.text().await.map_err(|e| target_error(Target::Api, e.into()))?.trim().to_string();
+    let token = res
+        .text()
+        .await
+        .map_err(|e| target_error(Target::Api, e.into()))?
+        .trim()
+        .to_string();
     if token.is_empty() || token.starts_with('{') {
         return Err(target_error(Target::Api, Error::Parse("no token".into())));
     }
@@ -159,24 +194,45 @@ async fn api_token(c: &Context, api: &Endpoint) -> R<String> {
         }
     }
     let t = authenticate(c, api).await?;
-    TOKENS.lock().unwrap().insert(c.integ.id.clone(), (t.clone(), Instant::now()));
+    TOKENS
+        .lock()
+        .unwrap()
+        .insert(c.integ.id.clone(), (t.clone(), Instant::now()));
     Ok(t)
 }
 
 /// GET from the server API, returning its `data`. Retries once with a new token on 401.
 async fn api_get(c: &Context, path: &str, query: &[(&str, String)]) -> R<Value> {
     let eps = endpoints(c);
-    let api = eps.api.as_ref().ok_or_else(|| target_error(Target::Api, Error::Unauthorized))?;
-    let build = |token: &str| c.client.get(format!("{}{path}", api.url)).query(query).bearer_auth(token).timeout(REQUEST_TIMEOUT);
-    let mut res = build(&api_token(c, api).await?).send().await.map_err(|e| target_error(Target::Api, e.into()))?;
+    let api = eps
+        .api
+        .as_ref()
+        .ok_or_else(|| target_error(Target::Api, Error::Unauthorized))?;
+    let build = |token: &str| {
+        c.client
+            .get(format!("{}{path}", api.url))
+            .query(query)
+            .bearer_auth(token)
+            .timeout(REQUEST_TIMEOUT)
+    };
+    let mut res = build(&api_token(c, api).await?)
+        .send()
+        .await
+        .map_err(|e| target_error(Target::Api, e.into()))?;
     if res.status() == StatusCode::UNAUTHORIZED {
         TOKENS.lock().unwrap().remove(&c.integ.id);
-        res = build(&api_token(c, api).await?).send().await.map_err(|e| target_error(Target::Api, e.into()))?;
+        res = build(&api_token(c, api).await?)
+            .send()
+            .await
+            .map_err(|e| target_error(Target::Api, e.into()))?;
     }
     if !res.status().is_success() {
         return Err(target_error(Target::Api, Error::from_status(res.status())));
     }
-    let body: Value = res.json().await.map_err(|e| target_error(Target::Api, e.into()))?;
+    let body: Value = res
+        .json()
+        .await
+        .map_err(|e| target_error(Target::Api, e.into()))?;
     match body.get("data") {
         Some(d) => Ok(d.clone()),
         None => Err(target_error(Target::Api, Error::Parse("no data".into()))),
@@ -188,19 +244,32 @@ async fn indexer_search(c: &Context, index: &str, query: Value) -> R<Value> {
     let ix = eps.indexer.as_ref().ok_or_else(indexer_required)?;
     let req = c
         .client
-        .request(Method::POST, format!("{}/{index}/_search?ignore_unavailable=true&allow_no_indices=true", ix.url))
+        .request(
+            Method::POST,
+            format!(
+                "{}/{index}/_search?ignore_unavailable=true&allow_no_indices=true",
+                ix.url
+            ),
+        )
         .basic_auth(&ix.user, Some(&ix.pass))
         .json(&query);
     let res = send(Target::Indexer, req).await?;
-    res.json().await.map_err(|e| target_error(Target::Indexer, e.into()))
+    res.json()
+        .await
+        .map_err(|e| target_error(Target::Indexer, e.into()))
 }
 
 async fn indexer_get(c: &Context, path: &str) -> R<Value> {
     let eps = endpoints(c);
     let ix = eps.indexer.as_ref().ok_or_else(indexer_required)?;
-    let req = c.client.get(format!("{}{path}", ix.url)).basic_auth(&ix.user, Some(&ix.pass));
+    let req = c
+        .client
+        .get(format!("{}{path}", ix.url))
+        .basic_auth(&ix.user, Some(&ix.pass));
     let res = send(Target::Indexer, req).await?;
-    res.json().await.map_err(|e| target_error(Target::Indexer, e.into()))
+    res.json()
+        .await
+        .map_err(|e| target_error(Target::Indexer, e.into()))
 }
 
 // --- shared mapping ------------------------------------------------------------------------------
@@ -210,7 +279,9 @@ fn now_ms() -> i64 {
 }
 
 fn iso(ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    chrono::DateTime::from_timestamp_millis(ms)
+        .unwrap_or_default()
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 fn range_ms(range: &str) -> i64 {
@@ -253,12 +324,20 @@ fn resolve_interval_ms(range: &str, interval: &str) -> i64 {
         _ => "30m",
     };
     let pick = if interval == "auto" { auto } else { interval };
-    let requested = INTERVALS.iter().find(|(k, _)| *k == pick).map(|(_, v)| *v).unwrap_or(30 * 60_000);
+    let requested = INTERVALS
+        .iter()
+        .find(|(k, _)| *k == pick)
+        .map(|(_, v)| *v)
+        .unwrap_or(30 * 60_000);
     let minimum = (range_ms(range) + MAX_TIMELINE_BUCKETS - 1) / MAX_TIMELINE_BUCKETS;
     if requested >= minimum {
         return requested;
     }
-    INTERVALS.iter().map(|(_, v)| *v).find(|v| *v >= minimum).unwrap_or(24 * 3_600_000)
+    INTERVALS
+        .iter()
+        .map(|(_, v)| *v)
+        .find(|v| *v >= minimum)
+        .unwrap_or(24 * 3_600_000)
 }
 
 /// Rule level buckets used by the Wazuh dashboard.
@@ -273,13 +352,21 @@ fn severity_agg() -> Value {
 
 fn severity_counts(result: &Value, total: f64) -> Value {
     let count = |k: &str| {
-        result["buckets"].as_array().and_then(|b| b.iter().find(|x| x["key"] == k)).map(|x| num(&x["doc_count"])).unwrap_or(0.0)
+        result["buckets"]
+            .as_array()
+            .and_then(|b| b.iter().find(|x| x["key"] == k))
+            .map(|x| num(&x["doc_count"]))
+            .unwrap_or(0.0)
     };
     json!({ "total": total, "low": count("low"), "medium": count("medium"), "high": count("high"), "critical": count("critical") })
 }
 
 fn total_hits(v: &Value) -> f64 {
-    if v.is_number() { num(v) } else { num(&v["value"]) }
+    if v.is_number() {
+        num(v)
+    } else {
+        num(&v["value"])
+    }
 }
 
 fn buckets(v: &Value) -> &[Value] {
@@ -308,7 +395,10 @@ fn agent_version(v: &Value) -> Value {
     match v.as_str() {
         Some(s) => {
             let t = s.trim_start();
-            let t = if t.len() >= 6 && t[..5].eq_ignore_ascii_case("wazuh") && t[5..].starts_with(char::is_whitespace) {
+            let t = if t.len() >= 6
+                && t[..5].eq_ignore_ascii_case("wazuh")
+                && t[5..].starts_with(char::is_whitespace)
+            {
                 t[5..].trim_start()
             } else {
                 s
@@ -369,7 +459,12 @@ fn map_agents_from_snapshot(hits: &Value, latest_ms: i64) -> Value {
     let mut agents = Vec::new();
     for hit in hits["hits"]["hits"].as_array().into_iter().flatten() {
         let src = &hit["_source"];
-        let Some(id) = src["id"].as_str().filter(|id| !id.is_empty() && *id != "000") else { continue };
+        let Some(id) = src["id"]
+            .as_str()
+            .filter(|id| !id.is_empty() && *id != "000")
+        else {
+            continue;
+        };
         if seen.insert(id.to_string()) {
             agents.push(map_agent(src));
         }
@@ -384,7 +479,13 @@ fn map_agents_from_snapshot(hits: &Value, latest_ms: i64) -> Value {
             _ => {}
         }
     }
-    agents.sort_by(|a, b| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()));
+    agents.sort_by(|a, b| {
+        a["name"]
+            .as_str()
+            .unwrap_or("")
+            .to_lowercase()
+            .cmp(&b["name"].as_str().unwrap_or("").to_lowercase())
+    });
     json!({
         "source": "indexer",
         "asOf": iso(latest_ms),
@@ -430,7 +531,10 @@ fn map_alert(hit: &Value) -> Value {
 }
 
 fn kuery(q: &str) -> String {
-    let inner = format!("(filters:!(),query:(language:kuery,query:'{}'))", q.replace('!', "!!").replace('\'', "!'"));
+    let inner = format!(
+        "(filters:!(),query:(language:kuery,query:'{}'))",
+        q.replace('!', "!!").replace('\'', "!'")
+    );
     encode(&inner)
 }
 
@@ -456,14 +560,24 @@ fn alert_dashboard_url(dashboard: &str, alert: &Value) -> String {
         .map(|d| d.timestamp_millis())
         .unwrap_or(0);
     let w = 5 * 60 * 1000;
-    let mut url = format!("{}/app/threat-hunting#/overview/?tab=general&tabView=events", dashboard.trim_end_matches('/'));
+    let mut url = format!(
+        "{}/app/threat-hunting#/overview/?tab=general&tabView=events",
+        dashboard.trim_end_matches('/')
+    );
     if let Some(a) = alert["agentId"].as_str() {
         url += &format!("&agentId={}", encode(a));
     }
     if let Some(id) = alert["alertId"].as_str() {
         url += &format!("&_q={}", kuery(&format!("id:\"{id}\"")));
     }
-    url += &format!("&_g={}", encode(&format!("(time:(from:'{}',to:'{}'))", iso(t - w), iso(t + w))));
+    url += &format!(
+        "&_g={}",
+        encode(&format!(
+            "(time:(from:'{}',to:'{}'))",
+            iso(t - w),
+            iso(t + w)
+        ))
+    );
     url
 }
 
@@ -482,7 +596,12 @@ fn alert_notification_body(a: &Value) -> String {
     if let Some(ip) = a["sourceIp"].as_str() {
         lines.push(format!("Source IP: {ip}"));
     }
-    let ids: Vec<&str> = a["mitre"]["ids"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let ids: Vec<&str> = a["mitre"]["ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     if !ids.is_empty() {
         lines.push(format!("MITRE ATT&CK: {}", ids.join(", ")));
     }
@@ -492,12 +611,17 @@ fn alert_notification_body(a: &Value) -> String {
 /// The dashboard address for links: the external address, when it differs from the API's.
 fn dashboard_url(c: &Context) -> Option<String> {
     let ext = c.integ.external_url.trim_end_matches('/');
-    (!ext.is_empty() && ext != c.integ.url.trim_end_matches('/') && (ext.starts_with("http://") || ext.starts_with("https://")))
-        .then(|| ext.to_string())
+    (!ext.is_empty()
+        && ext != c.integ.url.trim_end_matches('/')
+        && (ext.starts_with("http://") || ext.starts_with("https://")))
+    .then(|| ext.to_string())
 }
 
 fn arg_u(a: &Value, k: &str, default: u64, min: u64, max: u64) -> u64 {
-    a[k].as_f64().map(|v| v as u64).unwrap_or(default).clamp(min, max)
+    a[k].as_f64()
+        .map(|v| v as u64)
+        .unwrap_or(default)
+        .clamp(min, max)
 }
 
 // --- capabilities --------------------------------------------------------------------------------
@@ -518,16 +642,34 @@ async fn test(c: Ctx) -> R<()> {
 
 async fn agents_overview(c: Ctx) -> R<Value> {
     if endpoints(&c).api.is_some() {
-        let select = "id,name,ip,status,version,lastKeepAlive,group,os.name,os.version,os.platform".to_string();
+        let select = "id,name,ip,status,version,lastKeepAlive,group,os.name,os.version,os.platform"
+            .to_string();
         let (summary, agents) = futures::future::try_join(
             api_get(&c, "/agents/summary/status", &[]),
-            api_get(&c, "/agents", &[("select", select), ("sort", "+name".into()), ("limit", MAX_AGENTS.to_string())]),
+            api_get(
+                &c,
+                "/agents",
+                &[
+                    ("select", select),
+                    ("sort", "+name".into()),
+                    ("limit", MAX_AGENTS.to_string()),
+                ],
+            ),
         )
         .await?;
         return Ok(map_agents_from_api(&summary, &agents));
     }
-    let latest = indexer_search(&c, "wazuh-monitoring-*", json!({ "size": 0, "aggs": { "latest": { "max": { "field": "timestamp" } } } })).await?;
-    let Some(latest_ms) = latest["aggregations"]["latest"]["value"].as_f64().filter(|v| *v > 0.0).map(|v| v as i64) else {
+    let latest = indexer_search(
+        &c,
+        "wazuh-monitoring-*",
+        json!({ "size": 0, "aggs": { "latest": { "max": { "field": "timestamp" } } } }),
+    )
+    .await?;
+    let Some(latest_ms) = latest["aggregations"]["latest"]["value"]
+        .as_f64()
+        .filter(|v| *v > 0.0)
+        .map(|v| v as i64)
+    else {
         return Ok(json!({
             "source": "indexer",
             "asOf": iso(now_ms()),
@@ -567,24 +709,42 @@ async fn recent_alerts(c: &Ctx, min_level: u64, limit: u64, hours: u64) -> R<Vec
         }),
     )
     .await?;
-    Ok(v["hits"]["hits"].as_array().into_iter().flatten().map(map_alert).collect())
+    Ok(v["hits"]["hits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(map_alert)
+        .collect())
 }
 
 async fn alerts_extra(c: Ctx, a: Value) -> R<Value> {
-    let alerts = recent_alerts(&c, arg_u(&a, "minLevel", 7, 0, 16), arg_u(&a, "limit", 20, 1, 100), arg_u(&a, "hours", 24, 1, 720)).await?;
+    let alerts = recent_alerts(
+        &c,
+        arg_u(&a, "minLevel", 7, 0, 16),
+        arg_u(&a, "limit", 20, 1, 100),
+        arg_u(&a, "hours", 24, 1, 720),
+    )
+    .await?;
     Ok(Value::Array(alerts))
 }
 
 async fn notifications(c: Ctx) -> R<Vec<Notification>> {
-    let alerts = recent_alerts(&c, NOTIFICATION_MIN_LEVEL.into(), NOTIFICATION_LIMIT.into(), NOTIFICATION_WINDOW_HOURS.into()).await?;
+    let alerts = recent_alerts(
+        &c,
+        NOTIFICATION_MIN_LEVEL.into(),
+        NOTIFICATION_LIMIT.into(),
+        NOTIFICATION_WINDOW_HOURS.into(),
+    )
+    .await?;
     let dash = dashboard_url(&c);
     Ok(alerts
         .iter()
         .map(|a| Notification {
             id: a["id"].as_str().unwrap_or_default().to_string(),
             time: super::util::date(&a["timestamp"]),
-            title: opt_text(&a["description"])
-                .unwrap_or_else(|| format!("Wazuh rule {}", a["ruleId"].as_str().unwrap_or("alert"))),
+            title: opt_text(&a["description"]).unwrap_or_else(|| {
+                format!("Wazuh rule {}", a["ruleId"].as_str().unwrap_or("alert"))
+            }),
             body: alert_notification_body(a),
             href: dash.as_deref().map(|d| alert_dashboard_url(d, a)),
         })
@@ -614,12 +774,20 @@ fn alert_periods_query(range: &str, now: i64) -> Value {
 /// (current, previous, maxLevel) from the periods aggregation.
 fn map_alert_periods(v: &Value) -> (Value, Value, Value) {
     let b = buckets(&v["aggregations"]["periods"]);
-    let find = |k: &str| b.iter().find(|x| x["key"] == k).cloned().unwrap_or(Value::Null);
+    let find = |k: &str| {
+        b.iter()
+            .find(|x| x["key"] == k)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
     let (cur, prev) = (find("current"), find("previous"));
     (
         severity_counts(&cur["severity"], num(&cur["doc_count"])),
         severity_counts(&prev["severity"], num(&prev["doc_count"])),
-        cur["maxLevel"]["value"].as_f64().map(|v| json!(v)).unwrap_or(Value::Null),
+        cur["maxLevel"]["value"]
+            .as_f64()
+            .map(|v| json!(v))
+            .unwrap_or(Value::Null),
     )
 }
 
@@ -633,20 +801,28 @@ async fn security_summary(c: &Ctx, range: &'static str) -> R<Value> {
         if !has_indexer {
             return Ok(None);
         }
-        indexer_search(c, "wazuh-alerts-*", alert_periods_query(range, now_ms())).await.map(|v| Some(map_alert_periods(&v)))
+        indexer_search(c, "wazuh-alerts-*", alert_periods_query(range, now_ms()))
+            .await
+            .map(|v| Some(map_alert_periods(&v)))
     };
     let manager = async {
         if !has_api {
             return None;
         }
-        api_get(c, "/manager/info", &[]).await.ok().and_then(|d| opt_text(&d["affected_items"][0]["version"]))
+        api_get(c, "/manager/info", &[])
+            .await
+            .ok()
+            .and_then(|d| opt_text(&d["affected_items"][0]["version"]))
     };
     let health = async {
         if !has_indexer {
             return None;
         }
         // Restricted indexer users may not read cluster health; that mustn't break the widget.
-        indexer_get(c, "/_cluster/health").await.ok().and_then(|d| opt_text(&d["status"]))
+        indexer_get(c, "/_cluster/health")
+            .await
+            .ok()
+            .and_then(|d| opt_text(&d["status"]))
     };
     let (periods, manager_version, indexer_health) = futures::join!(periods, manager, health);
     let periods = periods?;
@@ -672,7 +848,11 @@ async fn summary_extra(c: Ctx, a: Value) -> R<Value> {
 }
 
 fn min_level_filter(min_level: u64) -> Vec<Value> {
-    if min_level > 0 { vec![json!({ "range": { "rule.level": { "gte": min_level } } })] } else { vec![] }
+    if min_level > 0 {
+        vec![json!({ "range": { "rule.level": { "gte": min_level } } })]
+    } else {
+        vec![]
+    }
 }
 
 async fn timeline(c: Ctx, a: Value) -> R<Value> {
@@ -686,7 +866,9 @@ async fn timeline(c: Ctx, a: Value) -> R<Value> {
     let window_start = now - range_ms(range);
     let end = (now + interval_ms - 1) / interval_ms * interval_ms;
     let start = window_start / interval_ms * interval_ms;
-    let mut filter = vec![json!({ "range": { "timestamp": { "gte": window_start, "lte": now, "format": "epoch_millis" } } })];
+    let mut filter = vec![
+        json!({ "range": { "timestamp": { "gte": window_start, "lte": now, "format": "epoch_millis" } } }),
+    ];
     filter.extend(min_level_filter(min_level));
     let v = indexer_search(
         &c,
@@ -741,7 +923,11 @@ fn top_field(kind: &str) -> Option<&'static str> {
 }
 
 async fn top_list(c: Ctx, a: Value) -> R<Value> {
-    let kind = a["kind"].as_str().filter(|k| top_field(k).is_some()).unwrap_or("rules").to_string();
+    let kind = a["kind"]
+        .as_str()
+        .filter(|k| top_field(k).is_some())
+        .unwrap_or("rules")
+        .to_string();
     let field = top_field(&kind).unwrap_or("rule.id");
     let range = norm_range(&a["range"]);
     let limit = arg_u(&a, "limit", 8, 1, 50);
@@ -753,7 +939,9 @@ async fn top_list(c: Ctx, a: Value) -> R<Value> {
     match kind.as_str() {
         "rules" => sub["label"] = json!({ "terms": { "field": "rule.description", "size": 1 } }),
         "agents" => sub["detail"] = json!({ "terms": { "field": "agent.id", "size": 1 } }),
-        "mitreTechniques" => sub["detail"] = json!({ "terms": { "field": "rule.mitre.id", "size": 6 } }),
+        "mitreTechniques" => {
+            sub["detail"] = json!({ "terms": { "field": "rule.mitre.id", "size": 6 } })
+        }
         _ => {}
     }
     let mut filter = vec![json!({ "range": { "timestamp": { "gte": format!("now-{range}") } } })];
@@ -811,7 +999,11 @@ fn map_top_list(v: &Value, kind: &str, range: &str) -> Value {
             })
         })
         .collect();
-    let total = if aggs["withField"]["doc_count"].is_number() { num(&aggs["withField"]["doc_count"]) } else { total_hits(&v["hits"]["total"]) };
+    let total = if aggs["withField"]["doc_count"].is_number() {
+        num(&aggs["withField"]["doc_count"])
+    } else {
+        total_hits(&v["hits"]["total"])
+    };
     json!({
         "kind": kind,
         "range": range,
@@ -1058,7 +1250,12 @@ fn map_auth_failures(v: &Value, hours: i64) -> Value {
     let aggs = &v["aggregations"];
     let total = total_hits(&v["hits"]["total"]);
     let brute = num(&aggs["bruteForce"]["doc_count"]);
-    let series = |x: &Value| buckets(x).iter().map(|b| num(&b["doc_count"])).collect::<Vec<_>>();
+    let series = |x: &Value| {
+        buckets(x)
+            .iter()
+            .map(|b| num(&b["doc_count"]))
+            .collect::<Vec<_>>()
+    };
     let agents: Vec<Value> = buckets(&aggs["agents"])
         .iter()
         .map(|b| {
@@ -1088,13 +1285,24 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
     // Alert counts need the indexer; agent counts still work with server API credentials only.
     let (agents, summary) = futures::join!(agents_overview(c.clone()), security_summary(&c, "24h"));
     let agents = agents?;
-    let alerts = summary.ok().map(|s| s["alerts"].clone()).filter(|a| a.is_object());
-    let alert = |k: &str| alerts.as_ref().map(|a| thousands(num(&a[k]))).unwrap_or_else(|| "–".into());
+    let alerts = summary
+        .ok()
+        .map(|s| s["alerts"].clone())
+        .filter(|a| a.is_object());
+    let alert = |k: &str| {
+        alerts
+            .as_ref()
+            .map(|a| thousands(num(&a[k])))
+            .unwrap_or_else(|| "–".into())
+    };
     let counts = &agents["counts"];
     Ok(vec![
         stat("Agents", thousands(num(&counts["total"]))),
         stat("Active agents", thousands(num(&counts["active"]))),
-        stat("Disconnected agents", thousands(num(&counts["disconnected"]))),
+        stat(
+            "Disconnected agents",
+            thousands(num(&counts["disconnected"])),
+        ),
         stat("Alerts (24h)", alert("total")),
         stat("High alerts (24h)", alert("high")),
         stat("Critical alerts (24h)", alert("critical")),
@@ -1138,7 +1346,10 @@ mod tests {
         ] } });
         let v = map_agents_from_snapshot(&hits, 1_700_000_000_000);
         assert_eq!(v["source"], "indexer");
-        assert_eq!(v["counts"], json!({ "total": 2, "active": 1, "disconnected": 0, "neverConnected": 0, "pending": 1 }));
+        assert_eq!(
+            v["counts"],
+            json!({ "total": 2, "active": 1, "disconnected": 0, "neverConnected": 0, "pending": 1 })
+        );
         assert_eq!(v["agents"][0]["name"], "alpha");
         assert_eq!(v["agents"][1]["groups"], json!(["default"]));
     }
@@ -1175,7 +1386,10 @@ mod tests {
             ] }, "maxLevel": { "value": 15 } },
         ] } } });
         let (cur, prev, max) = map_alert_periods(&v);
-        assert_eq!(cur, json!({ "total": 7.0, "low": 3.0, "medium": 2.0, "high": 1.0, "critical": 1.0 }));
+        assert_eq!(
+            cur,
+            json!({ "total": 7.0, "low": 3.0, "medium": 2.0, "high": 1.0, "critical": 1.0 })
+        );
         assert_eq!(prev["total"], 10.0);
         assert_eq!(max, 15.0);
     }
@@ -1190,7 +1404,10 @@ mod tests {
             "severity": { "buckets": [{ "key": "medium", "doc_count": 5 }] } } });
         let t = map_timeline(&v, "24h", 1_800_000);
         assert_eq!(t["totals"]["total"], 5.0);
-        assert_eq!(t["points"][0], json!({ "timestamp": 1000.0, "low": 0.0, "medium": 5.0, "high": 0.0, "critical": 0.0 }));
+        assert_eq!(
+            t["points"][0],
+            json!({ "timestamp": 1000.0, "low": 0.0, "medium": 5.0, "high": 0.0, "critical": 0.0 })
+        );
     }
 
     #[test]
@@ -1204,7 +1421,10 @@ mod tests {
         let t = map_top_list(&v, "rules", "24h");
         assert_eq!(t["total"], 34.0);
         assert_eq!(t["others"], 4.0);
-        assert_eq!(t["entries"][0]["label"], "sshd: attempt to login using a non-existent user");
+        assert_eq!(
+            t["entries"][0]["label"],
+            "sshd: attempt to login using a non-existent user"
+        );
         assert_eq!(t["entries"][0]["detail"], "5710");
         assert_eq!(t["entries"][0]["agents"], 2.0);
 
@@ -1232,7 +1452,10 @@ mod tests {
             "topAgents": { "buckets": [{ "key": "001", "doc_count": 50, "critical": { "doc_count": 2 }, "high": { "doc_count": 8 }, "name": { "buckets": [{ "key": "web", "doc_count": 50 }] } }] },
         } });
         let o = map_vulnerabilities(&v);
-        assert_eq!(o["counts"], json!({ "critical": 3.0, "high": 17.0, "medium": 95.0, "low": 0.0, "unscored": 5.0 }));
+        assert_eq!(
+            o["counts"],
+            json!({ "critical": 3.0, "high": 17.0, "medium": 95.0, "low": 0.0, "unscored": 5.0 })
+        );
         assert_eq!(o["total"], 120.0);
         assert_eq!(o["topCves"][0]["score"], 9.8);
         assert_eq!(o["topCves"][0]["packages"], json!(["openssl"]));
@@ -1248,7 +1471,10 @@ mod tests {
             { "_id": "f2", "_source": { "syscheck": { "event": "renamed" } } },
         ] }, "aggregations": { "events": { "buckets": [{ "key": "modified", "doc_count": 3 }, { "key": "added", "doc_count": 1 }] } } });
         let f = map_fim(&v, "24h");
-        assert_eq!(f["counts"], json!({ "added": 1.0, "modified": 3.0, "deleted": 0 }));
+        assert_eq!(
+            f["counts"],
+            json!({ "added": 1.0, "modified": 3.0, "deleted": 0 })
+        );
         assert_eq!(f["entries"][0]["isRegistry"], true);
         assert_eq!(f["entries"][0]["user"], "alice");
         assert_eq!(f["entries"][1]["event"], "unknown");
@@ -1260,7 +1486,10 @@ mod tests {
                 "series": { "buckets": [{ "key": 0, "doc_count": 4 }] }, "sourceIps": { "buckets": [{ "key": "198.51.100.1", "doc_count": 10 }] },
                 "lastSeen": { "value": 0 } }] } } });
         let a = map_auth_failures(&v, 24);
-        assert_eq!(a["totals"], json!({ "total": 12.0, "bruteForce": 2.0, "failed": 10.0, "sourceIps": 3.0 }));
+        assert_eq!(
+            a["totals"],
+            json!({ "total": 12.0, "bruteForce": 2.0, "failed": 10.0, "sourceIps": 3.0 })
+        );
         assert_eq!(a["series"], json!([4.0, 8.0]));
         assert_eq!(a["agents"][0]["agentId"], "001");
         assert_eq!(a["agents"][0]["topSourceIps"][0]["ip"], "198.51.100.1");
@@ -1270,6 +1499,9 @@ mod tests {
     #[test]
     fn encodes_like_encode_uri_component() {
         assert_eq!(encode("a b:'c'!"), "a%20b%3A'c'!");
-        assert_eq!(kuery("id:\"1\""), "(filters%3A!()%2Cquery%3A(language%3Akuery%2Cquery%3A'id%3A%221%22'))");
+        assert_eq!(
+            kuery("id:\"1\""),
+            "(filters%3A!()%2Cquery%3A(language%3Akuery%2Cquery%3A'id%3A%221%22'))"
+        );
     }
 }

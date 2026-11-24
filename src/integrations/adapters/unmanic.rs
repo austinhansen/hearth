@@ -7,7 +7,9 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("unmanic", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("unmanic", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("unmanic", |c| Box::pin(stats(c)));
 }
 
@@ -23,8 +25,12 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
 }
 
 fn map(workers: &Value, pending: &Value) -> R<Vec<Stat>> {
-    let list = workers["workers_status"].as_array().ok_or_else(|| Error::Parse("no worker status".into()))?;
-    let total = pending["recordsTotal"].as_u64().ok_or_else(|| Error::Parse("no pending count".into()))?;
+    let list = workers["workers_status"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("no worker status".into()))?;
+    let total = pending["recordsTotal"]
+        .as_u64()
+        .ok_or_else(|| Error::Parse("no pending count".into()))?;
     let active = list.iter().filter(|w| w["idle"] == false).count();
     Ok(vec![
         stat("Active workers", thousands(active as f64)),
@@ -39,8 +45,13 @@ mod tests {
 
     #[test]
     fn counts_workers() {
-        let w = json!({ "workers_status": [{ "idle": true }, { "idle": false }, { "idle": false }] });
-        let vals: Vec<_> = map(&w, &json!({ "recordsTotal": 1234 })).unwrap().into_iter().map(|s| s.value).collect();
+        let w =
+            json!({ "workers_status": [{ "idle": true }, { "idle": false }, { "idle": false }] });
+        let vals: Vec<_> = map(&w, &json!({ "recordsTotal": 1234 }))
+            .unwrap()
+            .into_iter()
+            .map(|s| s.value)
+            .collect();
         assert_eq!(vals, ["2", "3", "1,234"]);
     }
 }

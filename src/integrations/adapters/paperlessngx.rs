@@ -13,7 +13,9 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("paperlessNgx", |c| Box::pin(test(c)));
     r.stats.insert("paperlessNgx", |c| Box::pin(stats(c)));
-    r.extra.insert(("paperlessNgx", "stats"), |c, _| Box::pin(paperless_stats(c)));
+    r.extra.insert(("paperlessNgx", "stats"), |c, _| {
+        Box::pin(paperless_stats(c))
+    });
 }
 
 /// GET with `Authorization: Token <apiKey>` (the kind's declared auth).
@@ -26,11 +28,20 @@ async fn test(c: Ctx) -> R<()> {
 }
 
 fn count(v: &Value) -> R<f64> {
-    v["count"].as_f64().ok_or_else(|| Error::Parse("no count in the answer".into()))
+    v["count"]
+        .as_f64()
+        .ok_or_else(|| Error::Parse("no count in the answer".into()))
 }
 
-pub fn map_stats(statistics: &Value, tags: &Value, correspondents: &Value, document_types: &Value) -> R<Value> {
-    let total = statistics["documents_total"].as_f64().ok_or_else(|| Error::Parse("no documents_total".into()))?;
+pub fn map_stats(
+    statistics: &Value,
+    tags: &Value,
+    correspondents: &Value,
+    document_types: &Value,
+) -> R<Value> {
+    let total = statistics["documents_total"]
+        .as_f64()
+        .ok_or_else(|| Error::Parse("no documents_total".into()))?;
     Ok(json!({
         "documentsTotal": total,
         // Paperless sends null when there's no inbox tag.
@@ -79,6 +90,14 @@ mod tests {
             s,
             json!({ "documentsTotal": 1520.0, "documentsInbox": 0.0, "correspondentsCount": 40.0, "tagsCount": 12.0, "documentTypesCount": 7.0 })
         );
-        assert!(map_stats(&json!({}), &json!({ "count": 1 }), &json!({ "count": 1 }), &json!({ "count": 1 })).is_err());
+        assert!(
+            map_stats(
+                &json!({}),
+                &json!({ "count": 1 }),
+                &json!({ "count": 1 }),
+                &json!({ "count": 1 })
+            )
+            .is_err()
+        );
     }
 }

@@ -17,7 +17,10 @@ pub async fn open(data_dir: &Path) -> Result<SqlitePool, Box<dyn std::error::Err
         .synchronous(SqliteSynchronous::Normal)
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
-    let pool = SqlitePoolOptions::new().max_connections(6).connect_with(opts).await?;
+    let pool = SqlitePoolOptions::new()
+        .max_connections(6)
+        .connect_with(opts)
+        .await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
     Ok(pool)
 }
@@ -27,7 +30,10 @@ pub fn new_id() -> String {
     const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
     let mut bytes = [0u8; 20];
     getrandom::fill(&mut bytes).expect("randomness available");
-    bytes.iter().map(|b| ALPHABET[(*b & 31) as usize] as char).collect()
+    bytes
+        .iter()
+        .map(|b| ALPHABET[(*b & 31) as usize] as char)
+        .collect()
 }
 
 /// Random bytes as lowercase hex.
@@ -58,7 +64,10 @@ pub fn is_safe_url(s: &str) -> bool {
     is_http(s) || (s.starts_with('/') && !s.starts_with("//"))
 }
 
-pub async fn get_setting<T: serde::de::DeserializeOwned>(pool: &SqlitePool, key: &str) -> DbResult<Option<T>> {
+pub async fn get_setting<T: serde::de::DeserializeOwned>(
+    pool: &SqlitePool,
+    key: &str,
+) -> DbResult<Option<T>> {
     let v: Option<String> = sqlx::query_scalar("SELECT value FROM server_settings WHERE key = ?")
         .bind(key)
         .fetch_optional(pool)
@@ -66,7 +75,11 @@ pub async fn get_setting<T: serde::de::DeserializeOwned>(pool: &SqlitePool, key:
     Ok(v.and_then(|v| serde_json::from_str(&v).ok()))
 }
 
-pub async fn set_setting<T: serde::Serialize>(pool: &SqlitePool, key: &str, value: &T) -> DbResult<()> {
+pub async fn set_setting<T: serde::Serialize>(
+    pool: &SqlitePool,
+    key: &str,
+    value: &T,
+) -> DbResult<()> {
     sqlx::query(
         "INSERT INTO server_settings (key, value) VALUES (?, ?)
          ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -84,7 +97,10 @@ mod tests {
     fn ids_are_unique_and_url_safe() {
         let a = super::new_id();
         assert_eq!(a.len(), 20);
-        assert!(a.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()));
+        assert!(
+            a.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        );
         assert_ne!(a, super::new_id());
     }
 }

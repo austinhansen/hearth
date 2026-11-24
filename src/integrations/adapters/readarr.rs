@@ -10,8 +10,11 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("readarr", |c| Box::pin(arr_test(c)));
-    r.version.insert("readarr", |c| Box::pin(arr_version(c, "/api/v1/system/status")));
-    r.calendar.insert("readarr", |c, q| Box::pin(calendar(c, q)));
+    r.version.insert("readarr", |c| {
+        Box::pin(arr_version(c, "/api/v1/system/status"))
+    });
+    r.calendar
+        .insert("readarr", |c, q| Box::pin(calendar(c, q)));
     r.stats.insert("readarr", |c| Box::pin(stats(c)));
 }
 
@@ -40,7 +43,10 @@ fn calendar_events(c: &Context, books: &[Value]) -> Vec<CalendarEvent> {
                 start_date: date(&b["releaseDate"])?,
                 image: best_image(&b["images"])
                     .and_then(|i| i["url"].as_str())
-                    .map(|u| CalendarImage { src: image_url(c, u), badge: None }),
+                    .map(|u| CalendarImage {
+                        src: image_url(c, u),
+                        badge: None,
+                    }),
                 indicator_color: "#f5c518".into(),
                 links: vec![CalendarLink {
                     name: "Readarr".into(),
@@ -75,8 +81,13 @@ async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let q = next_week();
-    let (books, upcoming) = tokio::try_join!(get_with_key(&c, "/api/v1/book", &[]), events(&c, &q))?;
-    Ok(library_stats("Books", &expect_array(books, "books")?, upcoming.len()))
+    let (books, upcoming) =
+        tokio::try_join!(get_with_key(&c, "/api/v1/book", &[]), events(&c, &q))?;
+    Ok(library_stats(
+        "Books",
+        &expect_array(books, "books")?,
+        upcoming.len(),
+    ))
 }
 
 #[cfg(test)]
@@ -94,7 +105,10 @@ mod tests {
         let e = calendar_events(&super::super::radarr::tests::ctx("readarr"), &books);
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].sub_title.as_deref(), Some("Frank Herbert"));
-        assert_eq!(e[0].image.as_ref().unwrap().src, "https://arr.example/MediaCover/Books/1/cover.jpg");
+        assert_eq!(
+            e[0].image.as_ref().unwrap().src,
+            "https://arr.example/MediaCover/Books/1/cover.jpg"
+        );
         assert_eq!(e[0].links[0].href, "https://arr.example/author/58");
         assert_eq!(e[0].indicator_color, "#f5c518");
     }

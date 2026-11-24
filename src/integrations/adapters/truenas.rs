@@ -20,7 +20,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("truenas", |c| Box::pin(test(c)));
-    r.health_system.insert("truenas", |c| Box::pin(system_info(c)));
+    r.health_system
+        .insert("truenas", |c| Box::pin(system_info(c)));
 }
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -46,7 +47,9 @@ impl Api {
 
     fn request(self, id: &str, method: &str, params: &Value) -> Value {
         match self {
-            Api::JsonRpc => json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
+            Api::JsonRpc => {
+                json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+            }
             Api::Legacy => json!({ "id": id, "msg": "method", "method": method, "params": params }),
         }
     }
@@ -63,7 +66,11 @@ impl Api {
         if !ok {
             return None;
         }
-        Some(if m["error"].is_null() { Ok(m["result"].clone()) } else { Err(m["error"].clone()) })
+        Some(if m["error"].is_null() {
+            Ok(m["result"].clone())
+        } else {
+            Err(m["error"].clone())
+        })
     }
 }
 
@@ -79,7 +86,11 @@ fn base64(bytes: &[u8]) -> String {
     const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         for i in 0..4 {
             if i <= chunk.len() {
@@ -134,9 +145,14 @@ impl Socket {
             _ => return Ok(None),
         }
         let io = res.upgrade().await?;
-        let mut s = Socket { io, api, next_id: 0 };
+        let mut s = Socket {
+            io,
+            api,
+            next_id: 0,
+        };
         if api == Api::Legacy {
-            s.send(&json!({ "msg": "connect", "version": "1", "support": ["1"] })).await?;
+            s.send(&json!({ "msg": "connect", "version": "1", "support": ["1"] }))
+                .await?;
             loop {
                 let m = s.recv().await?;
                 if m["msg"] == "connected" {
@@ -174,7 +190,10 @@ impl Socket {
     async fn send_frame(&mut self, opcode: u8, payload: &[u8]) -> R<()> {
         let mut mask = [0u8; 4];
         getrandom::fill(&mut mask).map_err(|e| Error::Other(e.to_string()))?;
-        self.io.write_all(&frame(opcode, payload, mask)).await.map_err(io_err)?;
+        self.io
+            .write_all(&frame(opcode, payload, mask))
+            .await
+            .map_err(io_err)?;
         self.io.flush().await.map_err(io_err)
     }
 
@@ -201,7 +220,10 @@ impl Socket {
             let mut payload = vec![0u8; len as usize];
             self.io.read_exact(&mut payload).await.map_err(io_err)?;
             if masked {
-                payload.iter_mut().enumerate().for_each(|(i, b)| *b ^= mask[i % 4]);
+                payload
+                    .iter_mut()
+                    .enumerate()
+                    .for_each(|(i, b)| *b ^= mask[i % 4]);
             }
             match opcode {
                 0x8 => return Err(Error::Other("TrueNAS closed the connection.".into())),
@@ -230,23 +252,37 @@ impl Socket {
                 let m = self.recv().await?;
                 if let Some(answer) = api.answer(&m, &id) {
                     return answer.map_err(|e| {
-                        let msg = e["message"].as_str().or(e["reason"].as_str()).unwrap_or("unknown error");
+                        let msg = e["message"]
+                            .as_str()
+                            .or(e["reason"].as_str())
+                            .unwrap_or("unknown error");
                         let short: String = msg.chars().take(200).collect();
                         Error::Other(format!("TrueNAS couldn't run {method}: {short}"))
                     });
                 }
             }
         };
-        tokio::time::timeout(TIMEOUT, wait).await.map_err(|_| Error::Timeout)?
+        tokio::time::timeout(TIMEOUT, wait)
+            .await
+            .map_err(|_| Error::Timeout)?
     }
 
     async fn authenticate(&mut self, c: &Ctx) -> R<()> {
         let ok = if c.has_secret("apiKey") {
-            self.call("auth.login_with_api_key", json!([c.secret("apiKey")?])).await?
+            self.call("auth.login_with_api_key", json!([c.secret("apiKey")?]))
+                .await?
         } else {
-            self.call("auth.login", json!([c.secret("username")?, c.secret("password")?])).await?
+            self.call(
+                "auth.login",
+                json!([c.secret("username")?, c.secret("password")?]),
+            )
+            .await?
         };
-        if ok == true { Ok(()) } else { Err(Error::Unauthorized) }
+        if ok == true {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
     }
 }
 
@@ -259,11 +295,18 @@ static APIS: LazyLock<Mutex<HashMap<String, Api>>> = LazyLock::new(Default::defa
 /// Run a method on the integration's connection, opening (and authenticating) one if needed.
 /// A request that fails on a reused connection is retried once on a fresh one.
 async fn request(c: &Ctx, method: &str, params: Value) -> R<Value> {
-    let shared = SOCKETS.lock().unwrap().entry(c.integ.id.clone()).or_default().clone();
+    let shared = SOCKETS
+        .lock()
+        .unwrap()
+        .entry(c.integ.id.clone())
+        .or_default()
+        .clone();
     let mut guard = shared.lock().await;
     if let Some(s) = guard.as_mut() {
         match s.call(method, params.clone()).await {
-            Err(Error::Other(m)) if m.starts_with("TrueNAS couldn't run") => return Err(Error::Other(m)),
+            Err(Error::Other(m)) if m.starts_with("TrueNAS couldn't run") => {
+                return Err(Error::Other(m));
+            }
             Err(_) => *guard = None,
             ok => return ok,
         }
@@ -293,8 +336,12 @@ async fn system_info(c: Ctx) -> R<SystemHealthMonitoring> {
         o
     };
     let info = request(&c, "system.info", json!([])).await?;
-    let reporting =
-        request(&c, "reporting.get_data", json!([[{ "name": "cpu" }, { "name": "memory" }, { "name": "cputemp" }], range(true)])).await?;
+    let reporting = request(
+        &c,
+        "reporting.get_data",
+        json!([[{ "name": "cpu" }, { "name": "memory" }, { "name": "cputemp" }], range(true)]),
+    )
+    .await?;
     let pools = pools(&c).await?;
     let interfaces = request(&c, "interface.query", json!([[], {}])).await?;
     let graphs: Vec<Value> = interfaces
@@ -303,7 +350,12 @@ async fn system_info(c: Ctx) -> R<SystemHealthMonitoring> {
         .iter()
         .map(|i| json!({ "name": "interface", "identifier": i["id"] }))
         .collect();
-    let netdata = request(&c, "reporting.netdata_get_data", json!([graphs, range(false)])).await?;
+    let netdata = request(
+        &c,
+        "reporting.netdata_get_data",
+        json!([graphs, range(false)]),
+    )
+    .await?;
     map_system(&info, &reporting, &pools, &netdata)
 }
 
@@ -319,15 +371,24 @@ struct Pool {
 /// Active pools, with the usable space of each root dataset when TrueNAS reports it (it
 /// accounts for parity and limits, like `zfs list`), else the physical pool space.
 async fn pools(c: &Ctx) -> R<Vec<Pool>> {
-    let v = request(c, "pool.query", json!([[], { "extra": { "is_upgraded": true } }])).await?;
+    let v = request(
+        c,
+        "pool.query",
+        json!([[], { "extra": { "is_upgraded": true } }]),
+    )
+    .await?;
     let active = active_pools(&v)?;
     if active.is_empty() {
         return Ok(Vec::new());
     }
     let names: Vec<&str> = active.iter().map(|p| p.name.as_str()).collect();
-    let datasets = request(c, "pool.dataset.query", json!([[["id", "in", names]], { "extra": { "properties": ["used", "available"] } }]))
-        .await
-        .unwrap_or(Value::Null);
+    let datasets = request(
+        c,
+        "pool.dataset.query",
+        json!([[["id", "in", names]], { "extra": { "properties": ["used", "available"] } }]),
+    )
+    .await
+    .unwrap_or(Value::Null);
     Ok(with_usable_space(active, &datasets))
 }
 
@@ -355,7 +416,15 @@ fn with_usable_space(pools: Vec<Pool>, datasets: &Value) -> Vec<Pool> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|d| Some((d["id"].as_str()?, (d["used"]["parsed"].as_f64()?, d["available"]["parsed"].as_f64()?))))
+        .filter_map(|d| {
+            Some((
+                d["id"].as_str()?,
+                (
+                    d["used"]["parsed"].as_f64()?,
+                    d["available"]["parsed"].as_f64()?,
+                ),
+            ))
+        })
         .collect();
     pools
         .into_iter()
@@ -370,18 +439,40 @@ fn with_usable_space(pools: Vec<Pool>, datasets: &Value) -> Vec<Pool> {
 
 /// The latest sample of a reporting graph, by column (without `time`).
 fn latest(reporting: &Value, identifier: &str) -> R<HashMap<String, f64>> {
-    let missing = || Error::Parse(format!("TrueNAS returned no \"{identifier}\" reporting data"));
-    let item = reporting.as_array().and_then(|a| a.iter().find(|r| r["identifier"] == identifier)).ok_or_else(missing)?;
-    let row = item["data"].as_array().and_then(|d| d.last()).and_then(Value::as_array).filter(|r| !r.is_empty()).ok_or_else(missing)?;
-    let legend: Vec<&str> = item["legend"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let missing = || {
+        Error::Parse(format!(
+            "TrueNAS returned no \"{identifier}\" reporting data"
+        ))
+    };
+    let item = reporting
+        .as_array()
+        .and_then(|a| a.iter().find(|r| r["identifier"] == identifier))
+        .ok_or_else(missing)?;
+    let row = item["data"]
+        .as_array()
+        .and_then(|d| d.last())
+        .and_then(Value::as_array)
+        .filter(|r| !r.is_empty())
+        .ok_or_else(missing)?;
+    let legend: Vec<&str> = item["legend"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     let mut out = HashMap::new();
     for (i, col) in legend.iter().enumerate() {
         if *col == "time" {
             continue;
         }
-        let v = row.get(i).and_then(Value::as_f64).ok_or_else(|| Error::Parse(format!("no \"{identifier}.{col}\" reporting value")))?;
+        let v = row
+            .get(i)
+            .and_then(Value::as_f64)
+            .ok_or_else(|| Error::Parse(format!("no \"{identifier}.{col}\" reporting value")))?;
         if out.insert(col.to_string(), v).is_some() {
-            return Err(Error::Parse(format!("duplicate \"{identifier}\" reporting columns")));
+            return Err(Error::Parse(format!(
+                "duplicate \"{identifier}\" reporting columns"
+            )));
         }
     }
     if out.is_empty() {
@@ -390,24 +481,44 @@ fn latest(reporting: &Value, identifier: &str) -> R<HashMap<String, f64>> {
     Ok(out)
 }
 
-fn map_system(info: &Value, reporting: &Value, pools: &[Pool], _netdata: &Value) -> R<SystemHealthMonitoring> {
-    let physmem = info["physmem"].as_f64().filter(|m| *m > 0.0).ok_or_else(|| Error::Parse("system information".into()))?;
+fn map_system(
+    info: &Value,
+    reporting: &Value,
+    pools: &[Pool],
+    _netdata: &Value,
+) -> R<SystemHealthMonitoring> {
+    let physmem = info["physmem"]
+        .as_f64()
+        .filter(|m| *m > 0.0)
+        .ok_or_else(|| Error::Parse("system information".into()))?;
     let cpu = latest(reporting, "cpu")?;
     let temps = latest(reporting, "cputemp")?;
     let mem = latest(reporting, "memory")?;
     if mem.values().any(|v| *v < 0.0) {
-        return Err(Error::Parse("TrueNAS returned negative memory reporting values".into()));
+        return Err(Error::Parse(
+            "TrueNAS returned negative memory reporting values".into(),
+        ));
     }
     let used = if let Some(avail) = mem.get("available") {
         physmem - avail
-    } else if let (Some(used), true) = (mem.get("used"), ["free", "cached", "buffers"].iter().all(|k| mem.contains_key(*k))) {
+    } else if let (Some(used), true) = (
+        mem.get("used"),
+        ["free", "cached", "buffers"]
+            .iter()
+            .all(|k| mem.contains_key(*k)),
+    ) {
         used * MEBIBYTE
     } else {
-        return Err(Error::Parse("TrueNAS returned an unsupported memory reporting format".into()));
+        return Err(Error::Parse(
+            "TrueNAS returned an unsupported memory reporting format".into(),
+        ));
     };
     let mem_used = used.max(0.0).min(physmem);
     let cpu_util = cpu.get("cpu").copied().unwrap_or_else(|| {
-        cpu.iter().filter(|(k, _)| *k != "idle" && *k != "iowait").map(|(_, v)| v).sum()
+        cpu.iter()
+            .filter(|(k, _)| *k != "idle" && *k != "iowait")
+            .map(|(_, v)| v)
+            .sum()
     });
     Ok(SystemHealthMonitoring {
         version: text(&info["version"]),
@@ -428,13 +539,22 @@ fn map_system(info: &Value, reporting: &Value, pools: &[Pool], _netdata: &Value)
                     device_name: p.name.clone(),
                     used: format!("{}", p.used),
                     available: format!("{}", p.available),
-                    percentage: if total > 0.0 { p.used / total * 100.0 } else { 0.0 },
+                    percentage: if total > 0.0 {
+                        p.used / total * 100.0
+                    } else {
+                        0.0
+                    },
                 }
             })
             .collect(),
         smart: pools
             .iter()
-            .map(|p| SmartDisk { device_name: p.name.clone(), temperature: None, overall_status: p.status.clone(), healthy: p.healthy })
+            .map(|p| SmartDisk {
+                device_name: p.name.clone(),
+                temperature: None,
+                overall_status: p.status.clone(),
+                healthy: p.healthy,
+            })
             .collect(),
     })
 }
@@ -449,7 +569,9 @@ fn network(netdata: &Value, column: &str) -> f64 {
         .into_iter()
         .flatten()
         .map(|r| {
-            let idx = r["legend"].as_array().and_then(|l| l.iter().position(|c| c == column));
+            let idx = r["legend"]
+                .as_array()
+                .and_then(|l| l.iter().position(|c| c == column));
             let last = r["data"].as_array().and_then(|d| d.last());
             match (idx, last) {
                 (Some(i), Some(row)) => row.get(i).and_then(Value::as_f64).unwrap_or(0.0),
@@ -484,9 +606,15 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(pools.len(), 1);
-        let pools = with_usable_space(pools, &json!([{ "id": "tank", "used": { "parsed": 200 }, "available": { "parsed": 300 } }]));
+        let pools = with_usable_space(
+            pools,
+            &json!([{ "id": "tank", "used": { "parsed": 200 }, "available": { "parsed": 300 } }]),
+        );
         let netdata = json!([{ "name": "interface", "identifier": "eth0", "legend": ["time", "received", "sent"], "data": [[1000, 100, 200]] }]);
-        let r = reporting(json!([["time", "cpu"], [[1000, 12]]]), json!([["time", "available"], [[1000, 6_000_000_000u64]]]));
+        let r = reporting(
+            json!([["time", "cpu"], [[1000, 12]]]),
+            json!([["time", "available"], [[1000, 6_000_000_000u64]]]),
+        );
         let h = map_system(&info(), &r, &pools, &netdata).unwrap();
         assert_eq!(h.version, "TrueNAS-SCALE-24.10");
         assert_eq!(h.cpu_model_name, "Intel Xeon");
@@ -512,26 +640,53 @@ mod tests {
         assert_eq!((pools[0].used, pools[0].available), (500.0, 500.0));
         // Per-mode CPU columns are summed without idle and iowait; older memory graphs are in MiB.
         let r = reporting(
-            json!([["time", "user", "system", "idle", "iowait"], [[1, 10, 5, 80, 5]]]),
-            json!([["time", "used", "free", "cached", "buffers"], [[1, 1024, 1, 1, 1]]]),
+            json!([
+                ["time", "user", "system", "idle", "iowait"],
+                [[1, 10, 5, 80, 5]]
+            ]),
+            json!([
+                ["time", "used", "free", "cached", "buffers"],
+                [[1, 1024, 1, 1, 1]]
+            ]),
         );
         let h = map_system(&info(), &r, &pools, &json!([])).unwrap();
         assert_eq!(h.cpu_utilization, 15.0);
         assert_eq!(h.mem_used_in_bytes, 1024.0 * MEBIBYTE);
-        let bad = reporting(json!([["time", "cpu"], []]), json!([["time", "available"], [[1, 1]]]));
+        let bad = reporting(
+            json!([["time", "cpu"], []]),
+            json!([["time", "available"], [[1, 1]]]),
+        );
         assert!(map_system(&info(), &bad, &pools, &json!([])).is_err());
-        let neg = reporting(json!([["time", "cpu"], [[1, 1]]]), json!([["time", "available"], [[1, -1]]]));
+        let neg = reporting(
+            json!([["time", "cpu"], [[1, 1]]]),
+            json!([["time", "available"], [[1, -1]]]),
+        );
         assert!(map_system(&info(), &neg, &pools, &json!([])).is_err());
     }
 
     #[test]
     fn protocol_envelopes_and_frames() {
         let p = json!([1]);
-        assert_eq!(Api::JsonRpc.request("a", "m", &p), json!({ "jsonrpc": "2.0", "id": "a", "method": "m", "params": [1] }));
+        assert_eq!(
+            Api::JsonRpc.request("a", "m", &p),
+            json!({ "jsonrpc": "2.0", "id": "a", "method": "m", "params": [1] })
+        );
         assert_eq!(Api::Legacy.request("a", "m", &p)["msg"], "method");
-        assert_eq!(Api::JsonRpc.answer(&json!({ "jsonrpc": "2.0", "id": "a", "result": true }), "a"), Some(Ok(json!(true))));
-        assert_eq!(Api::JsonRpc.answer(&json!({ "jsonrpc": "2.0", "id": "b", "result": true }), "a"), None);
-        assert!(matches!(Api::Legacy.answer(&json!({ "msg": "result", "id": "a", "error": { "x": 1 } }), "a"), Some(Err(_))));
+        assert_eq!(
+            Api::JsonRpc.answer(&json!({ "jsonrpc": "2.0", "id": "a", "result": true }), "a"),
+            Some(Ok(json!(true)))
+        );
+        assert_eq!(
+            Api::JsonRpc.answer(&json!({ "jsonrpc": "2.0", "id": "b", "result": true }), "a"),
+            None
+        );
+        assert!(matches!(
+            Api::Legacy.answer(
+                &json!({ "msg": "result", "id": "a", "error": { "x": 1 } }),
+                "a"
+            ),
+            Some(Err(_))
+        ));
         assert_eq!(base64(b"hello world!"), "aGVsbG8gd29ybGQh");
         assert_eq!(base64(b"ab"), "YWI=");
         let f = frame(0x1, b"Hi", [1, 2, 3, 4]);

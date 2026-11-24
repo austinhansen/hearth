@@ -18,7 +18,9 @@ include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 pub static VERSION: LazyLock<String> = LazyLock::new(|| {
     // FNV-1a over every asset: cheap, stable, and enough to notice a change.
-    let h = ASSETS.iter().fold(FNV_START, |h, a| fnv(fnv(h, a.path.as_bytes()), a.body));
+    let h = ASSETS
+        .iter()
+        .fold(FNV_START, |h, a| fnv(fnv(h, a.path.as_bytes()), a.body));
     format!("{:08x}", h as u32)
 });
 
@@ -28,7 +30,10 @@ pub async fn serve(Path(path): Path<String>) -> Response {
     }
     match ASSETS.iter().find(|a| a.path == path) {
         Some(a) => (
-            [(header::CONTENT_TYPE, a.content_type), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")],
+            [
+                (header::CONTENT_TYPE, a.content_type),
+                (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            ],
             a.body,
         )
             .into_response(),
@@ -41,7 +46,14 @@ pub async fn favicon() -> Response {
     const SVG: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\">\
 <path d=\"M5 28V14a11 11 0 0 1 22 0v14\" fill=\"none\" stroke=\"#ffb48c\" stroke-width=\"3\" stroke-linecap=\"round\"/>\
 <path d=\"M16 27c-3.6 0-5.5-2.4-5.5-5 0-3.4 3.3-4.6 3.6-8.4 2.7 1.6 3.4 4 3.1 5.6 1-.6 1.6-1.6 1.8-2.8 1.6 1.4 2.5 3.4 2.5 5.4 0 2.8-2 5.2-5.5 5.2z\" fill=\"#ff8f6b\"/></svg>";
-    ([(header::CONTENT_TYPE, "image/svg+xml"), (header::CACHE_CONTROL, "public, max-age=86400")], SVG).into_response()
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        SVG,
+    )
+        .into_response()
 }
 
 // --- development live reload -----------------------------------------------------------
@@ -64,9 +76,18 @@ pub async fn dev_boot() -> Response {
     walk(std::path::Path::new(STATIC_DIR), &mut files);
     let (mut css, mut other) = (FNV_START, FNV_START);
     for p in &files {
-        let Ok(meta) = std::fs::metadata(p) else { continue };
-        let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-        let h = if p.extension().is_some_and(|e| e == "css") { &mut css } else { &mut other };
+        let Ok(meta) = std::fs::metadata(p) else {
+            continue;
+        };
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        let h = if p.extension().is_some_and(|e| e == "css") {
+            &mut css
+        } else {
+            &mut other
+        };
         let stamp = format!("{}|{}|{:?}", p.display(), meta.len(), modified);
         *h = fnv(*h, stamp.as_bytes());
     }
@@ -87,7 +108,9 @@ fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
 }
 
 fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
     for p in entries {
@@ -102,13 +125,26 @@ fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 /// Development: read the asset from `static/` on every request (building the widget bundles
 /// the same way build.rs does), never cached.
 fn dev_serve(path: &str) -> Response {
-    if path.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+    if path
+        .split('/')
+        .any(|part| part.is_empty() || part == "." || part == "..")
+    {
         return StatusCode::NOT_FOUND.into_response();
     }
     let root = std::path::Path::new(STATIC_DIR);
     let bundle = match path {
-        "widgets.js" => Some(("js", "// Generated from static/widgets/*.js\n", "\n// --- ", " ---\n")),
-        "widgets.css" => Some(("css", "/* Generated from static/widgets/*.css */\n", "\n/* --- ", " --- */\n")),
+        "widgets.js" => Some((
+            "js",
+            "// Generated from static/widgets/*.js\n",
+            "\n// --- ",
+            " ---\n",
+        )),
+        "widgets.css" => Some((
+            "css",
+            "/* Generated from static/widgets/*.css */\n",
+            "\n/* --- ",
+            " --- */\n",
+        )),
         _ => None,
     };
     let body = match bundle {
@@ -116,7 +152,10 @@ fn dev_serve(path: &str) -> Response {
             let mut files = Vec::new();
             walk(&root.join("widgets"), &mut files);
             let mut out = String::from(head);
-            for p in files.iter().filter(|p| p.extension().is_some_and(|e| e == ext)) {
+            for p in files
+                .iter()
+                .filter(|p| p.extension().is_some_and(|e| e == ext))
+            {
                 out.push_str(before);
                 out.push_str(&p.file_name().unwrap_or_default().to_string_lossy());
                 out.push_str(after);
@@ -140,5 +179,12 @@ fn dev_serve(path: &str) -> Response {
         "txt" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     };
-    ([(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "no-store")], body).into_response()
+    (
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        body,
+    )
+        .into_response()
 }

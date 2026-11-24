@@ -32,8 +32,13 @@ async fn summary(c: Ctx) -> R<Value> {
 const STATUSES: &[&str] = &["running", "stopped", "starting", "stopping", "crashed"];
 
 fn map_summary(status: &Value, ip: &Value) -> R<Value> {
-    let s = status["status"].as_str().filter(|s| STATUSES.contains(s)).ok_or_else(|| Error::Parse("unknown VPN status".into()))?;
-    let public_ip = ip["public_ip"].as_str().ok_or_else(|| Error::Parse("no public address".into()))?;
+    let s = status["status"]
+        .as_str()
+        .filter(|s| STATUSES.contains(s))
+        .ok_or_else(|| Error::Parse("unknown VPN status".into()))?;
+    let public_ip = ip["public_ip"]
+        .as_str()
+        .ok_or_else(|| Error::Parse("no public address".into()))?;
     let mut out = json!({ "vpnStatus": s, "publicIp": public_ip });
     for (from, to) in [("country", "country"), ("city", "city")] {
         if let Some(v) = opt_text(&ip[from]) {
@@ -45,8 +50,17 @@ fn map_summary(status: &Value, ip: &Value) -> R<Value> {
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let s = summary(c).await?;
-    let text = |k: &str| s[k].as_str().filter(|v| !v.is_empty()).unwrap_or("–").to_string();
-    Ok(vec![stat("VPN status", text("vpnStatus")), stat("Public IP", text("publicIp")), stat("Country", text("country"))])
+    let text = |k: &str| {
+        s[k].as_str()
+            .filter(|v| !v.is_empty())
+            .unwrap_or("–")
+            .to_string()
+    };
+    Ok(vec![
+        stat("VPN status", text("vpnStatus")),
+        stat("Public IP", text("publicIp")),
+        stat("Country", text("country")),
+    ])
 }
 
 #[cfg(test)]
@@ -58,7 +72,10 @@ mod tests {
         let ip = json!({ "public_ip": "203.0.113.7", "region": "Noord-Holland", "country": "Netherlands", "city": "Amsterdam",
                          "organization": "Example VPN", "timezone": "Europe/Amsterdam" });
         let s = map_summary(&json!({ "status": "running" }), &ip).unwrap();
-        assert_eq!(s, json!({ "vpnStatus": "running", "publicIp": "203.0.113.7", "country": "Netherlands", "city": "Amsterdam" }));
+        assert_eq!(
+            s,
+            json!({ "vpnStatus": "running", "publicIp": "203.0.113.7", "country": "Netherlands", "city": "Amsterdam" })
+        );
 
         let s = map_summary(&json!({ "status": "stopped" }), &json!({ "public_ip": "" })).unwrap();
         assert_eq!(s, json!({ "vpnStatus": "stopped", "publicIp": "" }));

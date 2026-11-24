@@ -8,17 +8,25 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("bazarr", |c| Box::pin(test(c)));
-    r.extra.insert(("bazarr", "badges"), |c, _| Box::pin(badges_value(c)));
+    r.extra
+        .insert(("bazarr", "badges"), |c, _| Box::pin(badges_value(c)));
     r.stats.insert("bazarr", |c| Box::pin(stats(c)));
 }
 
 async fn get(c: &Ctx, path: &str) -> R<Value> {
-    c.json(c.get(path).header("X-API-KEY", c.secret("apiKey")?).header("Accept", "application/json")).await
+    c.json(
+        c.get(path)
+            .header("X-API-KEY", c.secret("apiKey")?)
+            .header("Accept", "application/json"),
+    )
+    .await
 }
 
 async fn test(c: Ctx) -> R<()> {
     let v = get(&c, "/api/system/status").await?;
-    opt_text(&v["data"]["bazarr_version"]).map(|_| ()).ok_or_else(|| Error::Parse("no Bazarr version in the answer".into()))
+    opt_text(&v["data"]["bazarr_version"])
+        .map(|_| ())
+        .ok_or_else(|| Error::Parse("no Bazarr version in the answer".into()))
 }
 
 /// Homarr's `BazarrBadges`, checked: counts are numbers, SignalR states are text.

@@ -7,7 +7,9 @@ use super::util::{bytes, num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("syncthingRelay", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("syncthingRelay", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("syncthingRelay", |c| Box::pin(stats(c)));
 }
 
@@ -17,7 +19,10 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
 }
 
 fn map(v: &Value) -> R<Vec<Stat>> {
-    if !["numActiveSessions", "numConnections", "bytesProxied"].iter().all(|k| v[k].is_number()) {
+    if !["numActiveSessions", "numConnections", "bytesProxied"]
+        .iter()
+        .all(|k| v[k].is_number())
+    {
         return Err(Error::Parse("expected the relay's status".into()));
     }
     Ok(vec![

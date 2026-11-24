@@ -12,7 +12,11 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::switch("allowScrolling", "Allow scrolling", true))
             .opt(Opt::switch("allowPayment", "Allow payments", false))
             .opt(Opt::switch("allowAutoPlay", "Allow autoplay", false))
-            .opt(Opt::switch("allowMicrophone", "Allow the microphone", false))
+            .opt(Opt::switch(
+                "allowMicrophone",
+                "Allow the microphone",
+                false,
+            ))
             .opt(Opt::switch("allowCamera", "Allow the camera", false))
             .opt(Opt::switch("allowGeolocation", "Allow location", false))
             .opt(Opt::switch("allowModals", "Allow pop-up dialogs", false)),

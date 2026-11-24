@@ -32,11 +32,18 @@ const SYSTEM_QUERY: &str = "query {
 
 async fn graphql(c: &Ctx, query: &str) -> R<Value> {
     let v: Value = c
-        .json(c.post("/graphql").header("x-api-key", c.secret("apiKey")?).json(&json!({ "query": query })))
+        .json(
+            c.post("/graphql")
+                .header("x-api-key", c.secret("apiKey")?)
+                .json(&json!({ "query": query })),
+        )
         .await?;
     if let Some(errors) = v["errors"].as_array() {
         let msgs: Vec<String> = errors.iter().map(|e| text(&e["message"])).collect();
-        return Err(Error::Other(format!("Unraid reported: {}", msgs.join(", "))));
+        return Err(Error::Other(format!(
+            "Unraid reported: {}",
+            msgs.join(", ")
+        )));
     }
     Ok(v["data"].clone())
 }
@@ -65,18 +72,38 @@ fn map(data: &Value, now: chrono::DateTime<chrono::Utc>) -> R<SystemHealthMonito
     if !metrics.is_object() || !info.is_object() {
         return Err(Error::Parse("no metrics or info".into()));
     }
-    let cpus = metrics["cpu"]["cpus"].as_array().cloned().unwrap_or_default();
+    let cpus = metrics["cpu"]["cpus"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let cpu_total: f64 = cpus.iter().map(|c| num(&c["percentTotal"])).sum();
-    let cpu = if cpus.is_empty() { 0.0 } else { cpu_total / cpus.len() as f64 };
+    let cpu = if cpus.is_empty() {
+        0.0
+    } else {
+        cpu_total / cpus.len() as f64
+    };
     let total = num(&metrics["memory"]["total"]);
     let used = (total - num(&metrics["memory"]["available"])).max(0.0);
-    let uptime = date(&info["os"]["uptime"]).map(|d| (now - d).num_seconds().max(0) as f64).unwrap_or(0.0);
-    let disks: Vec<&Value> = ["disks", "caches"].iter().flat_map(|k| data["array"][*k].as_array().into_iter().flatten()).collect();
-    let name = |d: &Value| opt_text(&d["name"]).or_else(|| opt_text(&d["device"])).unwrap_or_else(|| text(&d["id"]));
+    let uptime = date(&info["os"]["uptime"])
+        .map(|d| (now - d).num_seconds().max(0) as f64)
+        .unwrap_or(0.0);
+    let disks: Vec<&Value> = ["disks", "caches"]
+        .iter()
+        .flat_map(|k| data["array"][*k].as_array().into_iter().flatten())
+        .collect();
+    let name = |d: &Value| {
+        opt_text(&d["name"])
+            .or_else(|| opt_text(&d["device"]))
+            .unwrap_or_else(|| text(&d["id"]))
+    };
     let file_system = disks
         .iter()
         .filter_map(|d| {
-            let (size, free, used) = (fs_size(&d["fsSize"])?, fs_size(&d["fsFree"])?, fs_size(&d["fsUsed"])?);
+            let (size, free, used) = (
+                fs_size(&d["fsSize"])?,
+                fs_size(&d["fsFree"])?,
+                fs_size(&d["fsUsed"])?,
+            );
             if size == 0.0 {
                 return None;
             }
@@ -139,11 +166,16 @@ mod tests {
                 "cpu": { "manufacturer": "AMD", "brand": "Ryzen 7", "cores": 8, "threads": 16 }
             }
         });
-        let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T01:00:00Z").unwrap().to_utc();
+        let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T01:00:00Z")
+            .unwrap()
+            .to_utc();
         let s = map(&data, now).unwrap();
         assert_eq!(s.version, "7.1.2");
         assert_eq!(s.cpu_utilization, 30.0);
-        assert_eq!((s.mem_used_in_bytes, s.mem_available_in_bytes), (10000.0, 6000.0));
+        assert_eq!(
+            (s.mem_used_in_bytes, s.mem_available_in_bytes),
+            (10000.0, 6000.0)
+        );
         assert_eq!(s.uptime, 3600.0);
         assert_eq!(s.file_system.len(), 1);
         assert_eq!(s.file_system[0].used, "768000");

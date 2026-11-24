@@ -8,7 +8,9 @@ use futures::future::join_all;
 use serde_json::{Value, json};
 
 use crate::integrations::{self, REGISTRY};
-use crate::widgets::{IntegrationRef, Opt, PerIntegration, Registry, WidgetCtx, WidgetDef, to_value};
+use crate::widgets::{
+    IntegrationRef, Opt, PerIntegration, Registry, WidgetCtx, WidgetDef, to_value,
+};
 
 pub fn register(r: &mut Registry) {
     r.add(
@@ -20,7 +22,11 @@ pub fn register(r: &mut Registry) {
             .refresh(300)
             .opt(Opt::switch("showLatestResult", "Show latest result", true))
             .opt(Opt::switch("showStats", "Show averages", true))
-            .opt(Opt::switch("showRecentResults", "Show recent results", true))
+            .opt(Opt::switch(
+                "showRecentResults",
+                "Show recent results",
+                true,
+            ))
             .opt(Opt::switch("showPingGraph", "Show ping graph", true).when("showRecentResults")),
     );
     r.data.insert("speedtestTracker", |c| Box::pin(data(c)));
@@ -31,19 +37,40 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
 }
 
 /// Like `WidgetCtx::each`, for an `extra` capability named `name` (no arguments).
-pub(super) async fn each_extra(c: &WidgetCtx, name: &'static str, ttl: Duration) -> Vec<PerIntegration<Value>> {
+pub(super) async fn each_extra(
+    c: &WidgetCtx,
+    name: &'static str,
+    ttl: Duration,
+) -> Vec<PerIntegration<Value>> {
     let futs = c.integrations.iter().map(|a| {
-        let r = IntegrationRef { id: a.id.clone(), name: a.name.clone(), kind: a.kind.clone(), interact: a.interact };
+        let r = IntegrationRef {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            kind: a.kind.clone(),
+            interact: a.interact,
+        };
         let f = integrations::def(&a.kind).and_then(|d| REGISTRY.extra.get(&(d.kind, name)));
         let fut = f.map(|f| f(a.ctx.clone(), json!({})));
         let key = format!("{}:{}:{name}", a.id, a.kind);
         async move {
             let Some(fut) = fut else {
-                return PerIntegration { integration: r, data: None, error: Some("This integration can't show this widget.".into()) };
+                return PerIntegration {
+                    integration: r,
+                    data: None,
+                    error: Some("This integration can't show this widget.".into()),
+                };
             };
             match integrations::cached(key, ttl, fut).await {
-                Ok(d) => PerIntegration { integration: r, data: Some(d), error: None },
-                Err(e) => PerIntegration { integration: r, data: None, error: Some(e.to_string()) },
+                Ok(d) => PerIntegration {
+                    integration: r,
+                    data: Some(d),
+                    error: None,
+                },
+                Err(e) => PerIntegration {
+                    integration: r,
+                    data: None,
+                    error: Some(e.to_string()),
+                },
             }
         }
     });

@@ -21,7 +21,8 @@ pub fn register(r: &mut Registry) {
 static VERSIONS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
 
 async fn test(c: Ctx) -> R<()> {
-    c.ok(c.get("/api/4/status").header("User-Agent", "Hearth")).await
+    c.ok(c.get("/api/4/status").header("User-Agent", "Hearth"))
+        .await
 }
 
 async fn version(c: &Ctx) -> R<String> {
@@ -30,7 +31,10 @@ async fn version(c: &Ctx) -> R<String> {
     }
     let v = c.text(c.get("/api/4/version")).await?;
     let v = serde_json::from_str::<String>(&v).unwrap_or(v);
-    VERSIONS.lock().unwrap().insert(c.integ.id.clone(), v.clone());
+    VERSIONS
+        .lock()
+        .unwrap()
+        .insert(c.integ.id.clone(), v.clone());
     Ok(v)
 }
 
@@ -47,7 +51,11 @@ async fn system(c: Ctx) -> R<SystemHealthMonitoring> {
     );
     let mut s = map(&all?, version?)?;
     s.cpu_temp = sensors.as_ref().and_then(cpu_temp);
-    s.smart = smart.as_ref().and_then(Value::as_array).map(|a| a.iter().filter_map(smart_device).collect()).unwrap_or_default();
+    s.smart = smart
+        .as_ref()
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(smart_device).collect())
+        .unwrap_or_default();
     Ok(s)
 }
 
@@ -57,7 +65,11 @@ fn parse_uptime(s: &str) -> Option<f64> {
         Some((d, rest)) => (d.split_whitespace().next()?.parse::<f64>().ok()?, rest),
         None => (0.0, s),
     };
-    let parts: Vec<f64> = clock.trim().split(':').map(|p| p.parse::<f64>().ok()).collect::<Option<_>>()?;
+    let parts: Vec<f64> = clock
+        .trim()
+        .split(':')
+        .map(|p| p.parse::<f64>().ok())
+        .collect::<Option<_>>()?;
     let [h, m, sec] = parts[..] else { return None };
     Some(days * 86400.0 + h * 3600.0 + m * 60.0 + sec)
 }
@@ -67,7 +79,10 @@ fn map(all: &Value, version: String) -> R<SystemHealthMonitoring> {
     if !all["cpu"]["total"].is_number() || !mem.is_object() {
         return Err(Error::Parse("no CPU or memory stats".into()));
     }
-    let uptime = all["uptime"].as_str().and_then(parse_uptime).ok_or_else(|| Error::Parse("unreadable uptime".into()))?;
+    let uptime = all["uptime"]
+        .as_str()
+        .and_then(parse_uptime)
+        .ok_or_else(|| Error::Parse("unreadable uptime".into()))?;
     let file_system = all["fs"]
         .as_array()
         .into_iter()
@@ -81,7 +96,10 @@ fn map(all: &Value, version: String) -> R<SystemHealthMonitoring> {
         .collect();
     Ok(SystemHealthMonitoring {
         version,
-        cpu_model_name: all["quicklook"]["cpu_name"].as_str().unwrap_or("Unknown").to_string(),
+        cpu_model_name: all["quicklook"]["cpu_name"]
+            .as_str()
+            .unwrap_or("Unknown")
+            .to_string(),
         cpu_utilization: num(&all["cpu"]["total"]),
         mem_used_in_bytes: num(&mem["used"]),
         mem_available_in_bytes: num(&mem["total"]) - num(&mem["used"]),
@@ -115,24 +133,42 @@ fn cpu_temp(sensors: &Value) -> Option<f64> {
 fn smart_device(d: &Value) -> Option<SmartDisk> {
     let name = d["DeviceName"].as_str()?;
     let attrs: Vec<&Value> = d.as_object()?.values().filter(|v| v.is_object()).collect();
-    let failed = attrs.iter().any(|a| a["when_failed"].as_str().is_some_and(|w| !w.is_empty() && w != "-"));
-    let critical = attrs.iter().find(|a| a["key"] == "criticalWarning").map(|a| &a["value"]).and_then(|v| match v {
-        Value::Number(n) => n.as_f64(),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
+    let failed = attrs.iter().any(|a| {
+        a["when_failed"]
+            .as_str()
+            .is_some_and(|w| !w.is_empty() && w != "-")
     });
+    let critical = attrs
+        .iter()
+        .find(|a| a["key"] == "criticalWarning")
+        .map(|a| &a["value"])
+        .and_then(|v| match v {
+            Value::Number(n) => n.as_f64(),
+            Value::String(s) => s.trim().parse().ok(),
+            _ => None,
+        });
     let has_ata = attrs.iter().any(|a| a["when_failed"].is_string());
     if !has_ata && critical.is_none() {
         return None;
     }
     let healthy = !failed && critical.is_none_or(|c| c == 0.0);
-    let temperature = attrs.iter().find(|a| a["key"] == "_temperature").and_then(|a| a["value"].as_f64()).or_else(|| {
-        ["Temperature_Celsius", "Airflow_Temperature_Cel"].iter().find_map(|n| {
-            let raw = text(&attrs.iter().find(|a| a["name"] == *n)?["raw"]);
-            let digits: String = raw.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '-').collect();
-            digits.parse::<f64>().ok()
-        })
-    });
+    let temperature = attrs
+        .iter()
+        .find(|a| a["key"] == "_temperature")
+        .and_then(|a| a["value"].as_f64())
+        .or_else(|| {
+            ["Temperature_Celsius", "Airflow_Temperature_Cel"]
+                .iter()
+                .find_map(|n| {
+                    let raw = text(&attrs.iter().find(|a| a["name"] == *n)?["raw"]);
+                    let digits: String = raw
+                        .trim()
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit() || *c == '-')
+                        .collect();
+                    digits.parse::<f64>().ok()
+                })
+        });
     Some(SmartDisk {
         device_name: format!("/dev/{}", name.split(' ').next().unwrap_or(name)),
         temperature,
@@ -148,7 +184,10 @@ mod tests {
 
     #[test]
     fn parses_uptime_formats() {
-        assert_eq!(parse_uptime("71 days, 9:51:35"), Some(71.0 * 86400.0 + 9.0 * 3600.0 + 51.0 * 60.0 + 35.0));
+        assert_eq!(
+            parse_uptime("71 days, 9:51:35"),
+            Some(71.0 * 86400.0 + 9.0 * 3600.0 + 51.0 * 60.0 + 35.0)
+        );
         assert_eq!(parse_uptime("1 day, 0:00:01"), Some(86401.0));
         assert_eq!(parse_uptime("0:22:02"), Some(1322.0));
         assert_eq!(parse_uptime("nonsense"), None);
@@ -167,7 +206,10 @@ mod tests {
         });
         let s = map(&all, "4.3.0".into()).unwrap();
         assert_eq!(s.cpu_model_name, "Intel N100");
-        assert_eq!((s.mem_used_in_bytes, s.mem_available_in_bytes), (400.0, 600.0));
+        assert_eq!(
+            (s.mem_used_in_bytes, s.mem_available_in_bytes),
+            (400.0, 600.0)
+        );
         assert_eq!(s.uptime, 2.0 * 86400.0 + 3600.0);
         assert_eq!(s.file_system[0].available, "70");
     }
@@ -180,7 +222,10 @@ mod tests {
             { "label": "fan", "value": 1200, "type": "fan_speed" }
         ]);
         assert_eq!(cpu_temp(&sensors), Some(55.0));
-        assert_eq!(cpu_temp(&json!([{ "label": "x", "value": 41, "type": "temperature" }])), Some(41.0));
+        assert_eq!(
+            cpu_temp(&json!([{ "label": "x", "value": 41, "type": "temperature" }])),
+            Some(41.0)
+        );
         assert_eq!(cpu_temp(&json!([])), None);
     }
 

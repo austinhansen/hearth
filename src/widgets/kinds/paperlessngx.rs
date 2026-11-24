@@ -18,13 +18,31 @@ pub fn register(r: &mut Registry) {
             .size(2, 2)
             .min(1, 1)
             .refresh(300)
-            .opt(Opt::switch("showInboxRatio", "Show inbox ratio", true).help("Display the inbox-to-total document ratio at the top."))
-            .opt(Opt::switch("showInboxRing", "Show inbox ring", true).help("Display a progress ring alongside the inbox ratio."))
-            .opt(Opt::switch("showDocumentsTotal", "Show total documents", true).help("Show the total number of documents in your archive."))
-            .opt(Opt::switch("showDocumentsInbox", "Show inbox count", true).help("Show the number of unprocessed documents in the inbox."))
-            .opt(Opt::switch("showCorrespondents", "Show correspondents", true).help("Show the total number of correspondents."))
+            .opt(
+                Opt::switch("showInboxRatio", "Show inbox ratio", true)
+                    .help("Display the inbox-to-total document ratio at the top."),
+            )
+            .opt(
+                Opt::switch("showInboxRing", "Show inbox ring", true)
+                    .help("Display a progress ring alongside the inbox ratio."),
+            )
+            .opt(
+                Opt::switch("showDocumentsTotal", "Show total documents", true)
+                    .help("Show the total number of documents in your archive."),
+            )
+            .opt(
+                Opt::switch("showDocumentsInbox", "Show inbox count", true)
+                    .help("Show the number of unprocessed documents in the inbox."),
+            )
+            .opt(
+                Opt::switch("showCorrespondents", "Show correspondents", true)
+                    .help("Show the total number of correspondents."),
+            )
             .opt(Opt::switch("showTags", "Show tags", true).help("Show the total number of tags."))
-            .opt(Opt::switch("showDocumentTypes", "Show document types", true).help("Show the total number of document types.")),
+            .opt(
+                Opt::switch("showDocumentTypes", "Show document types", true)
+                    .help("Show the total number of document types."),
+            ),
     );
     r.data.insert("paperlessNgx", |c| Box::pin(data(c)));
 }

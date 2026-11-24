@@ -17,7 +17,10 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
     if s.len() % 2 != 0 {
         return None;
     }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 fn to_hex(b: &[u8]) -> String {
@@ -34,11 +37,15 @@ impl SecretBox {
                     Ok(k) => k.trim().to_string(),
                     Err(_) => {
                         let k = crate::db::random_hex(32);
-                        std::fs::write(&path, &k).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+                        std::fs::write(&path, &k)
+                            .map_err(|e| format!("can't write {}: {e}", path.display()))?;
                         #[cfg(unix)]
                         {
                             use std::os::unix::fs::PermissionsExt;
-                            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+                            let _ = std::fs::set_permissions(
+                                &path,
+                                std::fs::Permissions::from_mode(0o600),
+                            );
                         }
                         k
                     }
@@ -57,7 +64,10 @@ impl SecretBox {
         let mut nonce = [0u8; 12];
         getrandom::fill(&mut nonce).expect("randomness available");
         let n = Nonce::try_from(&nonce[..]).expect("12-byte nonce");
-        let ct = self.cipher.encrypt(&n, plain.as_bytes()).expect("encryption cannot fail");
+        let ct = self
+            .cipher
+            .encrypt(&n, plain.as_bytes())
+            .expect("encryption cannot fail");
         format!("{}.{}", to_hex(&nonce), to_hex(&ct))
     }
 

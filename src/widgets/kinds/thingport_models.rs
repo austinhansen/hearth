@@ -21,9 +21,19 @@ pub fn register(r: &mut Registry) {
                 "defaultTab",
                 "Default tab",
                 "recentlyAdded",
-                &[("recentlyAdded", "Recent"), ("topViewed", "Top viewed"), ("topPrinted", "Top printed")],
+                &[
+                    ("recentlyAdded", "Recent"),
+                    ("topViewed", "Top viewed"),
+                    ("topPrinted", "Top printed"),
+                ],
             ))
-            .opt(Opt::number("itemCount", "Number of models", 10.0, 1.0, 50.0))
+            .opt(Opt::number(
+                "itemCount",
+                "Number of models",
+                10.0,
+                1.0,
+                50.0,
+            ))
             .opt(Opt::switch("showThumbnails", "Show thumbnails", true))
             .opt(Opt::switch("openInNewTab", "Open links in a new tab", true)),
     );
@@ -36,5 +46,8 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let thumbs = c.opt_bool("showThumbnails");
     let args = json!({ "limit": limit, "thumbnails": thumbs });
     let key = format!("thingport:models:{limit}:{thumbs}");
-    to_value(super::thingport_librarystats::extra(&c, "models", args, &key, Duration::from_secs(300)).await)
+    to_value(
+        super::thingport_librarystats::extra(&c, "models", args, &key, Duration::from_secs(300))
+            .await,
+    )
 }

@@ -12,13 +12,16 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("tautulli", |c| Box::pin(test(c)));
     r.version.insert("tautulli", |c| Box::pin(version(c)));
-    r.media_sessions.insert("tautulli", |c, q| Box::pin(sessions(c, q)));
+    r.media_sessions
+        .insert("tautulli", |c, q| Box::pin(sessions(c, q)));
     r.stats.insert("tautulli", |c| Box::pin(stats(c)));
 }
 
 /// Call a Tautulli command and return its `data`.
 async fn cmd(c: &Ctx, command: &str) -> R<Value> {
-    let req = c.get("/api/v2").query(&[("apikey", c.secret("apiKey")?), ("cmd", command)]);
+    let req = c
+        .get("/api/v2")
+        .query(&[("apikey", c.secret("apiKey")?), ("cmd", command)]);
     unwrap(c.json(req).await?)
 }
 
@@ -45,7 +48,11 @@ async fn test(c: Ctx) -> R<()> {
 
 async fn version(c: Ctx) -> R<ServiceVersion> {
     let d = cmd(&c, "get_tautulli_info").await?;
-    Ok(ServiceVersion { version: text(&d["tautulli_version"]).trim_start_matches('v').to_string() })
+    Ok(ServiceVersion {
+        version: text(&d["tautulli_version"])
+            .trim_start_matches('v')
+            .to_string(),
+    })
 }
 
 async fn sessions(c: Ctx, q: CurrentSessionsInput) -> R<Vec<StreamSession>> {
@@ -89,21 +96,37 @@ pub fn map_activity(d: &Value, only_playing: bool) -> Vec<StreamSession> {
                 user: SessionUser {
                     user_id: text(&s["user_id"]),
                     username: opt_text(&s["friendly_name"]).unwrap_or_else(|| text(&s["user"])),
-                    profile_picture_url: opt_text(&s["user_thumb"]).filter(|u| u.starts_with("http")),
+                    profile_picture_url: opt_text(&s["user_thumb"])
+                        .filter(|u| u.starts_with("http")),
                 },
                 currently_playing: Some(NowPlaying {
                     kind: media_kind(media_type).into(),
                     name,
-                    season_name: if is_episode { opt_text(&s["parent_title"]) } else { None },
-                    episode_name: if is_episode { opt_text(&s["title"]) } else { None },
-                    album_name: if is_track { opt_text(&s["parent_title"]) } else { None },
+                    season_name: if is_episode {
+                        opt_text(&s["parent_title"])
+                    } else {
+                        None
+                    },
+                    episode_name: if is_episode {
+                        opt_text(&s["title"])
+                    } else {
+                        None
+                    },
+                    album_name: if is_track {
+                        opt_text(&s["parent_title"])
+                    } else {
+                        None
+                    },
                     episode_count: None,
                     playback: Playback {
                         state,
                         position_ms: Some(num(&s["view_offset"])),
                         duration_ms: Some(num(&s["duration"])).filter(|d| *d > 0.0),
                     },
-                    location: s["location"].as_str().filter(|l| *l == "lan" || *l == "wan").map(str::to_string),
+                    location: s["location"]
+                        .as_str()
+                        .filter(|l| *l == "lan" || *l == "wan")
+                        .map(str::to_string),
                     bitrate_kbps: Some(num(&s["bandwidth"])).filter(|b| *b > 0.0),
                     transcoding: Some(decision == "transcode"),
                 }),
@@ -117,8 +140,14 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
     Ok(vec![
         stat("Streams", thousands(num(&d["stream_count"]))),
         stat("Transcoding", thousands(num(&d["stream_count_transcode"]))),
-        stat("Direct play", thousands(num(&d["stream_count_direct_play"]))),
-        stat("Bandwidth", format!("{:.1} Mbps", num(&d["total_bandwidth"]) / 1000.0)),
+        stat(
+            "Direct play",
+            thousands(num(&d["stream_count_direct_play"])),
+        ),
+        stat(
+            "Bandwidth",
+            format!("{:.1} Mbps", num(&d["total_bandwidth"]) / 1000.0),
+        ),
     ])
 }
 
@@ -157,7 +186,10 @@ mod tests {
         assert_eq!(s[0].session_name, "Plex Web (Firefox)");
         assert_eq!(s[0].user.username, "Sam");
         let movie = s[1].currently_playing.as_ref().unwrap();
-        assert_eq!((movie.kind.as_str(), movie.transcoding), ("movie", Some(false)));
+        assert_eq!(
+            (movie.kind.as_str(), movie.transcoding),
+            ("movie", Some(false))
+        );
         assert_eq!(s[1].session_id, "8");
         assert_eq!(s[1].user.username, "alex");
         assert!(s[1].user.profile_picture_url.is_none());
@@ -171,7 +203,8 @@ mod tests {
 
     #[test]
     fn errors_are_reported() {
-        let bad = json!({ "response": { "result": "error", "message": "Invalid apikey", "data": {} } });
+        let bad =
+            json!({ "response": { "result": "error", "message": "Invalid apikey", "data": {} } });
         assert!(matches!(unwrap(bad), Err(Error::Unauthorized)));
         let ok = json!({ "response": { "result": "success", "data": { "x": 1 } } });
         assert_eq!(unwrap(ok).unwrap()["x"], 1);

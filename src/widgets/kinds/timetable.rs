@@ -20,7 +20,15 @@ pub const DEFAULT_BASE_URL: &str = "https://search.ch";
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
 const MAX_STATIONS: usize = 100;
 const LIMIT: usize = 50;
-const STATION_TYPES: &[&str] = &["bus", "tram", "train", "ship", "cablecar", "funicular", "chairlift"];
+const STATION_TYPES: &[&str] = &[
+    "bus",
+    "tram",
+    "train",
+    "ship",
+    "cablecar",
+    "funicular",
+    "chairlift",
+];
 
 pub fn register(r: &mut Registry) {
     r.add(
@@ -41,7 +49,8 @@ pub fn normalize_base_url(raw: &str) -> Result<String, String> {
     if raw.len() > 2048 {
         return Err("The timetable address is too long.".into());
     }
-    let url = reqwest::Url::parse(raw).map_err(|_| "The timetable address isn't a valid URL.".to_string())?;
+    let url = reqwest::Url::parse(raw)
+        .map_err(|_| "The timetable address isn't a valid URL.".to_string())?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err("The timetable address must start with http:// or https://.".into());
     }
@@ -98,7 +107,9 @@ pub fn is_blocked(ip: IpAddr) -> bool {
 fn is_internal_name(host: &str) -> bool {
     !host.contains('.')
         || host == "localhost"
-        || [".localhost", ".local", ".internal", ".lan", ".home.arpa"].iter().any(|s| host.ends_with(s))
+        || [".localhost", ".local", ".internal", ".lan", ".home.arpa"]
+            .iter()
+            .any(|s| host.ends_with(s))
 }
 
 /// The HTTP client for a base URL: the shared one for search.ch, or one pinned to vetted
@@ -108,7 +119,13 @@ async fn client_for(c: &WidgetCtx, base: &str) -> Result<reqwest::Client, String
         return Ok(c.st.client.clone());
     }
     let url = reqwest::Url::parse(base).map_err(|e| e.to_string())?;
-    let host = url.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_lowercase();
+    let host = url
+        .host_str()
+        .unwrap_or("")
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_lowercase();
     let port = url.port_or_known_default().unwrap_or(443);
     let addrs: Vec<SocketAddr> = match host.parse::<IpAddr>() {
         Ok(ip) => vec![SocketAddr::new(ip, port)],
@@ -123,7 +140,9 @@ async fn client_for(c: &WidgetCtx, base: &str) -> Result<reqwest::Client, String
         }
     };
     if addrs.is_empty() || addrs.iter().any(|a| is_blocked(a.ip())) {
-        return Err("The timetable address must not point at a private or internal address.".into());
+        return Err(
+            "The timetable address must not point at a private or internal address.".into(),
+        );
     }
     reqwest::Client::builder()
         .user_agent(concat!("Hearth/", env!("CARGO_PKG_VERSION")))
@@ -139,7 +158,9 @@ async fn get_json(client: &reqwest::Client, url: String) -> integrations::R<Valu
     let res = integrations::send(client.get(url)).await?;
     let bytes = res.bytes().await?;
     if bytes.len() > MAX_RESPONSE_BYTES {
-        return Err(Error::Parse(format!("the answer is larger than {MAX_RESPONSE_BYTES} bytes")));
+        return Err(Error::Parse(format!(
+            "the answer is larger than {MAX_RESPONSE_BYTES} bytes"
+        )));
     }
     Ok(serde_json::from_slice(&bytes)?)
 }
@@ -147,7 +168,10 @@ async fn get_json(client: &reqwest::Client, url: String) -> integrations::R<Valu
 // --- Swiss local time --------------------------------------------------------------------------
 
 fn last_sunday(year: i32, month: u32) -> NaiveDate {
-    let mut d = NaiveDate::from_ymd_opt(year, month + 1, 1).unwrap().pred_opt().unwrap();
+    let mut d = NaiveDate::from_ymd_opt(year, month + 1, 1)
+        .unwrap()
+        .pred_opt()
+        .unwrap();
     while d.weekday() != Weekday::Sun {
         d = d.pred_opt().unwrap();
     }
@@ -172,7 +196,10 @@ pub fn zurich_to_utc(s: &str) -> Option<DateTime<Utc>> {
     // Guess with standard time, then correct with the offset in force at that instant.
     let guess = naive.and_utc() - chrono::Duration::hours(1);
     let offset = zurich_offset(guess);
-    offset.from_local_datetime(&naive).single().map(|d| d.with_timezone(&Utc))
+    offset
+        .from_local_datetime(&naive)
+        .single()
+        .map(|d| d.with_timezone(&Utc))
 }
 
 // --- parsing -----------------------------------------------------------------------------------
@@ -183,13 +210,24 @@ pub fn parse_stations(v: &Value) -> Result<Vec<(String, String)>, String> {
     Ok(list
         .iter()
         .take(MAX_STATIONS)
-        .filter(|s| s["iconclass"].as_str().is_some_and(|c| STATION_TYPES.iter().any(|t| c.ends_with(t))))
-        .filter_map(|s| Some((s["id"].as_str()?.to_string(), s["label"].as_str()?.to_string())))
+        .filter(|s| {
+            s["iconclass"]
+                .as_str()
+                .is_some_and(|c| STATION_TYPES.iter().any(|t| c.ends_with(t)))
+        })
+        .filter_map(|s| {
+            Some((
+                s["id"].as_str()?.to_string(),
+                s["label"].as_str()?.to_string(),
+            ))
+        })
         .collect())
 }
 
 pub fn parse_board(v: &Value, limit: usize) -> Result<Vec<Value>, String> {
-    let list = v["connections"].as_array().ok_or("search.ch sent no departures.")?;
+    let list = v["connections"]
+        .as_array()
+        .ok_or("search.ch sent no departures.")?;
     list.iter()
         .take(limit)
         .map(|c| {
@@ -228,25 +266,53 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     // Homarr stores { value, label }; Hearth takes text. Accept both.
     let station = &c.options["station"];
     let (given_id, given_label) = match station {
-        Value::Object(o) => (o.get("value").and_then(Value::as_str).unwrap_or("").to_string(), o.get("label").and_then(Value::as_str).unwrap_or("").to_string()),
+        Value::Object(o) => (
+            o.get("value")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            o.get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+        ),
         v => (String::new(), v.as_str().unwrap_or("").trim().to_string()),
     };
     if given_id.is_empty() && given_label.is_empty() {
         return Err("No station selected. Enter one in this widget's settings.".into());
     }
-    let client = client_for(&c, &base).await.map_err(|e| format!("The timetable source is unavailable: {e}"))?;
+    let client = client_for(&c, &base)
+        .await
+        .map_err(|e| format!("The timetable source is unavailable: {e}"))?;
 
     let (id, name) = if !given_id.is_empty() {
-        (given_id, if given_label.is_empty() { "".into() } else { given_label })
+        (
+            given_id,
+            if given_label.is_empty() {
+                "".into()
+            } else {
+                given_label
+            },
+        )
     } else if given_label.bytes().all(|b| b.is_ascii_digit()) {
         (given_label.clone(), given_label)
     } else {
-        let url = format!("{base}/timetable/api/completion.json?term={}&show_ids=1&nofavorites=1", enc(&given_label));
+        let url = format!(
+            "{base}/timetable/api/completion.json?term={}&show_ids=1&nofavorites=1",
+            enc(&given_label)
+        );
         let cl = client.clone();
-        let v: Value = integrations::cached(format!("timetable:stations:{base}:{given_label}"), Duration::from_secs(86_400), async move { get_json(&cl, url).await })
-            .await
-            .map_err(|e| format!("Can't search for the station: {e}"))?;
-        parse_stations(&v)?.into_iter().next().ok_or_else(|| format!("No stop called \u{201c}{given_label}\u{201d} was found."))?
+        let v: Value = integrations::cached(
+            format!("timetable:stations:{base}:{given_label}"),
+            Duration::from_secs(86_400),
+            async move { get_json(&cl, url).await },
+        )
+        .await
+        .map_err(|e| format!("Can't search for the station: {e}"))?;
+        parse_stations(&v)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("No stop called \u{201c}{given_label}\u{201d} was found."))?
     };
 
     let now = Utc::now();
@@ -257,10 +323,18 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         enc(&local.format("%m/%d/%Y").to_string()),
         enc(&local.format("%H:%M").to_string()),
     );
-    let v: Value = integrations::cached(format!("timetable:board:{base}:{id}"), Duration::from_secs(60), async move { get_json(&client, url).await })
-        .await
-        .map_err(|e| format!("Can't load the departures: {e}"))?;
-    let name = if name.is_empty() { v["stop"]["name"].as_str().unwrap_or(&id).to_string() } else { name };
+    let v: Value = integrations::cached(
+        format!("timetable:board:{base}:{id}"),
+        Duration::from_secs(60),
+        async move { get_json(&client, url).await },
+    )
+    .await
+    .map_err(|e| format!("Can't load the departures: {e}"))?;
+    let name = if name.is_empty() {
+        v["stop"]["name"].as_str().unwrap_or(&id).to_string()
+    } else {
+        name
+    };
     Ok(json!({
         "station": { "id": id, "name": name },
         "timestamp": now.to_rfc3339(),
@@ -274,8 +348,15 @@ mod tests {
 
     #[test]
     fn checks_base_urls() {
-        assert_eq!(normalize_base_url("https://search.ch/").unwrap(), "https://search.ch");
-        for bad in ["file:///etc/passwd", "https://user:secret@example.com", "https://example.com?redirect=/admin"] {
+        assert_eq!(
+            normalize_base_url("https://search.ch/").unwrap(),
+            "https://search.ch"
+        );
+        for bad in [
+            "file:///etc/passwd",
+            "https://user:secret@example.com",
+            "https://example.com?redirect=/admin",
+        ] {
             assert!(normalize_base_url(bad).is_err(), "{bad}");
         }
         assert!(is_blocked("10.1.2.3".parse().unwrap()));
@@ -283,14 +364,22 @@ mod tests {
         assert!(is_blocked("fd00::1".parse().unwrap()));
         assert!(!is_blocked("93.184.216.34".parse().unwrap()));
         assert!(!is_blocked("2606:2800:220:1::1".parse().unwrap()));
-        assert!(is_internal_name("nas") && is_internal_name("x.lan") && !is_internal_name("search.ch"));
+        assert!(
+            is_internal_name("nas") && is_internal_name("x.lan") && !is_internal_name("search.ch")
+        );
     }
 
     #[test]
     fn converts_swiss_time() {
         // Winter: UTC+1. Summer: UTC+2.
-        assert_eq!(zurich_to_utc("2026-01-15 08:30:00").unwrap().to_rfc3339(), "2026-01-15T07:30:00+00:00");
-        assert_eq!(zurich_to_utc("2026-07-15 08:30:00").unwrap().to_rfc3339(), "2026-07-15T06:30:00+00:00");
+        assert_eq!(
+            zurich_to_utc("2026-01-15 08:30:00").unwrap().to_rfc3339(),
+            "2026-01-15T07:30:00+00:00"
+        );
+        assert_eq!(
+            zurich_to_utc("2026-07-15 08:30:00").unwrap().to_rfc3339(),
+            "2026-07-15T06:30:00+00:00"
+        );
     }
 
     #[test]
@@ -300,7 +389,10 @@ mod tests {
             { "label": "Bern, Bahnhof", "iconclass": "sl-icon-type-bus" },
             { "id": "x", "label": "Bern (address)", "iconclass": "sl-icon-type-adr" }
         ]);
-        assert_eq!(parse_stations(&s).unwrap(), vec![("8507000".to_string(), "Bern".to_string())]);
+        assert_eq!(
+            parse_stations(&s).unwrap(),
+            vec![("8507000".to_string(), "Bern".to_string())]
+        );
 
         let b = json!({ "stop": { "name": "Bern" }, "connections": [
             { "time": "2026-01-15 08:30:00", "line": "IC1", "color": "eb0000~fff~", "terminal": { "name": "Zürich HB" }, "track": "7!", "dep_delay": "+2" },

@@ -22,7 +22,11 @@ pub struct App {
 impl App {
     /// The address the status check calls, if any.
     pub fn check_url(&self) -> Option<&str> {
-        let u = if self.ping_url.is_empty() { &self.href } else { &self.ping_url };
+        let u = if self.ping_url.is_empty() {
+            &self.href
+        } else {
+            &self.ping_url
+        };
         is_http(u).then_some(u.as_str())
     }
 }
@@ -43,12 +47,18 @@ pub fn resolve_icon(icon: &str) -> String {
     if icon.is_empty() || is_safe_url(icon) {
         return icon.to_string();
     }
-    let slug = icon.trim_end_matches(".svg").trim_end_matches(".png").trim_end_matches(".webp");
+    let slug = icon
+        .trim_end_matches(".svg")
+        .trim_end_matches(".png")
+        .trim_end_matches(".webp");
     format!("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/{slug}.svg")
 }
 
 fn is_icon_slug(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 80 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.".contains(c))
+    !s.is_empty()
+        && s.len() <= 80
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.".contains(c))
 }
 
 impl AppInput {
@@ -67,7 +77,10 @@ impl AppInput {
         if !self.ping_url.is_empty() && !is_http(&self.ping_url) {
             return Err("The status check address must start with http:// or https://.".into());
         }
-        if !self.icon_url.is_empty() && !is_safe_url(&self.icon_url) && !is_icon_slug(&self.icon_url) {
+        if !self.icon_url.is_empty()
+            && !is_safe_url(&self.icon_url)
+            && !is_icon_slug(&self.icon_url)
+        {
             return Err("Use a Dashboard Icons name (like “jellyfin”) or an image address.".into());
         }
         self.icon_url = resolve_icon(&self.icon_url);
@@ -116,7 +129,11 @@ pub async fn update_app(pool: &SqlitePool, id: &str, a: &AppInput) -> DbResult<b
 }
 
 pub async fn delete_app(pool: &SqlitePool, id: &str) -> DbResult<()> {
-    sqlx::query("DELETE FROM apps WHERE id = ?").bind(id).execute(pool).await.map(|_| ())
+    sqlx::query("DELETE FROM apps WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await
+        .map(|_| ())
 }
 
 // --- search engines ------------------------------------------------------------------------
@@ -172,24 +189,41 @@ impl SearchEngineInput {
             self.kind = "generic".into();
             self.integration_id = None;
             if !is_http(&self.url_template) || !self.url_template.contains("%s") {
-                return Err("The address must start with http(s):// and contain %s where the search goes.".into());
+                return Err(
+                    "The address must start with http(s):// and contain %s where the search goes."
+                        .into(),
+                );
             }
         }
         Ok(self)
     }
 }
 
-const ENGINE_COLUMNS: &str = "id, name, short, icon_url, description, type, url_template, integration_id";
+const ENGINE_COLUMNS: &str =
+    "id, name, short, icon_url, description, type, url_template, integration_id";
 
 pub async fn search_engines(pool: &SqlitePool) -> DbResult<Vec<SearchEngine>> {
-    sqlx::query_as(&format!("SELECT {ENGINE_COLUMNS} FROM search_engines ORDER BY name COLLATE NOCASE")).fetch_all(pool).await
+    sqlx::query_as(&format!(
+        "SELECT {ENGINE_COLUMNS} FROM search_engines ORDER BY name COLLATE NOCASE"
+    ))
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn search_engine(pool: &SqlitePool, id: &str) -> DbResult<Option<SearchEngine>> {
-    sqlx::query_as(&format!("SELECT {ENGINE_COLUMNS} FROM search_engines WHERE id = ?")).bind(id).fetch_optional(pool).await
+    sqlx::query_as(&format!(
+        "SELECT {ENGINE_COLUMNS} FROM search_engines WHERE id = ?"
+    ))
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
-pub async fn save_search_engine(pool: &SqlitePool, id: Option<&str>, e: &SearchEngineInput) -> DbResult<String> {
+pub async fn save_search_engine(
+    pool: &SqlitePool,
+    id: Option<&str>,
+    e: &SearchEngineInput,
+) -> DbResult<String> {
     let id = id.map_or_else(db::new_id, str::to_string);
     sqlx::query(
         "INSERT INTO search_engines (id, name, short, icon_url, description, type, url_template, integration_id)
@@ -212,7 +246,11 @@ pub async fn save_search_engine(pool: &SqlitePool, id: Option<&str>, e: &SearchE
 }
 
 pub async fn delete_search_engine(pool: &SqlitePool, id: &str) -> DbResult<()> {
-    sqlx::query("DELETE FROM search_engines WHERE id = ?").bind(id).execute(pool).await.map(|_| ())
+    sqlx::query("DELETE FROM search_engines WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await
+        .map(|_| ())
 }
 
 fn engine_icon(slug: &str) -> String {
@@ -224,19 +262,46 @@ const BRAVE_URL: &str = "https://search.brave.com/search?q=%s";
 /// The engines a fresh install starts with (Homarr ships a similar set), and Brave as the
 /// default search. Installs from before Brave was added get it once (see `add_brave`).
 pub async fn seed_search_engines(pool: &SqlitePool) -> DbResult<()> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM search_engines").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM search_engines")
+        .fetch_one(pool)
+        .await?;
     if count > 0 {
         return add_brave(pool).await;
     }
     let icon = engine_icon;
     for (name, short, slug, url) in [
         ("Brave", "br", "brave", BRAVE_URL),
-        ("DuckDuckGo", "d", "duckduckgo", "https://duckduckgo.com/?q=%s"),
-        ("Google", "g", "google", "https://www.google.com/search?q=%s"),
+        (
+            "DuckDuckGo",
+            "d",
+            "duckduckgo",
+            "https://duckduckgo.com/?q=%s",
+        ),
+        (
+            "Google",
+            "g",
+            "google",
+            "https://www.google.com/search?q=%s",
+        ),
         ("Bing", "b", "bing", "https://www.bing.com/search?q=%s"),
-        ("YouTube", "yt", "youtube", "https://www.youtube.com/results?search_query=%s"),
-        ("Wikipedia", "w", "wikipedia", "https://en.wikipedia.org/wiki/Special:Search?search=%s"),
-        ("GitHub", "gh", "github-light", "https://github.com/search?q=%s"),
+        (
+            "YouTube",
+            "yt",
+            "youtube",
+            "https://www.youtube.com/results?search_query=%s",
+        ),
+        (
+            "Wikipedia",
+            "w",
+            "wikipedia",
+            "https://en.wikipedia.org/wiki/Special:Search?search=%s",
+        ),
+        (
+            "GitHub",
+            "gh",
+            "github-light",
+            "https://github.com/search?q=%s",
+        ),
     ] {
         let e = SearchEngineInput {
             name: name.into(),
@@ -260,19 +325,28 @@ const BRAVE_ADDED: &str = "searchEngines.braveAdded";
 /// Once, for installs from before Brave: add it (unless an engine already searches Brave) and
 /// make it the default, unless someone has already chosen a default.
 async fn add_brave(pool: &SqlitePool) -> DbResult<()> {
-    if db::get_setting::<bool>(pool, BRAVE_ADDED).await?.unwrap_or(false) {
+    if db::get_setting::<bool>(pool, BRAVE_ADDED)
+        .await?
+        .unwrap_or(false)
+    {
         return Ok(());
     }
-    let existing: Option<String> = sqlx::query_scalar("SELECT id FROM search_engines WHERE url_template LIKE '%search.brave.com%'")
-        .fetch_optional(pool)
-        .await?;
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM search_engines WHERE url_template LIKE '%search.brave.com%'",
+    )
+    .fetch_optional(pool)
+    .await?;
     let id = match existing {
         Some(id) => id,
         None => {
             // Short names are unique: take the first one nobody uses yet.
             let mut short = None;
             for s in ["br", "brave", "brv"] {
-                let used: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM search_engines WHERE short = ?").bind(s).fetch_one(pool).await?;
+                let used: i64 =
+                    sqlx::query_scalar("SELECT COUNT(*) FROM search_engines WHERE short = ?")
+                        .bind(s)
+                        .fetch_one(pool)
+                        .await?;
                 if used == 0 {
                     short = Some(s);
                     break;
@@ -293,7 +367,9 @@ async fn add_brave(pool: &SqlitePool) -> DbResult<()> {
         }
     };
     // Someone's own choice stays, unless the engine it named has since been deleted.
-    let chosen: Option<String> = db::get_setting::<Option<String>>(pool, "defaultSearchEngineId").await?.flatten();
+    let chosen: Option<String> = db::get_setting::<Option<String>>(pool, "defaultSearchEngineId")
+        .await?
+        .flatten();
     let chosen_exists = match &chosen {
         Some(c) => search_engine(pool, c).await?.is_some(),
         None => false,
@@ -315,12 +391,20 @@ mod tests {
     }
 
     async fn default_engine(pool: &SqlitePool) -> Option<SearchEngine> {
-        let id: Option<String> = db::get_setting(pool, "defaultSearchEngineId").await.unwrap();
+        let id: Option<String> = db::get_setting(pool, "defaultSearchEngineId")
+            .await
+            .unwrap();
         search_engine(pool, &id?).await.unwrap()
     }
 
     fn engine(name: &str, short: &str, url: &str) -> SearchEngineInput {
-        SearchEngineInput { name: name.into(), short: short.into(), kind: "generic".into(), url_template: url.into(), ..Default::default() }
+        SearchEngineInput {
+            name: name.into(),
+            short: short.into(),
+            kind: "generic".into(),
+            url_template: url.into(),
+            ..Default::default()
+        }
     }
 
     #[tokio::test]
@@ -328,7 +412,10 @@ mod tests {
         let pool = fresh_db().await;
         seed_search_engines(&pool).await.unwrap();
         let d = default_engine(&pool).await.unwrap();
-        assert_eq!((d.name.as_str(), d.short.as_str(), d.url_template.as_str()), ("Brave", "br", BRAVE_URL));
+        assert_eq!(
+            (d.name.as_str(), d.short.as_str(), d.url_template.as_str()),
+            ("Brave", "br", BRAVE_URL)
+        );
         assert_eq!(search_engines(&pool).await.unwrap().len(), 7);
     }
 
@@ -336,8 +423,20 @@ mod tests {
     async fn an_older_install_gains_brave_once() {
         // Before Brave: engines, one of them already using "br", and no default chosen.
         let pool = fresh_db().await;
-        save_search_engine(&pool, None, &engine("Google", "g", "https://www.google.com/search?q=%s")).await.unwrap();
-        save_search_engine(&pool, None, &engine("Bricks", "br", "https://bricks.example/?q=%s")).await.unwrap();
+        save_search_engine(
+            &pool,
+            None,
+            &engine("Google", "g", "https://www.google.com/search?q=%s"),
+        )
+        .await
+        .unwrap();
+        save_search_engine(
+            &pool,
+            None,
+            &engine("Bricks", "br", "https://bricks.example/?q=%s"),
+        )
+        .await
+        .unwrap();
         seed_search_engines(&pool).await.unwrap();
         let d = default_engine(&pool).await.unwrap();
         assert_eq!((d.name.as_str(), d.short.as_str()), ("Brave", "brave"));
@@ -345,29 +444,65 @@ mod tests {
         // Deleted, it stays deleted.
         delete_search_engine(&pool, &d.id).await.unwrap();
         seed_search_engines(&pool).await.unwrap();
-        assert!(search_engines(&pool).await.unwrap().iter().all(|e| e.name != "Brave"));
+        assert!(
+            search_engines(&pool)
+                .await
+                .unwrap()
+                .iter()
+                .all(|e| e.name != "Brave")
+        );
     }
 
     #[tokio::test]
     async fn a_chosen_default_is_kept() {
         let pool = fresh_db().await;
-        let g = save_search_engine(&pool, None, &engine("Google", "g", "https://www.google.com/search?q=%s")).await.unwrap();
-        db::set_setting(&pool, "defaultSearchEngineId", &Some(g.clone())).await.unwrap();
+        let g = save_search_engine(
+            &pool,
+            None,
+            &engine("Google", "g", "https://www.google.com/search?q=%s"),
+        )
+        .await
+        .unwrap();
+        db::set_setting(&pool, "defaultSearchEngineId", &Some(g.clone()))
+            .await
+            .unwrap();
         seed_search_engines(&pool).await.unwrap();
         assert_eq!(default_engine(&pool).await.unwrap().id, g);
-        assert!(search_engines(&pool).await.unwrap().iter().any(|e| e.name == "Brave"));
+        assert!(
+            search_engines(&pool)
+                .await
+                .unwrap()
+                .iter()
+                .any(|e| e.name == "Brave")
+        );
     }
 
     #[test]
     fn icons_resolve() {
-        assert_eq!(resolve_icon("jellyfin"), "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jellyfin.svg");
+        assert_eq!(
+            resolve_icon("jellyfin"),
+            "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jellyfin.svg"
+        );
         assert_eq!(resolve_icon("https://x.y/i.png"), "https://x.y/i.png");
-        assert!(AppInput { name: "x".into(), href: "javascript:1".into(), ..Default::default() }.validate().is_err());
+        assert!(
+            AppInput {
+                name: "x".into(),
+                href: "javascript:1".into(),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]
     fn engines_need_a_placeholder() {
-        let e = SearchEngineInput { name: "x".into(), short: "x".into(), url_template: "https://x.y/?q=".into(), ..Default::default() };
+        let e = SearchEngineInput {
+            name: "x".into(),
+            short: "x".into(),
+            url_template: "https://x.y/?q=".into(),
+            ..Default::default()
+        };
         assert!(e.validate().is_err());
     }
 }

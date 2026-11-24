@@ -11,7 +11,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("ntfy", |c| Box::pin(test(c)));
-    r.notifications.insert("ntfy", |c| Box::pin(notifications(c)));
+    r.notifications
+        .insert("ntfy", |c| Box::pin(notifications(c)));
     r.stats.insert("ntfy", |c| Box::pin(stats(c)));
 }
 
@@ -62,7 +63,10 @@ fn parse_stream(body: &str, fallback_title: impl Fn(&str) -> String) -> R<Vec<No
             Notification {
                 id: text(&v["id"]),
                 time: unix(num(&v["time"])),
-                title: v["title"].as_str().map(str::to_string).unwrap_or_else(|| fallback_title(&topic)),
+                title: v["title"]
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| fallback_title(&topic)),
                 body: text(&v["message"]),
                 href: None,
             }
@@ -73,14 +77,19 @@ fn parse_stream(body: &str, fallback_title: impl Fn(&str) -> String) -> R<Vec<No
 fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    Ok(vec![stat("Retrieved notifications", notifications(c).await?.len())])
+    Ok(vec![stat(
+        "Retrieved notifications",
+        notifications(c).await?.len(),
+    )])
 }
 
 #[cfg(test)]
@@ -100,8 +109,14 @@ mod tests {
 "#;
         let n = parse_stream(body, |t| format!("ntfy.sh/{t}")).unwrap();
         assert_eq!(n.len(), 2);
-        assert_eq!((n[0].id.as_str(), n[0].title.as_str(), n[0].body.as_str()), ("m1", "Backups", "Backup done"));
-        assert_eq!((n[1].id.as_str(), n[1].title.as_str(), n[1].body.as_str()), ("m3", "ntfy.sh/alerts", "Disk 90%"));
+        assert_eq!(
+            (n[0].id.as_str(), n[0].title.as_str(), n[0].body.as_str()),
+            ("m1", "Backups", "Backup done")
+        );
+        assert_eq!(
+            (n[1].id.as_str(), n[1].title.as_str(), n[1].body.as_str()),
+            ("m3", "ntfy.sh/alerts", "Disk 90%")
+        );
         assert_eq!(n[1].time.unwrap().timestamp(), 1763600003);
     }
 

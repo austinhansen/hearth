@@ -16,27 +16,45 @@ pub fn register(r: &mut Registry) {
             .refresh(600)
             .opt(Opt::location("location", "Place"))
             .opt(Opt::switch("isFormatFahrenheit", "Fahrenheit", false))
-            .opt(Opt::switch("disableTemperatureDecimals", "Round temperatures", true))
+            .opt(Opt::switch(
+                "disableTemperatureDecimals",
+                "Round temperatures",
+                true,
+            ))
             .opt(Opt::switch("showCity", "Show the place name", false))
             .opt(Opt::switch("showHumidity", "Show humidity", false))
-            .opt(Opt::switch("showCurrentWindSpeed", "Show wind speed", false))
+            .opt(Opt::switch(
+                "showCurrentWindSpeed",
+                "Show wind speed",
+                false,
+            ))
             .opt(Opt::switch("useImperialSpeed", "Wind in mph", false).when("showCurrentWindSpeed"))
             .opt(Opt::switch("hasForecast", "Show a forecast", false))
-            .opt(Opt::slider("forecastDayCount", "Forecast days", 5.0, 1.0, 7.0, 1.0).when("hasForecast")),
+            .opt(
+                Opt::slider("forecastDayCount", "Forecast days", 5.0, 1.0, 7.0, 1.0)
+                    .when("hasForecast"),
+            ),
     );
     r.data.insert("weather", |c| Box::pin(data(c)));
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let loc = &c.options["location"];
-    let (lat, lon) = (loc["latitude"].as_f64().ok_or("Choose a place.")?, loc["longitude"].as_f64().ok_or("Choose a place.")?);
+    let (lat, lon) = (
+        loc["latitude"].as_f64().ok_or("Choose a place.")?,
+        loc["longitude"].as_f64().ok_or("Choose a place.")?,
+    );
     let f = c.opt_bool("isFormatFahrenheit");
     let mph = c.opt_bool("useImperialSpeed");
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}\
          &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,uv_index\
          &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&forecast_days=7&timezone=auto{}{}",
-        if f { "&temperature_unit=fahrenheit" } else { "" },
+        if f {
+            "&temperature_unit=fahrenheit"
+        } else {
+            ""
+        },
         if mph { "&wind_speed_unit=mph" } else { "" },
     );
     let client = c.st.client.clone();

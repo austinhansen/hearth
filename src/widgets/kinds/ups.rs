@@ -25,5 +25,10 @@ pub fn register(r: &mut Registry) {
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    to_value(c.each(&REGISTRY.ups, "ups", Duration::from_secs(20), |f, ctx| f(ctx)).await)
+    to_value(
+        c.each(&REGISTRY.ups, "ups", Duration::from_secs(20), |f, ctx| {
+            f(ctx)
+        })
+        .await,
+    )
 }

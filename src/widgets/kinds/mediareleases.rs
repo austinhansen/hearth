@@ -16,8 +16,17 @@ pub fn register(r: &mut Registry) {
         // Homarr gives this widget no default size, so it starts at one cell.
         .size(1, 1)
         .refresh(300)
-        .opt(Opt::select("layout", "Layout", "backdrop", &[("backdrop", "Backdrop"), ("poster", "Poster")]))
-        .opt(Opt::switch("showDescriptionTooltip", "Show description tooltip", true))
+        .opt(Opt::select(
+            "layout",
+            "Layout",
+            "backdrop",
+            &[("backdrop", "Backdrop"), ("poster", "Poster")],
+        ))
+        .opt(Opt::switch(
+            "showDescriptionTooltip",
+            "Show description tooltip",
+            true,
+        ))
         .opt(Opt::switch("showType", "Show media type badge", true))
         .opt(Opt::switch("showSource", "Show source integration", true));
     r.add(def);
@@ -25,5 +34,13 @@ pub fn register(r: &mut Registry) {
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    to_value(c.each(&REGISTRY.media_releases, "mediaReleases", Duration::from_secs(300), |f, ctx| f(ctx)).await)
+    to_value(
+        c.each(
+            &REGISTRY.media_releases,
+            "mediaReleases",
+            Duration::from_secs(300),
+            |f, ctx| f(ctx),
+        )
+        .await,
+    )
 }

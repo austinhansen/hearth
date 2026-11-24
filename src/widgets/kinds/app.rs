@@ -8,15 +8,33 @@ pub fn register(r: &mut Registry) {
             .describe("A link to one of your apps, with its icon and whether it's up.")
             .size(1, 1)
             .opt(Opt::app("appId", "App"))
-            .opt(Opt::select("openIn", "Open in", "sameTab", &[("sameTab", "This tab"), ("newTab", "A new tab")]))
+            .opt(Opt::select(
+                "openIn",
+                "Open in",
+                "sameTab",
+                &[("sameTab", "This tab"), ("newTab", "A new tab")],
+            ))
             .opt(Opt::switch("showTitle", "Show the name", true))
             .opt(Opt::select(
                 "descriptionDisplayMode",
                 "Description",
                 "tooltip",
-                &[("normal", "Under the name"), ("tooltip", "On hover"), ("hidden", "Hidden")],
+                &[
+                    ("normal", "Under the name"),
+                    ("tooltip", "On hover"),
+                    ("hidden", "Hidden"),
+                ],
             ))
-            .opt(Opt::select("layout", "Layout", "column", &[("column", "Icon above"), ("row", "Icon beside"), ("row-reverse", "Icon after")]))
+            .opt(Opt::select(
+                "layout",
+                "Layout",
+                "column",
+                &[
+                    ("column", "Icon above"),
+                    ("row", "Icon beside"),
+                    ("row-reverse", "Icon after"),
+                ],
+            ))
             .opt(Opt::switch("pingEnabled", "Show whether it's up", true)),
     );
 }

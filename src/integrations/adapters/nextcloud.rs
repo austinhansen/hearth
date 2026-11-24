@@ -12,8 +12,10 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("nextcloud", |c| Box::pin(test(c)));
-    r.calendar.insert("nextcloud", |c, q| Box::pin(calendar(c, q)));
-    r.notifications.insert("nextcloud", |c| Box::pin(notifications(c)));
+    r.calendar
+        .insert("nextcloud", |c, q| Box::pin(calendar(c, q)));
+    r.notifications
+        .insert("nextcloud", |c| Box::pin(notifications(c)));
     r.stats.insert("nextcloud", |c| Box::pin(stats(c)));
 }
 
@@ -21,8 +23,16 @@ const LOGO: &str = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/
 
 /// The DAV root for an installation, keeping any base path (`/nextcloud`).
 pub fn calendar_server_url(integration_url: &str) -> String {
-    let base = integration_url.split(['?', '#']).next().unwrap_or("").trim_end_matches('/');
-    if base.ends_with("/remote.php/dav") { format!("{base}/") } else { format!("{base}/remote.php/dav/") }
+    let base = integration_url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('/');
+    if base.ends_with("/remote.php/dav") {
+        format!("{base}/")
+    } else {
+        format!("{base}/remote.php/dav/")
+    }
 }
 
 fn dav(c: &Ctx, method: &str, url: &str, depth: &str, body: String) -> R<reqwest::RequestBuilder> {
@@ -36,8 +46,12 @@ fn dav(c: &Ctx, method: &str, url: &str, depth: &str, body: String) -> R<reqwest
 }
 
 fn join(base: &str, href: &str) -> R<String> {
-    let base = Url::parse(base).map_err(|_| Error::Other("The address isn't a valid URL.".into()))?;
-    Ok(base.join(href).map_err(|e| Error::Parse(e.to_string()))?.to_string())
+    let base =
+        Url::parse(base).map_err(|_| Error::Other("The address isn't a valid URL.".into()))?;
+    Ok(base
+        .join(href)
+        .map_err(|e| Error::Parse(e.to_string()))?
+        .to_string())
 }
 
 async fn principal(c: &Ctx) -> R<String> {
@@ -59,7 +73,9 @@ async fn test(c: Ctx) -> R<()> {
 async fn calendars(c: &Ctx) -> R<Vec<String>> {
     let principal = principal(c).await?;
     let body = r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>"#;
-    let xml = c.text(dav(c, "PROPFIND", &principal, "0", body.into())?).await?;
+    let xml = c
+        .text(dav(c, "PROPFIND", &principal, "0", body.into())?)
+        .await?;
     let home = elements(&xml, "calendar-home-set")
         .first()
         .and_then(|p| elements(p, "href").first().map(|h| unescape_xml(h.trim())))
@@ -67,7 +83,10 @@ async fn calendars(c: &Ctx) -> R<Vec<String>> {
     let home = join(&principal, &home)?;
     let body = r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:resourcetype/><d:displayname/><c:supported-calendar-component-set/></d:prop></d:propfind>"#;
     let xml = c.text(dav(c, "PROPFIND", &home, "1", body.into())?).await?;
-    parse_calendar_list(&xml).iter().map(|h| join(&home, h)).collect()
+    parse_calendar_list(&xml)
+        .iter()
+        .map(|h| join(&home, h))
+        .collect()
 }
 
 /// Hrefs of calendar collections that accept VEVENTs.
@@ -75,7 +94,9 @@ fn parse_calendar_list(xml: &str) -> Vec<String> {
     elements(xml, "response")
         .into_iter()
         .filter_map(|resp| {
-            let is_calendar = elements(resp, "resourcetype").first().is_some_and(|rt| has_element(rt, "calendar"));
+            let is_calendar = elements(resp, "resourcetype")
+                .first()
+                .is_some_and(|rt| has_element(rt, "calendar"));
             if !is_calendar {
                 return None;
             }
@@ -85,7 +106,9 @@ fn parse_calendar_list(xml: &str) -> Vec<String> {
                     return None;
                 }
             }
-            elements(resp, "href").first().map(|h| unescape_xml(h.trim()))
+            elements(resp, "href")
+                .first()
+                .map(|h| unescape_xml(h.trim()))
         })
         .collect()
 }
@@ -96,7 +119,9 @@ fn parse_objects(xml: &str) -> Vec<(String, String)> {
         .into_iter()
         .filter_map(|resp| {
             let href = unescape_xml(elements(resp, "href").first()?.trim());
-            let data = elements(resp, "calendar-data").first().map(|d| unescape_xml(d))?;
+            let data = elements(resp, "calendar-data")
+                .first()
+                .map(|d| unescape_xml(d))?;
             Some((href, data))
         })
         .collect()
@@ -125,9 +150,21 @@ async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
     Ok(out)
 }
 
-fn map_object(c: &Ctx, href: &str, data: &str, start: chrono::DateTime<chrono::Utc>, end: chrono::DateTime<chrono::Utc>) -> Vec<CalendarEvent> {
-    let Some(cal) = ical::parse(data) else { return vec![] };
-    let path = Url::parse("http://x/").ok().and_then(|b| b.join(href).ok()).map(|u| u.path().to_string()).unwrap_or_else(|| href.to_string());
+fn map_object(
+    c: &Ctx,
+    href: &str,
+    data: &str,
+    start: chrono::DateTime<chrono::Utc>,
+    end: chrono::DateTime<chrono::Utc>,
+) -> Vec<CalendarEvent> {
+    let Some(cal) = ical::parse(data) else {
+        return vec![];
+    };
+    let path = Url::parse("http://x/")
+        .ok()
+        .and_then(|b| b.join(href).ok())
+        .map(|u| u.path().to_string())
+        .unwrap_or_else(|| href.to_string());
     let slug = base64url(path.as_bytes());
     ical::occurrences(&cal, start, end)
         .into_iter()
@@ -141,7 +178,10 @@ fn map_object(c: &Ctx, href: &str, data: &str, start: chrono::DateTime<chrono::U
             indicator_color: o.color.unwrap_or_else(|| "#ff8600".into()),
             links: vec![CalendarLink {
                 name: "Nextcloud".into(),
-                href: c.external_url(&format!("/apps/calendar/timeGridWeek/now/edit/sidebar/{slug}/{}", o.start.timestamp())),
+                href: c.external_url(&format!(
+                    "/apps/calendar/timeGridWeek/now/edit/sidebar/{slug}/{}",
+                    o.start.timestamp()
+                )),
                 color: None,
                 logo: Some(LOGO.into()),
             }],
@@ -161,7 +201,9 @@ async fn notifications(c: Ctx) -> R<Vec<Notification>> {
 }
 
 fn map_notifications(v: &Value) -> R<Vec<Notification>> {
-    let list = v["ocs"]["data"].as_array().ok_or_else(|| Error::Parse("expected ocs.data".into()))?;
+    let list = v["ocs"]["data"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected ocs.data".into()))?;
     Ok(list
         .iter()
         .map(|n| Notification {
@@ -175,7 +217,10 @@ fn map_notifications(v: &Value) -> R<Vec<Notification>> {
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    Ok(vec![stat("Retrieved notifications", notifications(c).await?.len())])
+    Ok(vec![stat(
+        "Retrieved notifications",
+        notifications(c).await?.len(),
+    )])
 }
 
 // --- small XML helpers ---------------------------------------------------------------------
@@ -188,7 +233,9 @@ pub fn elements<'a>(xml: &'a str, local: &str) -> Vec<&'a str> {
     while let Some(off) = xml[i..].find('<') {
         let at = i + off;
         let rest = &xml[at + 1..];
-        let name_len = rest.find(|ch: char| ch.is_whitespace() || ch == '>' || ch == '/').unwrap_or(rest.len());
+        let name_len = rest
+            .find(|ch: char| ch.is_whitespace() || ch == '>' || ch == '/')
+            .unwrap_or(rest.len());
         let qname = &rest[..name_len];
         i = at + 1;
         if qname.starts_with(['/', '?', '!']) || qname.rsplit(':').next() != Some(local) {
@@ -202,7 +249,9 @@ pub fn elements<'a>(xml: &'a str, local: &str) -> Vec<&'a str> {
         }
         let content_start = at + 1 + close + 1;
         let end_tag = format!("</{qname}>");
-        let Some(end) = xml[content_start..].find(&end_tag) else { break };
+        let Some(end) = xml[content_start..].find(&end_tag) else {
+            break;
+        };
         out.push(&xml[content_start..content_start + end]);
         i = content_start + end + end_tag.len();
     }
@@ -215,7 +264,10 @@ fn has_element(xml: &str, local: &str) -> bool {
 
 pub fn unescape_xml(s: &str) -> String {
     let s = s.trim();
-    if let Some(inner) = s.strip_prefix("<![CDATA[").and_then(|r| r.strip_suffix("]]>")) {
+    if let Some(inner) = s
+        .strip_prefix("<![CDATA[")
+        .and_then(|r| r.strip_suffix("]]>"))
+    {
         return inner.to_string();
     }
     let mut out = String::with_capacity(s.len());
@@ -261,7 +313,10 @@ fn base64url(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();
     for chunk in bytes.chunks(3) {
-        let n = chunk.iter().enumerate().fold(0u32, |acc, (i, b)| acc | (u32::from(*b) << (16 - 8 * i)));
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |acc, (i, b)| acc | (u32::from(*b) << (16 - 8 * i)));
         for i in 0..=chunk.len() {
             out.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
         }
@@ -276,9 +331,18 @@ mod tests {
 
     #[test]
     fn dav_url_keeps_base_path() {
-        assert_eq!(calendar_server_url("https://cloud.example.com"), "https://cloud.example.com/remote.php/dav/");
-        assert_eq!(calendar_server_url("https://example.com/nextcloud/"), "https://example.com/nextcloud/remote.php/dav/");
-        assert_eq!(calendar_server_url("https://example.com/nextcloud/remote.php/dav"), "https://example.com/nextcloud/remote.php/dav/");
+        assert_eq!(
+            calendar_server_url("https://cloud.example.com"),
+            "https://cloud.example.com/remote.php/dav/"
+        );
+        assert_eq!(
+            calendar_server_url("https://example.com/nextcloud/"),
+            "https://example.com/nextcloud/remote.php/dav/"
+        );
+        assert_eq!(
+            calendar_server_url("https://example.com/nextcloud/remote.php/dav"),
+            "https://example.com/nextcloud/remote.php/dav/"
+        );
     }
 
     #[test]
@@ -291,13 +355,19 @@ mod tests {
  <d:response><d:href>/remote.php/dav/calendars/admin/tasks/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
   <cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set></d:prop></d:propstat></d:response>
 </d:multistatus>"#;
-        assert_eq!(parse_calendar_list(list), vec!["/remote.php/dav/calendars/admin/personal/"]);
+        assert_eq!(
+            parse_calendar_list(list),
+            vec!["/remote.php/dav/calendars/admin/personal/"]
+        );
 
         let report = "<d:multistatus xmlns:d=\"DAV:\" xmlns:cal=\"urn:ietf:params:xml:ns:caldav\"><d:response><d:href>/remote.php/dav/calendars/admin/personal/abc.ics</d:href>\
 <d:propstat><d:prop><d:getetag>&quot;1&quot;</d:getetag><cal:calendar-data>BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:abc\nDTSTART:20260105T100000Z\nDTEND:20260105T110000Z\nSUMMARY:Team &amp; tea\nCOLOR:#0082c9\nEND:VEVENT\nEND:VCALENDAR\n</cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>";
         let objs = parse_objects(report);
         assert_eq!(objs.len(), 1);
-        assert_eq!(objs[0].0, "/remote.php/dav/calendars/admin/personal/abc.ics");
+        assert_eq!(
+            objs[0].0,
+            "/remote.php/dav/calendars/admin/personal/abc.ics"
+        );
         assert!(objs[0].1.contains("SUMMARY:Team & tea"));
     }
 
@@ -316,7 +386,10 @@ mod tests {
 
     #[test]
     fn helpers() {
-        assert_eq!(base64url(b"/remote.php/dav/x.ics"), "L3JlbW90ZS5waHAvZGF2L3guaWNz");
+        assert_eq!(
+            base64url(b"/remote.php/dav/x.ics"),
+            "L3JlbW90ZS5waHAvZGF2L3guaWNz"
+        );
         assert_eq!(base64url(b"ab"), "YWI");
         assert_eq!(unescape_xml("a &lt;b&gt; &#65;&#x42;"), "a <b> AB");
     }

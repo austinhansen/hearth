@@ -58,11 +58,16 @@ impl Viewer {
 impl FromRequestParts<Arc<AppState>> for Viewer {
     type Rejection = std::convert::Infallible;
 
-    async fn from_request_parts(parts: &mut Parts, st: &Arc<AppState>) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        st: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
         if let Some(v) = parts.extensions.get::<Viewer>() {
             return Ok(v.clone());
         }
-        let v = load_viewer(&st.pool, &parts.headers).await.unwrap_or_default();
+        let v = load_viewer(&st.pool, &parts.headers)
+            .await
+            .unwrap_or_default();
         parts.extensions.insert(v.clone());
         Ok(v)
     }
@@ -94,10 +99,11 @@ pub async fn load_viewer(pool: &SqlitePool, headers: &HeaderMap) -> DbResult<Vie
 }
 
 pub async fn viewer_for(pool: &SqlitePool, user: User) -> DbResult<Viewer> {
-    let mut groups: Vec<String> = sqlx::query_scalar("SELECT group_id FROM group_members WHERE user_id = ?")
-        .bind(&user.id)
-        .fetch_all(pool)
-        .await?;
+    let mut groups: Vec<String> =
+        sqlx::query_scalar("SELECT group_id FROM group_members WHERE user_id = ?")
+            .bind(&user.id)
+            .fetch_all(pool)
+            .await?;
     groups.push(EVERYONE.to_string());
     let sql = format!(
         "SELECT permission FROM group_permissions WHERE group_id IN ({})",
@@ -109,28 +115,46 @@ pub async fn viewer_for(pool: &SqlitePool, user: User) -> DbResult<Viewer> {
     }
     let granted = q.fetch_all(pool).await?;
     let perms = permissions::expand(granted.iter().map(String::as_str));
-    Ok(Viewer { user: Some(user), groups, perms })
+    Ok(Viewer {
+        user: Some(user),
+        groups,
+        perms,
+    })
 }
 
 // --- access to boards and integrations -----------------------------------------------------
 
 /// The best of the explicit grants a viewer holds on a board or integration.
-async fn explicit_access(pool: &SqlitePool, table: &str, column: &str, id: &str, v: &Viewer) -> DbResult<Option<Access>> {
+async fn explicit_access(
+    pool: &SqlitePool,
+    table: &str,
+    column: &str,
+    id: &str,
+    v: &Viewer,
+) -> DbResult<Option<Access>> {
     let Some(uid) = v.id() else { return Ok(None) };
     let sql = format!(
         "SELECT permission FROM {table} WHERE {column} = ? AND (user_id = ? OR group_id IN ({}))",
         vec!["?"; v.groups.len()].join(",")
     );
-    let mut q = sqlx::query_scalar::<_, String>(&sql)
-    .bind(id)
-    .bind(uid);
+    let mut q = sqlx::query_scalar::<_, String>(&sql).bind(id).bind(uid);
     for g in &v.groups {
         q = q.bind(g);
     }
-    Ok(q.fetch_all(pool).await?.iter().filter_map(|p| Access::parse(p)).max())
+    Ok(q.fetch_all(pool)
+        .await?
+        .iter()
+        .filter_map(|p| Access::parse(p))
+        .max())
 }
 
-pub async fn board_access(pool: &SqlitePool, v: &Viewer, board_id: &str, is_public: bool, creator: Option<&str>) -> DbResult<Option<Access>> {
+pub async fn board_access(
+    pool: &SqlitePool,
+    v: &Viewer,
+    board_id: &str,
+    is_public: bool,
+    creator: Option<&str>,
+) -> DbResult<Option<Access>> {
     let global = if v.has("board-full-all") {
         Some(Access::Full)
     } else if v.has("board-modify-all") {
@@ -146,7 +170,11 @@ pub async fn board_access(pool: &SqlitePool, v: &Viewer, board_id: &str, is_publ
     Ok([global, own, public, explicit].into_iter().flatten().max())
 }
 
-pub async fn integration_access(pool: &SqlitePool, v: &Viewer, integration_id: &str) -> DbResult<Option<Access>> {
+pub async fn integration_access(
+    pool: &SqlitePool,
+    v: &Viewer,
+    integration_id: &str,
+) -> DbResult<Option<Access>> {
     let global = if v.has("integration-full-all") {
         Some(Access::Full)
     } else if v.has("integration-interact-all") {
@@ -156,22 +184,37 @@ pub async fn integration_access(pool: &SqlitePool, v: &Viewer, integration_id: &
     } else {
         None
     };
-    let explicit = explicit_access(pool, "integration_permissions", "integration_id", integration_id, v).await?;
+    let explicit = explicit_access(
+        pool,
+        "integration_permissions",
+        "integration_id",
+        integration_id,
+        v,
+    )
+    .await?;
     Ok(global.max(explicit))
 }
 
 // --- passwords and sessions ----------------------------------------------------------------
 
 pub fn hash_password(password: &str) -> String {
-    Argon2::default().hash_password(password.as_bytes()).expect("hashing cannot fail").to_string()
+    Argon2::default()
+        .hash_password(password.as_bytes())
+        .expect("hashing cannot fail")
+        .to_string()
 }
 
 pub fn verify_password(password: &str, hash: &str) -> bool {
-    PasswordHash::new(hash).is_ok_and(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
+    PasswordHash::new(hash).is_ok_and(|h| {
+        Argon2::default()
+            .verify_password(password.as_bytes(), &h)
+            .is_ok()
+    })
 }
 
 /// Checked against when a name doesn't exist, so a wrong name takes as long as a wrong password.
-pub static DUMMY_HASH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| hash_password("not a real password"));
+pub static DUMMY_HASH: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| hash_password("not a real password"));
 
 pub fn cookie_token(headers: &HeaderMap) -> Option<String> {
     headers
@@ -192,7 +235,9 @@ pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
     }
     let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let (scheme, token) = v.trim().split_once(' ')?;
-    scheme.eq_ignore_ascii_case("bearer").then(|| token.trim().to_string())
+    scheme
+        .eq_ignore_ascii_case("bearer")
+        .then(|| token.trim().to_string())
 }
 
 pub async fn create_session(pool: &SqlitePool, user_id: &str) -> DbResult<String> {
@@ -212,7 +257,10 @@ pub async fn create_session(pool: &SqlitePool, user_id: &str) -> DbResult<String
 
 pub async fn end_session(pool: &SqlitePool, headers: &HeaderMap) {
     if let Some(token) = cookie_token(headers) {
-        let _ = sqlx::query("DELETE FROM sessions WHERE token = ?").bind(token).execute(pool).await;
+        let _ = sqlx::query("DELETE FROM sessions WHERE token = ?")
+            .bind(token)
+            .execute(pool)
+            .await;
     }
 }
 

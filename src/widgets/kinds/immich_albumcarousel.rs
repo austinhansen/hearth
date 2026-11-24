@@ -38,7 +38,8 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::switch("randomizePhotos", "Randomize photos", false).help("Show photos in a random order instead of the album's order.")),
     );
     r.data.insert("immich-albumCarousel", |c| Box::pin(data(c)));
-    r.actions.insert("immich-albumCarousel", |c, p| Box::pin(action(c, p)));
+    r.actions
+        .insert("immich-albumCarousel", |c, p| Box::pin(action(c, p)));
 }
 
 /// The chosen album, or none for "All photos".
@@ -64,8 +65,15 @@ async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
         None => c.integrations.first(),
     }
     .ok_or("That integration isn't part of this widget.")?;
-    let f = REGISTRY.extra.iter().find(|((k, n), _)| *k == a.kind && *n == "thumbnail").map(|(_, f)| *f).ok_or("This integration can't show photos.")?;
-    f(a.ctx.clone(), json!({ "assetId": p["assetId"] })).await.map_err(|e| e.to_string())
+    let f = REGISTRY
+        .extra
+        .iter()
+        .find(|((k, n), _)| *k == a.kind && *n == "thumbnail")
+        .map(|(_, f)| *f)
+        .ok_or("This integration can't show photos.")?;
+    f(a.ctx.clone(), json!({ "assetId": p["assetId"] }))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -76,6 +84,9 @@ mod tests {
     fn all_photos_means_no_album() {
         assert_eq!(album_id("all"), None);
         assert_eq!(album_id("  "), None);
-        assert_eq!(album_id("b2a1c6e0-0000-4000-8000-000000000000"), Some("b2a1c6e0-0000-4000-8000-000000000000"));
+        assert_eq!(
+            album_id("b2a1c6e0-0000-4000-8000-000000000000"),
+            Some("b2a1c6e0-0000-4000-8000-000000000000")
+        );
     }
 }

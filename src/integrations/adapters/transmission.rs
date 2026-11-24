@@ -11,8 +11,10 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("transmission", |c| Box::pin(test(c)));
-    r.downloads.insert("transmission", |c, q| Box::pin(downloads(c, q)));
-    r.download_action.insert("transmission", |c, a| Box::pin(action(c, a)));
+    r.downloads
+        .insert("transmission", |c, q| Box::pin(downloads(c, q)));
+    r.download_action
+        .insert("transmission", |c, a| Box::pin(action(c, a)));
     r.stats.insert("transmission", |c| Box::pin(stats(c)));
 }
 
@@ -40,14 +42,21 @@ async fn call(c: &Ctx, method: &str, arguments: Value) -> R<Value> {
     for _ in 0..2 {
         let mut req = c.post("/transmission/rpc").json(&body);
         if c.has_secret("username") || c.has_secret("password") {
-            req = req.basic_auth(c.secret("username").unwrap_or(""), Some(c.secret("password").unwrap_or("")));
+            req = req.basic_auth(
+                c.secret("username").unwrap_or(""),
+                Some(c.secret("password").unwrap_or("")),
+            );
         }
         if let Some(id) = &session {
             req = req.header("X-Transmission-Session-Id", id);
         }
         let res = req.send().await?;
         if res.status() == StatusCode::CONFLICT {
-            session = res.headers().get("X-Transmission-Session-Id").and_then(|v| v.to_str().ok()).map(str::to_string);
+            session = res
+                .headers()
+                .get("X-Transmission-Session-Id")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
             if session.is_none() {
                 return Err(Error::Status(409));
             }
@@ -64,7 +73,9 @@ async fn call(c: &Ctx, method: &str, arguments: Value) -> R<Value> {
 fn result(mut v: Value) -> R<Value> {
     match v["result"].as_str() {
         Some("success") => Ok(v["arguments"].take()),
-        Some(other) => Err(Error::Other(format!("Transmission refused the request: {other}"))),
+        Some(other) => Err(Error::Other(format!(
+            "Transmission refused the request: {other}"
+        ))),
         None => Err(Error::Parse("no result in the answer".into())),
     }
 }
@@ -87,14 +98,21 @@ fn map(args: &Value, limit: usize, now_ms: f64) -> DownloadClientJobsAndStatus {
     let torrents: Vec<&Value> = args["torrents"].as_array().into_iter().flatten().collect();
     let down = torrents.iter().map(|t| num(&t["rateDownload"])).sum();
     let up = torrents.iter().map(|t| num(&t["rateUpload"])).sum();
-    let paused = torrents.iter().all(|t| state(num(&t["status"]) as i64) == "paused");
+    let paused = torrents
+        .iter()
+        .all(|t| state(num(&t["status"]) as i64) == "paused");
     let items = torrents
         .iter()
         .take(limit)
         .map(|t| {
             let progress = num(&t["percentDone"]);
             let done = progress >= 1.0;
-            let labels: Vec<String> = t["labels"].as_array().into_iter().flatten().filter_map(|l| l.as_str().map(str::to_string)).collect();
+            let labels: Vec<String> = t["labels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|l| l.as_str().map(str::to_string))
+                .collect();
             DownloadClientItem {
                 id: text(&t["hashString"]),
                 index: num(&t["queuePosition"]).max(0.0) as usize,
@@ -105,7 +123,11 @@ fn map(args: &Value, limit: usize, now_ms: f64) -> DownloadClientJobsAndStatus {
                 received: Some(num(&t["downloadedEver"])),
                 down_speed: (!done).then(|| num(&t["rateDownload"])),
                 up_speed: Some(num(&t["rateUpload"])),
-                time: if done { (num(&t["doneDate"]) * 1000.0 - now_ms).min(-1.0) } else { (num(&t["eta"]) * 1000.0).max(0.0) },
+                time: if done {
+                    (num(&t["doneDate"]) * 1000.0 - now_ms).min(-1.0)
+                } else {
+                    (num(&t["eta"]) * 1000.0).max(0.0)
+                },
                 added: Some(num(&t["addedDate"]) * 1000.0),
                 state: state(num(&t["status"]) as i64).into(),
                 progress,
@@ -114,7 +136,11 @@ fn map(args: &Value, limit: usize, now_ms: f64) -> DownloadClientJobsAndStatus {
         })
         .collect();
     DownloadClientJobsAndStatus {
-        status: DownloadClientStatus { paused, rates: Rates { down, up: Some(up) }, types: vec!["torrent".into()] },
+        status: DownloadClientStatus {
+            paused,
+            rates: Rates { down, up: Some(up) },
+            types: vec!["torrent".into()],
+        },
         items,
     }
 }
@@ -122,22 +148,44 @@ fn map(args: &Value, limit: usize, now_ms: f64) -> DownloadClientJobsAndStatus {
 async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> {
     // Transmission can't limit how many torrents it returns.
     let args = call(&c, "torrent-get", json!({ "fields": FIELDS })).await?;
-    Ok(map(&args, q.limit, chrono::Utc::now().timestamp_millis() as f64))
+    Ok(map(
+        &args,
+        q.limit,
+        chrono::Utc::now().timestamp_millis() as f64,
+    ))
 }
 
 async fn all_ids(c: &Ctx) -> R<Vec<String>> {
     let args = call(c, "torrent-get", json!({ "fields": ["hashString"] })).await?;
-    Ok(args["torrents"].as_array().into_iter().flatten().map(|t| text(&t["hashString"])).collect())
+    Ok(args["torrents"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| text(&t["hashString"]))
+        .collect())
 }
 
 async fn action(c: Ctx, a: DownloadAction) -> R<()> {
     match a {
-        DownloadAction::PauseQueue => call(&c, "torrent-stop", json!({ "ids": all_ids(&c).await? })).await?,
-        DownloadAction::ResumeQueue => call(&c, "torrent-start", json!({ "ids": all_ids(&c).await? })).await?,
-        DownloadAction::PauseItem { id } => call(&c, "torrent-stop", json!({ "ids": [id] })).await?,
-        DownloadAction::ResumeItem { id } => call(&c, "torrent-start", json!({ "ids": [id] })).await?,
+        DownloadAction::PauseQueue => {
+            call(&c, "torrent-stop", json!({ "ids": all_ids(&c).await? })).await?
+        }
+        DownloadAction::ResumeQueue => {
+            call(&c, "torrent-start", json!({ "ids": all_ids(&c).await? })).await?
+        }
+        DownloadAction::PauseItem { id } => {
+            call(&c, "torrent-stop", json!({ "ids": [id] })).await?
+        }
+        DownloadAction::ResumeItem { id } => {
+            call(&c, "torrent-start", json!({ "ids": [id] })).await?
+        }
         DownloadAction::DeleteItem { id, from_disk } => {
-            call(&c, "torrent-remove", json!({ "ids": [id], "delete-local-data": from_disk })).await?
+            call(
+                &c,
+                "torrent-remove",
+                json!({ "ids": [id], "delete-local-data": from_disk }),
+            )
+            .await?
         }
     };
     Ok(())
@@ -167,10 +215,16 @@ mod tests {
         assert_eq!(d.status.rates.up, Some(50.0));
         assert!(!d.status.paused);
         let a = &d.items[0];
-        assert_eq!((a.state.as_str(), a.time, a.down_speed), ("leeching", 12_000.0, Some(1000.0)));
+        assert_eq!(
+            (a.state.as_str(), a.time, a.down_speed),
+            ("leeching", 12_000.0, Some(1000.0))
+        );
         assert_eq!(a.category, Some(vec!["linux".to_string()]));
         let b = &d.items[1];
-        assert_eq!((b.state.as_str(), b.time, b.down_speed, b.index), ("seeding", -500_000.0, None, 1));
+        assert_eq!(
+            (b.state.as_str(), b.time, b.down_speed, b.index),
+            ("seeding", -500_000.0, None, 1)
+        );
         assert_eq!(state(1), "stalled");
         assert_eq!(map(&args, 1, 0.0).items.len(), 1);
     }
@@ -178,6 +232,9 @@ mod tests {
     #[test]
     fn rpc_results() {
         assert!(result(json!({ "result": "success", "arguments": { "x": 1 } })).is_ok());
-        assert!(matches!(result(json!({ "result": "invalid argument" })), Err(Error::Other(_))));
+        assert!(matches!(
+            result(json!({ "result": "invalid argument" })),
+            Err(Error::Other(_))
+        ));
     }
 }

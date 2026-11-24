@@ -40,7 +40,11 @@ pub fn find<'a>(def: &'a WidgetDef, key: &str) -> Result<&'a Opt, String> {
         format!(
             "Widget {} has no option “{key}”. Options: {}.",
             def.kind,
-            if keys.is_empty() { "none".to_string() } else { keys.join(", ") }
+            if keys.is_empty() {
+                "none".to_string()
+            } else {
+                keys.join(", ")
+            }
         )
     })
 }
@@ -94,14 +98,18 @@ pub fn check(def: &WidgetDef, key: &str, value: &Value, apps: &[App]) -> Result<
             let allowed: Vec<&str> = choices.iter().map(|(v, _)| v.as_str()).collect();
             let picked = list(value);
             if let Some(wrong) = picked.iter().find(|p| !allowed.contains(&p.as_str())) {
-                return Err(format!("Option {key} takes a list of: {} (“{wrong}” isn't one).", quoted(&allowed)));
+                return Err(format!(
+                    "Option {key} takes a list of: {} (“{wrong}” isn't one).",
+                    quoted(&allowed)
+                ));
             }
             ready(json!(picked))
         }
         Input::MultiText => ready(json!(list(value))),
         Input::App => ready(json!(app_id(apps, &shown)?)),
         Input::Apps => {
-            let ids: Result<Vec<String>, String> = list(value).iter().map(|a| app_id(apps, a)).collect();
+            let ids: Result<Vec<String>, String> =
+                list(value).iter().map(|a| app_id(apps, a)).collect();
             ready(json!(ids?))
         }
         Input::Location => location(value, &shown).map_err(|e| format!("Option {key}: {e}")),
@@ -114,12 +122,24 @@ pub fn check(def: &WidgetDef, key: &str, value: &Value, apps: &[App]) -> Result<
 
 /// A list: a JSON array, a string holding one, or comma-separated text.
 fn list(value: &Value) -> Vec<String> {
-    let items = |a: &Vec<Value>| a.iter().map(|x| x.as_str().map(str::to_string).unwrap_or_else(|| x.to_string())).collect();
+    let items = |a: &Vec<Value>| {
+        a.iter()
+            .map(|x| {
+                x.as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| x.to_string())
+            })
+            .collect()
+    };
     match value {
         Value::Array(a) => items(a),
         Value::String(s) => match serde_json::from_str::<Value>(s) {
             Ok(Value::Array(a)) => items(&a),
-            _ => s.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect(),
+            _ => s
+                .split(',')
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .collect(),
         },
         v => vec![v.to_string()],
     }
@@ -144,20 +164,30 @@ fn app_id(apps: &[App], which: &str) -> Result<String, String> {
 fn location(value: &Value, shown: &str) -> Result<OptValue, String> {
     let obj = match value {
         Value::Object(_) => Some(value.clone()),
-        Value::String(s) => serde_json::from_str::<Value>(s).ok().filter(Value::is_object),
+        Value::String(s) => serde_json::from_str::<Value>(s)
+            .ok()
+            .filter(Value::is_object),
         _ => None,
     };
     if let Some(o) = obj {
         let (Some(lat), Some(lon)) = (o["latitude"].as_f64(), o["longitude"].as_f64()) else {
             return Err("a place needs latitude and longitude".into());
         };
-        return Ok(OptValue::Ready(place(o["name"].as_str().unwrap_or(""), lat, lon)?));
+        return Ok(OptValue::Ready(place(
+            o["name"].as_str().unwrap_or(""),
+            lat,
+            lon,
+        )?));
     }
     let parts: Vec<&str> = shown.splitn(3, ',').map(str::trim).collect();
     if let [lat, lon, rest @ ..] = parts.as_slice()
         && let (Ok(lat), Ok(lon)) = (lat.parse::<f64>(), lon.parse::<f64>())
     {
-        return Ok(OptValue::Ready(place(rest.first().copied().unwrap_or(""), lat, lon)?));
+        return Ok(OptValue::Ready(place(
+            rest.first().copied().unwrap_or(""),
+            lat,
+            lon,
+        )?));
     }
     if shown.trim().chars().count() < 2 {
         return Err("give a place name, or lat,lon".into());
@@ -167,14 +197,20 @@ fn location(value: &Value, shown: &str) -> Result<OptValue, String> {
 
 fn place(name: &str, lat: f64, lon: f64) -> Result<Value, String> {
     if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
-        return Err(format!("{lat},{lon} isn't on Earth: latitude is -90 to 90, longitude -180 to 180"));
+        return Err(format!(
+            "{lat},{lon} isn't on Earth: latitude is -90 to 90, longitude -180 to 180"
+        ));
     }
     Ok(json!({ "name": name, "latitude": lat, "longitude": lon }))
 }
 
 /// Choices for a message, quoted: some contain commas.
 fn quoted(choices: &[&str]) -> String {
-    choices.iter().map(|c| format!("“{c}”")).collect::<Vec<_>>().join(", ")
+    choices
+        .iter()
+        .map(|c| format!("“{c}”"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn short(s: &str) -> String {
@@ -191,8 +227,18 @@ mod tests {
         WidgetDef::new("test", "Test", "x")
             .opt(Opt::switch("on", "On", false))
             .opt(Opt::number("n", "N", 5.0, 1.0, 10.0))
-            .opt(Opt::select("mode", "Mode", "a", &[("a", "A"), ("b, c", "B")]))
-            .opt(Opt::multi_select("pick", "Pick", &[], &[("x", "X"), ("y", "Y")]))
+            .opt(Opt::select(
+                "mode",
+                "Mode",
+                "a",
+                &[("a", "A"), ("b, c", "B")],
+            ))
+            .opt(Opt::multi_select(
+                "pick",
+                "Pick",
+                &[],
+                &[("x", "X"), ("y", "Y")],
+            ))
             .opt(Opt::app("appId", "App"))
             .opt(Opt::apps("items", "Apps"))
             .opt(Opt::location("location", "Where"))
@@ -200,7 +246,14 @@ mod tests {
     }
 
     fn app(id: &str, name: &str) -> App {
-        App { id: id.into(), name: name.into(), description: String::new(), icon_url: String::new(), href: String::new(), ping_url: String::new() }
+        App {
+            id: id.into(),
+            name: name.into(),
+            description: String::new(),
+            icon_url: String::new(),
+            href: String::new(),
+            ping_url: String::new(),
+        }
     }
 
     fn ok(key: &str, v: Value) -> Value {
@@ -230,9 +283,21 @@ mod tests {
 
     #[test]
     fn places_by_name_coordinates_or_json() {
-        assert_eq!(ok("location", json!("Lisbon")), json!({ "place": "Lisbon" }));
-        assert_eq!(ok("location", json!("38.7, -9.1, Home"))["name"], json!("Home"));
-        assert_eq!(ok("location", json!({ "name": "X", "latitude": 1, "longitude": 2 }))["latitude"], json!(1.0));
+        assert_eq!(
+            ok("location", json!("Lisbon")),
+            json!({ "place": "Lisbon" })
+        );
+        assert_eq!(
+            ok("location", json!("38.7, -9.1, Home"))["name"],
+            json!("Home")
+        );
+        assert_eq!(
+            ok(
+                "location",
+                json!({ "name": "X", "latitude": 1, "longitude": 2 })
+            )["latitude"],
+            json!(1.0)
+        );
         assert!(err("location", json!("95,0")).contains("isn't on Earth"));
     }
 

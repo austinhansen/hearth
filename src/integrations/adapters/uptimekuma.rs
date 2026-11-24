@@ -22,11 +22,14 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("uptimeKuma", |c| Box::pin(test(c)));
     r.stats.insert("uptimeKuma", |c| Box::pin(stats(c)));
-    r.notifications.insert("uptimeKuma", |c| Box::pin(notifications(c)));
+    r.notifications
+        .insert("uptimeKuma", |c| Box::pin(notifications(c)));
     r.extra.insert(("uptimeKuma", "statusPage"), |c, args| {
         Box::pin(async move {
             let slug = args["statusPageSlug"].as_str().map(str::to_string);
-            Ok(serde_json::to_value(status_page(&c, slug.as_deref()).await?)?)
+            Ok(serde_json::to_value(
+                status_page(&c, slug.as_deref()).await?,
+            )?)
         })
     });
 }
@@ -161,11 +164,15 @@ async fn fetch(c: &Ctx, slug: &str) -> R<(Value, Value)> {
 
 async fn test(c: Ctx) -> R<()> {
     let slug = default_slug(&c);
-    let page: Value = c.json(c.get(&format!("/api/status-page/{}", encode(&slug)))).await?;
+    let page: Value = c
+        .json(c.get(&format!("/api/status-page/{}", encode(&slug))))
+        .await?;
     if !page["publicGroupList"].is_array() {
         return Err(Error::Parse("not an Uptime Kuma status page".into()));
     }
-    let beats: Value = c.json(c.get(&format!("/api/status-page/heartbeat/{}", encode(&slug)))).await?;
+    let beats: Value = c
+        .json(c.get(&format!("/api/status-page/heartbeat/{}", encode(&slug))))
+        .await?;
     if !beats["heartbeatList"].is_object() || !beats["uptimeList"].is_object() {
         return Err(Error::Parse("not an Uptime Kuma heartbeat list".into()));
     }
@@ -173,10 +180,19 @@ async fn test(c: Ctx) -> R<()> {
 }
 
 pub async fn status_page(c: &Ctx, slug: Option<&str>) -> R<StatusPage> {
-    let slug = slug.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).unwrap_or_else(|| default_slug(c));
+    let slug = slug
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| default_slug(c));
     let (page, beats) = fetch(c, &slug).await?;
     let url = c.external_url(&format!("/status/{}", encode(&slug)));
-    map_status_page(&page, &beats, &slug, url, chrono::Utc::now().timestamp_millis())
+    map_status_page(
+        &page,
+        &beats,
+        &slug,
+        url,
+        chrono::Utc::now().timestamp_millis(),
+    )
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
@@ -189,7 +205,12 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
         stat("Pending", s.counts.pending),
         stat("Maintenance", s.counts.maintenance),
         stat("No recent data", s.counts.stale),
-        stat("Average uptime", s.average_uptime24h.map(|u| format!("{u:.2}%")).unwrap_or_else(|| "–".into())),
+        stat(
+            "Average uptime",
+            s.average_uptime24h
+                .map(|u| format!("{u:.2}%"))
+                .unwrap_or_else(|| "–".into()),
+        ),
     ])
 }
 
@@ -202,7 +223,11 @@ async fn notifications(c: Ctx) -> R<Vec<Notification>> {
 /// Uptime Kuma sends "2026-10-17 09:00:00.000" in UTC without an offset.
 pub fn parse_date(v: &Value) -> Option<i64> {
     let s = v.as_str().filter(|s| !s.is_empty())?;
-    let normalized = if s.contains('T') { s.to_string() } else { s.replacen(' ', "T", 1) };
+    let normalized = if s.contains('T') {
+        s.to_string()
+    } else {
+        s.replacen(' ', "T", 1)
+    };
     if let Ok(d) = chrono::DateTime::parse_from_rfc3339(&normalized) {
         return Some(d.timestamp_millis());
     }
@@ -223,17 +248,33 @@ fn status_from_code(code: i64) -> &'static str {
 }
 
 fn trimmed(v: &Value) -> Option<String> {
-    v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+    v.as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 fn int(v: &Value, what: &str) -> R<i64> {
-    v.as_i64().ok_or_else(|| Error::Parse(format!("{what} without a numeric id")))
+    v.as_i64()
+        .ok_or_else(|| Error::Parse(format!("{what} without a numeric id")))
 }
 
-pub fn map_status_page(page: &Value, beats: &Value, slug: &str, url: String, now: i64) -> R<StatusPage> {
-    let groups_raw = page["publicGroupList"].as_array().ok_or_else(|| Error::Parse("no publicGroupList".into()))?;
-    let list = beats["heartbeatList"].as_object().ok_or_else(|| Error::Parse("no heartbeatList".into()))?;
-    let uptimes = beats["uptimeList"].as_object().ok_or_else(|| Error::Parse("no uptimeList".into()))?;
+pub fn map_status_page(
+    page: &Value,
+    beats: &Value,
+    slug: &str,
+    url: String,
+    now: i64,
+) -> R<StatusPage> {
+    let groups_raw = page["publicGroupList"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("no publicGroupList".into()))?;
+    let list = beats["heartbeatList"]
+        .as_object()
+        .ok_or_else(|| Error::Parse("no heartbeatList".into()))?;
+    let uptimes = beats["uptimeList"]
+        .as_object()
+        .ok_or_else(|| Error::Parse("no uptimeList".into()))?;
 
     let mut by_monitor: HashMap<i64, Vec<Heartbeat>> = HashMap::new();
     for (id, list) in list {
@@ -264,10 +305,15 @@ pub fn map_status_page(page: &Value, beats: &Value, slug: &str, url: String, now
             let uptime = uptimes.get(&format!("{id}_24")).and_then(Value::as_f64);
             monitors.push(map_monitor(m, id, heartbeats, uptime, now));
         }
-        groups.push(Group { id: int(&g["id"], "group")?, name: g["name"].as_str().unwrap_or_default().into(), monitors });
+        groups.push(Group {
+            id: int(&g["id"], "group")?,
+            name: g["name"].as_str().unwrap_or_default().into(),
+            monitors,
+        });
     }
 
-    let mut incidents_raw: Vec<&Value> = page["incidents"].as_array().into_iter().flatten().collect();
+    let mut incidents_raw: Vec<&Value> =
+        page["incidents"].as_array().into_iter().flatten().collect();
     if page["incident"].is_object() {
         incidents_raw.push(&page["incident"]);
     }
@@ -303,19 +349,35 @@ pub fn map_status_page(page: &Value, beats: &Value, slug: &str, url: String, now
     })
 }
 
-fn map_monitor(m: &Value, id: i64, heartbeats: Vec<Heartbeat>, uptime: Option<f64>, now: i64) -> Monitor {
+fn map_monitor(
+    m: &Value,
+    id: i64,
+    heartbeats: Vec<Heartbeat>,
+    uptime: Option<f64>,
+    now: i64,
+) -> Monitor {
     let latest = heartbeats.last();
     let within_window = latest.is_some_and(|l| now - l.time <= UPTIME_WINDOW_MS);
     let status = monitor_status(latest, check_interval(&heartbeats), now);
-    let status_since = if status == "stale" { None } else { status_since(&heartbeats) };
-    let cert = if m["validCert"] == true { m["certExpiryDaysRemaining"].as_f64() } else { None };
+    let status_since = if status == "stale" {
+        None
+    } else {
+        status_since(&heartbeats)
+    };
+    let cert = if m["validCert"] == true {
+        m["certExpiryDaysRemaining"].as_f64()
+    } else {
+        None
+    };
     Monitor {
         id,
         name: m["name"].as_str().unwrap_or_default().into(),
         kind: m["type"].as_str().map(str::to_string),
         url: trimmed(&m["url"]),
         status: status.into(),
-        uptime24h: uptime.filter(|_| within_window).map(|u| (u * 100.0).clamp(0.0, 100.0)),
+        uptime24h: uptime
+            .filter(|_| within_window)
+            .map(|u| (u * 100.0).clamp(0.0, 100.0)),
         ping: latest.and_then(|l| l.ping),
         last_check_at: latest.map(|l| l.time),
         status_since,
@@ -335,7 +397,9 @@ fn map_monitor(m: &Value, id: i64, heartbeats: Vec<Heartbeat>, uptime: Option<f6
 }
 
 fn monitor_status(latest: Option<&Heartbeat>, interval: Option<i64>, now: i64) -> &'static str {
-    let Some(latest) = latest else { return "unknown" };
+    let Some(latest) = latest else {
+        return "unknown";
+    };
     let stale_after = match interval {
         None => UPTIME_WINDOW_MS,
         Some(i) => MINIMUM_STALE_AGE_MS.max(i * MISSED_CHECKS_UNTIL_STALE),
@@ -364,11 +428,17 @@ fn check_interval(hb: &[Heartbeat]) -> Option<i64> {
 
 fn status_since(hb: &[Heartbeat]) -> Option<i64> {
     let latest = hb.last()?;
-    (0..hb.len().saturating_sub(1)).rev().find(|&i| hb[i].status != latest.status).map(|i| hb[i + 1].time)
+    (0..hb.len().saturating_sub(1))
+        .rev()
+        .find(|&i| hb[i].status != latest.status)
+        .map(|i| hb[i + 1].time)
 }
 
 fn map_incident(i: &Value) -> R<Incident> {
-    let style = i["style"].as_str().filter(|s| INCIDENT_STYLES.contains(s)).unwrap_or("warning");
+    let style = i["style"]
+        .as_str()
+        .filter(|s| INCIDENT_STYLES.contains(s))
+        .unwrap_or("warning");
     Ok(Incident {
         id: int(&i["id"], "incident")?,
         title: trimmed(&i["title"]).unwrap_or_default(),
@@ -411,7 +481,11 @@ pub fn summarize(monitors: &[Monitor]) -> Summary {
     }
     let active: Vec<&Monitor> = monitors.iter().filter(|m| !inactive(&m.status)).collect();
     let uptimes: Vec<f64> = active.iter().filter_map(|m| m.uptime24h).collect();
-    let average = if uptimes.is_empty() { None } else { Some(uptimes.iter().sum::<f64>() / uptimes.len() as f64) };
+    let average = if uptimes.is_empty() {
+        None
+    } else {
+        Some(uptimes.iter().sum::<f64>() / uptimes.len() as f64)
+    };
     let n = active.len() as u64;
     let overall = if n == 0 {
         "unknown"
@@ -426,7 +500,12 @@ pub fn summarize(monitors: &[Monitor]) -> Summary {
     } else {
         "operational"
     };
-    Summary { total: monitors.len() as u64, counts, average_uptime24h: average, overall_status: overall }
+    Summary {
+        total: monitors.len() as u64,
+        counts,
+        average_uptime24h: average,
+        overall_status: overall,
+    }
 }
 
 // --- notifications -------------------------------------------------------------------------------
@@ -441,7 +520,11 @@ pub fn to_notifications(page: &StatusPage) -> Vec<Notification> {
             Some(Notification {
                 id: format!("incident-{}", i.id),
                 time: ms(time),
-                title: if i.title.is_empty() { page.title.clone() } else { i.title.clone() },
+                title: if i.title.is_empty() {
+                    page.title.clone()
+                } else {
+                    i.title.clone()
+                },
                 body: i.content.clone().unwrap_or_default(),
                 href: Some(page.url.clone()),
             })
@@ -451,7 +534,9 @@ pub fn to_notifications(page: &StatusPage) -> Vec<Notification> {
         if m.status != "down" && m.status != "pending" {
             continue;
         }
-        let Some(time) = m.status_since.or(m.heartbeats.first().map(|h| h.time)) else { continue };
+        let Some(time) = m.status_since.or(m.heartbeats.first().map(|h| h.time)) else {
+            continue;
+        };
         let body = if m.status == "pending" {
             "The service is pending confirmation of an outage."
         } else {
@@ -474,7 +559,10 @@ mod tests {
 
     fn ms(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> i64 {
         use chrono::TimeZone;
-        chrono::Utc.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap().timestamp_millis()
+        chrono::Utc
+            .with_ymd_and_hms(y, mo, d, h, mi, 0)
+            .unwrap()
+            .timestamp_millis()
     }
 
     fn beat(status: i64, time: &str, ping: Option<f64>) -> Value {
@@ -503,17 +591,34 @@ mod tests {
             "uptimeList": { "10_24": 1, "20_24": 0.875 }
         });
         let now = ms(2026, 10, 17, 9, 5);
-        let p = map_status_page(&page, &beats, "homelab", "https://status.example.com/status/homelab".into(), now).unwrap();
+        let p = map_status_page(
+            &page,
+            &beats,
+            "homelab",
+            "https://status.example.com/status/homelab".into(),
+            now,
+        )
+        .unwrap();
         assert_eq!(p.title, "Homelab");
-        assert_eq!(p.incidents, vec![Incident {
-            id: 4,
-            title: "NAS outage".into(),
-            content: Some("Disk replacement in progress".into()),
-            style: "danger".into(),
-            created_at: Some(ms(2026, 10, 17, 8, 0)),
-            updated_at: None,
-        }]);
-        assert_eq!(p.maintenances, vec![Maintenance { id: 2, title: "Router firmware".into(), description: None }]);
+        assert_eq!(
+            p.incidents,
+            vec![Incident {
+                id: 4,
+                title: "NAS outage".into(),
+                content: Some("Disk replacement in progress".into()),
+                style: "danger".into(),
+                created_at: Some(ms(2026, 10, 17, 8, 0)),
+                updated_at: None,
+            }]
+        );
+        assert_eq!(
+            p.maintenances,
+            vec![Maintenance {
+                id: 2,
+                title: "Router firmware".into(),
+                description: None
+            }]
+        );
         let docs = &p.groups[0].monitors[0];
         assert_eq!(docs.status, "up");
         assert_eq!(docs.uptime24h, Some(100.0));
@@ -521,7 +626,14 @@ mod tests {
         assert_eq!(docs.last_check_at, Some(ms(2026, 10, 17, 9, 1)));
         assert_eq!(docs.status_since, None);
         assert_eq!(docs.certificate_days_remaining, Some(41.0));
-        assert_eq!(docs.tags, vec![Tag { name: "web".into(), color: Some("#2563eb".into()), value: None }]);
+        assert_eq!(
+            docs.tags,
+            vec![Tag {
+                name: "web".into(),
+                color: Some("#2563eb".into()),
+                value: None
+            }]
+        );
         let nas = &p.groups[0].monitors[1];
         assert_eq!(nas.status, "down");
         assert_eq!(nas.uptime24h, Some(87.5));
@@ -567,12 +679,31 @@ mod tests {
             },
             "uptimeList": { "1_24": 0.5, "3_24": 0, "4_24": 0 }
         });
-        let p = map_status_page(&page, &beats, "default", String::new(), ms(2024, 1, 1, 12, 0)).unwrap();
+        let p = map_status_page(
+            &page,
+            &beats,
+            "default",
+            String::new(),
+            ms(2024, 1, 1, 12, 0),
+        )
+        .unwrap();
         assert_eq!(p.title, "default");
         assert_eq!(p.incidents[0].style, "info");
         assert_eq!(p.incidents[0].created_at, Some(ms(2024, 1, 1, 10, 0)));
-        let got: Vec<_> = p.groups[0].monitors.iter().map(|m| (m.status.as_str(), m.uptime24h)).collect();
-        assert_eq!(got, vec![("pending", Some(50.0)), ("maintenance", None), ("unknown", None), ("stale", None)]);
+        let got: Vec<_> = p.groups[0]
+            .monitors
+            .iter()
+            .map(|m| (m.status.as_str(), m.uptime24h))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("pending", Some(50.0)),
+                ("maintenance", None),
+                ("unknown", None),
+                ("stale", None)
+            ]
+        );
     }
 
     #[test]
@@ -580,7 +711,10 @@ mod tests {
         let every_minute = |h: u32, m: u32| -> Value {
             (0..5)
                 .map(|i| {
-                    let t = chrono::DateTime::from_timestamp_millis(ms(2026, 10, 17, h, m) - (4 - i) * 60_000).unwrap();
+                    let t = chrono::DateTime::from_timestamp_millis(
+                        ms(2026, 10, 17, h, m) - (4 - i) * 60_000,
+                    )
+                    .unwrap();
                     beat(1, &t.to_rfc3339(), None)
                 })
                 .collect()
@@ -598,17 +732,52 @@ mod tests {
             },
             "uptimeList": { "1_24": 1, "2_24": 0.99, "3_24": 0, "4_24": 1, "5_24": 1 }
         });
-        let p = map_status_page(&page, &beats, "default", String::new(), ms(2026, 10, 17, 9, 5)).unwrap();
-        let got: Vec<_> = p.groups[0].monitors.iter().map(|m| (m.status.as_str(), m.uptime24h)).collect();
-        assert_eq!(got, vec![("up", Some(100.0)), ("stale", Some(99.0)), ("down", Some(0.0)), ("up", Some(100.0)), ("stale", None)]);
+        let p = map_status_page(
+            &page,
+            &beats,
+            "default",
+            String::new(),
+            ms(2026, 10, 17, 9, 5),
+        )
+        .unwrap();
+        let got: Vec<_> = p.groups[0]
+            .monitors
+            .iter()
+            .map(|m| (m.status.as_str(), m.uptime24h))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("up", Some(100.0)),
+                ("stale", Some(99.0)),
+                ("down", Some(0.0)),
+                ("up", Some(100.0)),
+                ("stale", None)
+            ]
+        );
 
         let many: Vec<Value> = (0..100)
             .rev()
-            .map(|i| beat(1, &chrono::DateTime::from_timestamp_millis(ms(2026, 1, 1, 0, 0) + i * 60_000).unwrap().to_rfc3339(), Some(i as f64)))
+            .map(|i| {
+                beat(
+                    1,
+                    &chrono::DateTime::from_timestamp_millis(ms(2026, 1, 1, 0, 0) + i * 60_000)
+                        .unwrap()
+                        .to_rfc3339(),
+                    Some(i as f64),
+                )
+            })
             .collect();
         let page = json!({ "publicGroupList": [{ "id": 1, "name": "G", "monitorList": [{ "id": 7, "name": "Busy" }] }] });
         let beats = json!({ "heartbeatList": { "7": many }, "uptimeList": {} });
-        let p = map_status_page(&page, &beats, "default", String::new(), ms(2026, 1, 1, 2, 0)).unwrap();
+        let p = map_status_page(
+            &page,
+            &beats,
+            "default",
+            String::new(),
+            ms(2026, 1, 1, 2, 0),
+        )
+        .unwrap();
         let hb = &p.groups[0].monitors[0].heartbeats;
         assert_eq!(hb.len(), 50);
         assert_eq!(hb[0].time, ms(2026, 1, 1, 0, 50));

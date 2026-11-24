@@ -22,22 +22,36 @@ pub fn register(r: &mut Registry) {
                 Opt::switch("showMissingEpisodes", "Show missing episodes", true)
                     .help("Display the number of episodes with missing subtitles"),
             )
-            .opt(Opt::switch("showMissingMovies", "Show missing movies", true).help("Display the number of movies with missing subtitles"))
+            .opt(
+                Opt::switch("showMissingMovies", "Show missing movies", true)
+                    .help("Display the number of movies with missing subtitles"),
+            )
             .opt(
                 Opt::switch("showProviderIssues", "Show provider issues", true)
                     .help("Display the number of subtitle providers with issues"),
             )
-            .opt(Opt::switch("showHealthIssues", "Show health issues", true).help("Display the number of Bazarr health issues")),
+            .opt(
+                Opt::switch("showHealthIssues", "Show health issues", true)
+                    .help("Display the number of Bazarr health issues"),
+            ),
     );
     r.data.insert("bazarr", |c| Box::pin(data(c)));
 }
 
 /// The badges of the (single) attached Bazarr: `{ integration, data | error }`, or null.
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    let Some(a) = c.integrations.first() else { return Ok(Value::Null) };
+    let Some(a) = c.integrations.first() else {
+        return Ok(Value::Null);
+    };
     let integration = json!({ "id": a.id, "name": a.name, "kind": a.kind, "interact": a.interact });
-    let Some(f) = REGISTRY.extra.get(&("bazarr", "badges")).filter(|_| a.kind == "bazarr") else {
-        return Ok(json!({ "integration": integration, "error": "This integration can't show this widget." }));
+    let Some(f) = REGISTRY
+        .extra
+        .get(&("bazarr", "badges"))
+        .filter(|_| a.kind == "bazarr")
+    else {
+        return Ok(
+            json!({ "integration": integration, "error": "This integration can't show this widget." }),
+        );
     };
     let key = format!("{}:bazarr:badges", a.id);
     match integrations::cached(key, Duration::from_secs(60), f(a.ctx.clone(), Value::Null)).await {

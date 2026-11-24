@@ -14,8 +14,16 @@ pub fn register(r: &mut Registry) {
         WidgetDef::new("notebook", "Notebook", "notes")
             .describe("Notes in Markdown, with checklists.")
             .size(2, 2)
-            .opt(Opt::switch("showToolbar", "Show the formatting toolbar", true))
-            .opt(Opt::switch("allowReadOnlyCheck", "Let viewers tick checkboxes", true))
+            .opt(Opt::switch(
+                "showToolbar",
+                "Show the formatting toolbar",
+                true,
+            ))
+            .opt(Opt::switch(
+                "allowReadOnlyCheck",
+                "Let viewers tick checkboxes",
+                true,
+            ))
             .opt(Opt::textarea("content", "Text", "")),
     );
     r.actions.insert("notebook", |c, p| Box::pin(save(c, p)));
@@ -23,17 +31,23 @@ pub fn register(r: &mut Registry) {
 
 /// Save new text (or ticked checkboxes) without opening the board editor.
 async fn save(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
-    let content = p["content"].as_str().ok_or("Send the new text as content.")?;
+    let content = p["content"]
+        .as_str()
+        .ok_or("Send the new text as content.")?;
     let checkbox_only = p["checkboxOnly"].as_bool().unwrap_or(false);
     let allowed = c.board_access >= Access::Modify
-        || (checkbox_only && c.opt_bool("allowReadOnlyCheck") && same_but_checkboxes(c.opt_str("content"), content));
+        || (checkbox_only
+            && c.opt_bool("allowReadOnlyCheck")
+            && same_but_checkboxes(c.opt_str("content"), content));
     if !allowed {
         return Err("You can't change this board.".into());
     }
     let id = c.item_id.as_deref().ok_or("Save the board first.")?;
     let mut options = c.options.clone();
     options["content"] = json!(content.chars().take(100_000).collect::<String>());
-    boards::set_item_options(&c.st.pool, id, &options).await.map_err(|e| e.to_string())?;
+    boards::set_item_options(&c.st.pool, id, &options)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(json!({ "ok": true }))
 }
 

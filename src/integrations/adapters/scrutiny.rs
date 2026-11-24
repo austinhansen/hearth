@@ -7,12 +7,17 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("scrutiny", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("scrutiny", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("scrutiny", |c| Box::pin(stats(c)));
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let (summary, settings) = tokio::try_join!(c.json::<Value>(c.get("/api/summary")), c.json::<Value>(c.get("/api/settings")))?;
+    let (summary, settings) = tokio::try_join!(
+        c.json::<Value>(c.get("/api/summary")),
+        c.json::<Value>(c.get("/api/settings"))
+    )?;
     map(&summary, &settings)
 }
 
@@ -24,7 +29,9 @@ fn map(summary: &Value, settings: &Value) -> R<Vec<Stat>> {
     let threshold = settings["settings"]["metrics"]["status_threshold"]
         .as_i64()
         .ok_or_else(|| Error::Parse("no status threshold".into()))?;
-    let devices = summary["data"]["summary"].as_object().ok_or_else(|| Error::Parse("no device summary".into()))?;
+    let devices = summary["data"]["summary"]
+        .as_object()
+        .ok_or_else(|| Error::Parse("no device summary".into()))?;
     let statuses: Vec<i64> = devices
         .values()
         .filter(|d| d["device"]["archived"] != true)
@@ -32,9 +39,18 @@ fn map(summary: &Value, settings: &Value) -> R<Vec<Stat>> {
         .collect();
     let failed = statuses
         .iter()
-        .filter(|&&s| if threshold == FAILED_BOTH { s > PASSED && s <= FAILED_BOTH } else { s == threshold || s == FAILED_BOTH })
+        .filter(|&&s| {
+            if threshold == FAILED_BOTH {
+                s > PASSED && s <= FAILED_BOTH
+            } else {
+                s == threshold || s == FAILED_BOTH
+            }
+        })
         .count();
-    let unknown = statuses.iter().filter(|&&s| !(PASSED..=FAILED_BOTH).contains(&s)).count();
+    let unknown = statuses
+        .iter()
+        .filter(|&&s| !(PASSED..=FAILED_BOTH).contains(&s))
+        .count();
     let passed = statuses.len().saturating_sub(failed + unknown);
     Ok(vec![
         stat("Passed devices", thousands(passed as f64)),
@@ -59,11 +75,14 @@ mod tests {
             "f": { "device": { "archived": false, "device_status": 9 } }
         }}});
         let vals = |t: i64| {
-            map(&summary, &json!({ "settings": { "metrics": { "status_threshold": t } } }))
-                .unwrap()
-                .into_iter()
-                .map(|s| s.value)
-                .collect::<Vec<_>>()
+            map(
+                &summary,
+                &json!({ "settings": { "metrics": { "status_threshold": t } } }),
+            )
+            .unwrap()
+            .into_iter()
+            .map(|s| s.value)
+            .collect::<Vec<_>>()
         };
         assert_eq!(vals(3), ["1", "3", "1"]);
         assert_eq!(vals(1), ["2", "2", "1"]);

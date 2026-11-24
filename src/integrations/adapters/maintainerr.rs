@@ -8,7 +8,9 @@ use super::util::{bytes, num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("maintainerr", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("maintainerr", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("maintainerr", |c| Box::pin(stats(c)));
 }
 
@@ -19,13 +21,18 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
 fn map(v: &Value) -> R<Vec<Stat>> {
     let t = &v["cleanupTotals"];
     if !t["itemsHandled"].is_number() || !v["collectionSummary"]["activeSizeBytes"].is_number() {
-        return Err(Error::Parse("expected cleanupTotals and collectionSummary".into()));
+        return Err(Error::Parse(
+            "expected cleanupTotals and collectionSummary".into(),
+        ));
     }
     Ok(vec![
         stat("Items handled", thousands(num(&t["itemsHandled"]))),
         stat("Episodes handled", thousands(num(&t["episodesHandled"]))),
         stat("Movies handled", thousands(num(&t["moviesHandled"]))),
-        stat("Reclaimable storage", bytes(num(&v["collectionSummary"]["activeSizeBytes"]))),
+        stat(
+            "Reclaimable storage",
+            bytes(num(&v["collectionSummary"]["activeSizeBytes"])),
+        ),
     ])
 }
 

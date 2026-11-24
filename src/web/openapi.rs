@@ -41,50 +41,202 @@ fn ops() -> Vec<Op> {
     let name_only = json!({ "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } });
     vec![
         ("get", "/api", "Where to start", None),
-        ("get", "/api/me", "Who the token belongs to, and their permissions", None),
+        (
+            "get",
+            "/api/me",
+            "Who the token belongs to, and their permissions",
+            None,
+        ),
         // boards
-        ("get", "/api/boards", "Boards you can see, with your access to each", None),
-        ("post", "/api/boards", "Make a new, empty board", Some(name_public.clone())),
-        ("get", "/api/boards/{board}", "A board's settings, sections and items, and the scenes it can use", None),
-        ("patch", "/api/boards/{board}", "Rename a board, make it public or private, or change some of its appearance", Some(r("BoardPatch"))),
-        ("delete", "/api/boards/{board}", "Delete a board and everything on it", None),
-        ("post", "/api/boards/{board}/duplicate", "Copy a board, with everything on it, under a new name", Some(name_only)),
-        ("post", "/api/boards/{board}/home", "Make this board your home board (what / opens for you)", None),
+        (
+            "get",
+            "/api/boards",
+            "Boards you can see, with your access to each",
+            None,
+        ),
+        (
+            "post",
+            "/api/boards",
+            "Make a new, empty board",
+            Some(name_public.clone()),
+        ),
+        (
+            "get",
+            "/api/boards/{board}",
+            "A board's settings, sections and items, and the scenes it can use",
+            None,
+        ),
+        (
+            "patch",
+            "/api/boards/{board}",
+            "Rename a board, make it public or private, or change some of its appearance",
+            Some(r("BoardPatch")),
+        ),
+        (
+            "delete",
+            "/api/boards/{board}",
+            "Delete a board and everything on it",
+            None,
+        ),
+        (
+            "post",
+            "/api/boards/{board}/duplicate",
+            "Copy a board, with everything on it, under a new name",
+            Some(name_only),
+        ),
+        (
+            "post",
+            "/api/boards/{board}/home",
+            "Make this board your home board (what / opens for you)",
+            None,
+        ),
         // sections
-        ("get", "/api/boards/{board}/sections", "A board's sections, top first. The first is untitled; the rest are named categories.", None),
-        ("post", "/api/boards/{board}/sections", "Add a named category at the bottom", Some(r("SectionInput"))),
-        ("patch", "/api/boards/{board}/sections/{section}", "Rename a category, or collapse or expand it", Some(r("SectionInput"))),
-        ("delete", "/api/boards/{board}/sections/{section}", "Remove a category. Its items move to the bottom of the top section, or with ?items=delete go with it.", None),
+        (
+            "get",
+            "/api/boards/{board}/sections",
+            "A board's sections, top first. The first is untitled; the rest are named categories.",
+            None,
+        ),
+        (
+            "post",
+            "/api/boards/{board}/sections",
+            "Add a named category at the bottom",
+            Some(r("SectionInput")),
+        ),
+        (
+            "patch",
+            "/api/boards/{board}/sections/{section}",
+            "Rename a category, or collapse or expand it",
+            Some(r("SectionInput")),
+        ),
+        (
+            "delete",
+            "/api/boards/{board}/sections/{section}",
+            "Remove a category. Its items move to the bottom of the top section, or with ?items=delete go with it.",
+            None,
+        ),
         // items
         ("get", "/api/boards/{board}/items", "Items on a board", None),
-        ("post", "/api/boards/{board}/items", "Add an item. Size defaults to the widget's; position to the first free spot.", Some(r("ItemInput"))),
+        (
+            "post",
+            "/api/boards/{board}/items",
+            "Add an item. Size defaults to the widget's; position to the first free spot.",
+            Some(r("ItemInput")),
+        ),
         ("get", "/api/boards/{board}/items/{item}", "One item", None),
-        ("patch", "/api/boards/{board}/items/{item}", "Change an item: only what you send changes", Some(r("ItemInput"))),
-        ("delete", "/api/boards/{board}/items/{item}", "Remove an item", None),
-        ("get", "/api/items/{item}/data", "What an item shows right now (its widget's data), to check it works", None),
+        (
+            "patch",
+            "/api/boards/{board}/items/{item}",
+            "Change an item: only what you send changes",
+            Some(r("ItemInput")),
+        ),
+        (
+            "delete",
+            "/api/boards/{board}/items/{item}",
+            "Remove an item",
+            None,
+        ),
+        (
+            "get",
+            "/api/items/{item}/data",
+            "What an item shows right now (its widget's data), to check it works",
+            None,
+        ),
         // widgets
-        ("get", "/api/widgets", "Every kind of item, briefly. ?q= narrows it down.", None),
-        ("get", "/api/widgets/{kind}", "One kind of item: its options (type, default, choices, range), sizes, how to write each kind of value, and the integrations you could attach", None),
+        (
+            "get",
+            "/api/widgets",
+            "Every kind of item, briefly. ?q= narrows it down.",
+            None,
+        ),
+        (
+            "get",
+            "/api/widgets/{kind}",
+            "One kind of item: its options (type, default, choices, range), sizes, how to write each kind of value, and the integrations you could attach",
+            None,
+        ),
         // apps
-        ("get", "/api/apps", "App links in the catalogue (app and bookmark items point at these)", None),
+        (
+            "get",
+            "/api/apps",
+            "App links in the catalogue (app and bookmark items point at these)",
+            None,
+        ),
         ("post", "/api/apps", "Add an app link", Some(r("AppInput"))),
-        ("patch", "/api/apps/{app}", "Change an app: only what you send changes", Some(r("AppInput"))),
+        (
+            "patch",
+            "/api/apps/{app}",
+            "Change an app: only what you send changes",
+            Some(r("AppInput")),
+        ),
         ("delete", "/api/apps/{app}", "Remove an app", None),
         // integrations
-        ("get", "/api/integration-kinds", "Kinds of service Hearth connects to. ?q= narrows it down.", None),
-        ("get", "/api/integration-kinds/{kind}", "One kind: the secrets it needs, its usual port, and the widgets that show it", None),
+        (
+            "get",
+            "/api/integration-kinds",
+            "Kinds of service Hearth connects to. ?q= narrows it down.",
+            None,
+        ),
+        (
+            "get",
+            "/api/integration-kinds/{kind}",
+            "One kind: the secrets it needs, its usual port, and the widgets that show it",
+            None,
+        ),
         ("get", "/api/integrations", "Integrations you can see", None),
-        ("post", "/api/integrations", "Add an integration. With \"test\": true, nothing is saved unless it connects.", Some(r("IntegrationInput"))),
-        ("get", "/api/integrations/{integration}", "An integration's settings. Secrets show only for public kinds (usernames); others are null when saved.", None),
-        ("patch", "/api/integrations/{integration}", "Change an integration: only what you send changes. With \"test\": true, nothing changes unless it connects.", Some(r("IntegrationPatch"))),
-        ("post", "/api/integrations/{integration}/test", "Check Hearth can reach a saved integration", None),
-        ("delete", "/api/integrations/{integration}", "Remove an integration", None),
+        (
+            "post",
+            "/api/integrations",
+            "Add an integration. With \"test\": true, nothing is saved unless it connects.",
+            Some(r("IntegrationInput")),
+        ),
+        (
+            "get",
+            "/api/integrations/{integration}",
+            "An integration's settings. Secrets show only for public kinds (usernames); others are null when saved.",
+            None,
+        ),
+        (
+            "patch",
+            "/api/integrations/{integration}",
+            "Change an integration: only what you send changes. With \"test\": true, nothing changes unless it connects.",
+            Some(r("IntegrationPatch")),
+        ),
+        (
+            "post",
+            "/api/integrations/{integration}/test",
+            "Check Hearth can reach a saved integration",
+            None,
+        ),
+        (
+            "delete",
+            "/api/integrations/{integration}",
+            "Remove an integration",
+            None,
+        ),
         // tokens
         ("get", "/api/tokens", "Your API tokens", None),
-        ("post", "/api/tokens", "Make an API token. It's shown only in this answer.", Some(json!({ "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "description": "What it's for" } } }))),
-        ("delete", "/api/tokens/{token}", "Revoke one of your API tokens", None),
+        (
+            "post",
+            "/api/tokens",
+            "Make an API token. It's shown only in this answer.",
+            Some(
+                json!({ "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "description": "What it's for" } } }),
+            ),
+        ),
+        (
+            "delete",
+            "/api/tokens/{token}",
+            "Revoke one of your API tokens",
+            None,
+        ),
         // the rest
-        ("get", "/api/manage", "Everything the Manage pages show: boards, apps, integrations, search engines, server settings, and for administrators users and groups", None),
+        (
+            "get",
+            "/api/manage",
+            "Everything the Manage pages show: boards, apps, integrations, search engines, server settings, and for administrators users and groups",
+            None,
+        ),
     ]
 }
 
@@ -224,7 +376,11 @@ mod tests {
         let (state, dir) = crate::web::test_state().await;
         let app = router(state);
         for (method, path, _, _) in ops() {
-            let uri: String = path.split('/').map(|s| if s.starts_with('{') { "x" } else { s }).collect::<Vec<_>>().join("/");
+            let uri: String = path
+                .split('/')
+                .map(|s| if s.starts_with('{') { "x" } else { s })
+                .collect::<Vec<_>>()
+                .join("/");
             let req = Request::builder()
                 .method(method.to_uppercase().as_str())
                 .uri(&uri)
@@ -233,8 +389,15 @@ mod tests {
                 .body(Body::from("{}"))
                 .unwrap();
             let res = app.clone().oneshot(req).await.unwrap();
-            let json = res.headers().get(header::CONTENT_TYPE).is_some_and(|v| v.to_str().unwrap_or("").contains("json"));
-            assert!(json && res.status() != 405, "{method} {path} isn't a route (got {})", res.status());
+            let json = res
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .is_some_and(|v| v.to_str().unwrap_or("").contains("json"));
+            assert!(
+                json && res.status() != 405,
+                "{method} {path} isn't a route (got {})",
+                res.status()
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

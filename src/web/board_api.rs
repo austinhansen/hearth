@@ -19,8 +19,8 @@ use super::{ApiError, ApiResult, AppState, Body, Shared, bad, forbidden, need, n
 use crate::auth::{self, Viewer};
 use crate::boards::{self, Appearance, BoardRow, Content, Grant};
 use crate::integrations::{self, Context, store};
-use crate::permissions::Access;
 use crate::people;
+use crate::permissions::Access;
 use crate::widgets::{self, Attached, WidgetCtx};
 
 #[derive(Serialize)]
@@ -30,10 +30,17 @@ pub struct Created {
 }
 
 /// The board (by id or name), if the viewer has at least `level` on it.
-pub async fn board_for(st: &AppState, v: &Viewer, id: &str, level: Access) -> Result<(BoardRow, Access), ApiError> {
+pub async fn board_for(
+    st: &AppState,
+    v: &Viewer,
+    id: &str,
+    level: Access,
+) -> Result<(BoardRow, Access), ApiError> {
     let b = match boards::by_id(&st.pool, id).await? {
         Some(b) => b,
-        None => boards::by_name(&st.pool, id).await?.ok_or_else(|| not_found("board"))?,
+        None => boards::by_name(&st.pool, id)
+            .await?
+            .ok_or_else(|| not_found("board"))?,
     };
     match auth::board_access(&st.pool, v, &b.id, b.is_public, b.creator_id.as_deref()).await? {
         Some(a) if a >= level => Ok((b, a)),
@@ -49,22 +56,38 @@ pub struct NameInput {
     public: bool,
 }
 
-pub async fn create(State(st): Shared, viewer: Viewer, Body(i): Body<NameInput>) -> ApiResult<Created> {
+pub async fn create(
+    State(st): Shared,
+    viewer: Viewer,
+    Body(i): Body<NameInput>,
+) -> ApiResult<Created> {
     need(&viewer, "board-create")?;
     let name = boards::valid_name(&i.name).map_err(bad)?;
     let id = boards::create(&st.pool, &name, i.public, viewer.id()).await?;
     Ok(Json(Created { id, name }))
 }
 
-pub async fn duplicate(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(i): Body<NameInput>) -> ApiResult<Created> {
+pub async fn duplicate(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(id): Path<String>,
+    Body(i): Body<NameInput>,
+) -> ApiResult<Created> {
     need(&viewer, "board-create")?;
     let (b, _) = board_for(&st, &viewer, &id, Access::View).await?;
     let name = boards::valid_name(&i.name).map_err(bad)?;
-    let new_id = boards::duplicate(&st.pool, &b.id, &name, viewer.id()).await?.ok_or_else(|| not_found("board"))?;
+    let new_id = boards::duplicate(&st.pool, &b.id, &name, viewer.id())
+        .await?
+        .ok_or_else(|| not_found("board"))?;
     Ok(Json(Created { id: new_id, name }))
 }
 
-pub async fn rename(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(i): Body<NameInput>) -> ApiResult<()> {
+pub async fn rename(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(id): Path<String>,
+    Body(i): Body<NameInput>,
+) -> ApiResult<()> {
     let (b, _) = board_for(&st, &viewer, &id, Access::Full).await?;
     boards::rename(&st.pool, &b.id, &boards::valid_name(&i.name).map_err(bad)?).await?;
     Ok(Json(()))
@@ -75,13 +98,23 @@ pub struct Visibility {
     public: bool,
 }
 
-pub async fn set_visibility(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(v): Body<Visibility>) -> ApiResult<()> {
+pub async fn set_visibility(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(id): Path<String>,
+    Body(v): Body<Visibility>,
+) -> ApiResult<()> {
     let (b, _) = board_for(&st, &viewer, &id, Access::Full).await?;
     boards::set_public(&st.pool, &b.id, v.public).await?;
     Ok(Json(()))
 }
 
-pub async fn save_appearance(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(a): Body<Appearance>) -> ApiResult<Appearance> {
+pub async fn save_appearance(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(id): Path<String>,
+    Body(a): Body<Appearance>,
+) -> ApiResult<Appearance> {
     let (b, _) = board_for(&st, &viewer, &id, Access::Modify).await?;
     let a = a.normalized();
     boards::save_appearance(&st.pool, &b.id, &a).await?;
@@ -94,12 +127,23 @@ pub async fn delete(State(st): Shared, viewer: Viewer, Path(id): Path<String>) -
     Ok(Json(()))
 }
 
-pub async fn grants(State(st): Shared, viewer: Viewer, Path(id): Path<String>) -> ApiResult<Vec<Grant>> {
+pub async fn grants(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(id): Path<String>,
+) -> ApiResult<Vec<Grant>> {
     let (b, _) = board_for(&st, &viewer, &id, Access::Full).await?;
-    Ok(Json(boards::grants(&st.pool, "board_permissions", "board_id", &b.id).await?))
+    Ok(Json(
+        boards::grants(&st.pool, "board_permissions", "board_id", &b.id).await?,
+    ))
 }
 
-pub async fn set_grants(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(g): Body<Vec<Grant>>) -> ApiResult<()> {
+pub async fn set_grants(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(id): Path<String>,
+    Body(g): Body<Vec<Grant>>,
+) -> ApiResult<()> {
     let (b, _) = board_for(&st, &viewer, &id, Access::Full).await?;
     let g = clean_grants(g, &["view", "modify", "full"])?;
     boards::set_grants(&st.pool, "board_permissions", "board_id", &b.id, &g).await?;
@@ -115,25 +159,41 @@ pub async fn set_home(State(st): Shared, viewer: Viewer, Path(id): Path<String>)
 }
 
 /// Integrations the viewer may attach to items.
-pub async fn usable_integrations(st: &AppState, v: &Viewer) -> Result<Vec<store::IntegrationRow>, ApiError> {
+pub async fn usable_integrations(
+    st: &AppState,
+    v: &Viewer,
+) -> Result<Vec<store::IntegrationRow>, ApiError> {
     let mut out = Vec::new();
     for i in store::list(&st.pool).await? {
-        if auth::integration_access(&st.pool, v, &i.id).await?.is_some() {
+        if auth::integration_access(&st.pool, v, &i.id)
+            .await?
+            .is_some()
+        {
             out.push(i);
         }
     }
     Ok(out)
 }
 
-pub async fn save_content(State(st): Shared, viewer: Viewer, Path(id): Path<String>, Body(c): Body<Content>) -> ApiResult<Content> {
+pub async fn save_content(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(id): Path<String>,
+    Body(c): Body<Content>,
+) -> ApiResult<Content> {
     let (b, _) = board_for(&st, &viewer, &id, Access::Modify).await?;
     let id = b.id.clone();
     if boards::uses_foreign_ids(&st.pool, &id, &c).await? {
         return Err(bad("Some items belong to another board. Reload the page."));
     }
     let previous = boards::content(&st.pool, &id).await?;
-    let may_use: HashSet<String> = usable_integrations(&st, &viewer).await?.into_iter().map(|i| i.id).collect();
-    let c = boards::validate_content(c, b.appearance().column_count, &previous, &may_use).map_err(bad)?;
+    let may_use: HashSet<String> = usable_integrations(&st, &viewer)
+        .await?
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    let c = boards::validate_content(c, b.appearance().column_count, &previous, &may_use)
+        .map_err(bad)?;
     boards::save_content(&st.pool, &id, &c).await?;
     Ok(Json(c))
 }
@@ -144,14 +204,19 @@ pub async fn save_content(State(st): Shared, viewer: Viewer, Path(id): Path<Stri
 async fn attach(st: &AppState, v: &Viewer, ids: &[String]) -> Result<Vec<Attached>, ApiError> {
     let mut out = Vec::new();
     for id in ids {
-        let Some(integ) = store::load(&st.pool, &st.secrets, id).await? else { continue };
+        let Some(integ) = store::load(&st.pool, &st.secrets, id).await? else {
+            continue;
+        };
         let access = auth::integration_access(&st.pool, v, id).await?;
         out.push(Attached {
             id: integ.id.clone(),
             name: integ.name.clone(),
             kind: integ.kind.clone(),
             interact: access.is_some_and(|a| a >= Access::Modify),
-            ctx: Arc::new(Context { integ, client: st.client.clone() }),
+            ctx: Arc::new(Context {
+                integ,
+                client: st.client.clone(),
+            }),
         });
     }
     Ok(out)
@@ -166,13 +231,24 @@ async fn run_data(ctx: WidgetCtx, kind: &str) -> ApiResult<DataOut> {
     let Some(f) = widgets::REGISTRY.data.get(kind) else {
         return Ok(Json(DataOut { data: Value::Null }));
     };
-    f(Arc::new(ctx)).await.map(|data| Json(DataOut { data })).map_err(|e| ApiError(StatusCode::BAD_GATEWAY, e))
+    f(Arc::new(ctx))
+        .await
+        .map(|data| Json(DataOut { data }))
+        .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, e))
 }
 
-pub async fn item_data(State(st): Shared, viewer: Viewer, Path(item_id): Path<String>) -> ApiResult<DataOut> {
-    let (board_id, item) = boards::item(&st.pool, &item_id).await?.ok_or_else(|| not_found("item"))?;
+pub async fn item_data(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(item_id): Path<String>,
+) -> ApiResult<DataOut> {
+    let (board_id, item) = boards::item(&st.pool, &item_id)
+        .await?
+        .ok_or_else(|| not_found("item"))?;
     let (_, access) = board_for(&st, &viewer, &board_id, Access::View).await?;
-    let def = widgets::REGISTRY.def(&item.kind).ok_or_else(|| bad("Unknown widget."))?;
+    let def = widgets::REGISTRY
+        .def(&item.kind)
+        .ok_or_else(|| bad("Unknown widget."))?;
     let ctx = WidgetCtx {
         integrations: attach(&st, &viewer, &item.integration_ids).await?,
         options: def.resolve_options(&item.options),
@@ -187,16 +263,24 @@ pub async fn item_data(State(st): Shared, viewer: Viewer, Path(item_id): Path<St
 
 /// The weather for a board's header: the weather widget's data, from the board's header
 /// weather settings. Anyone who may view the board may ask.
-pub async fn header_weather(State(st): Shared, viewer: Viewer, Path(board_id): Path<String>) -> ApiResult<DataOut> {
+pub async fn header_weather(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(board_id): Path<String>,
+) -> ApiResult<DataOut> {
     let (b, access) = board_for(&st, &viewer, &board_id, Access::View).await?;
     let a = b.appearance();
     if a.header_weather == "off" {
         return Err(bad("This board doesn't show weather in its header."));
     }
     if !a.header_weather_options["location"].is_object() {
-        return Err(bad("Choose a place for the header's weather in Board settings → Layout."));
+        return Err(bad(
+            "Choose a place for the header's weather in Board settings → Layout.",
+        ));
     }
-    let def = widgets::REGISTRY.def("weather").ok_or_else(|| bad("Unknown widget."))?;
+    let def = widgets::REGISTRY
+        .def("weather")
+        .ok_or_else(|| bad("Unknown widget."))?;
     let ctx = WidgetCtx {
         integrations: Vec::new(),
         options: def.resolve_options(&a.header_weather_options),
@@ -220,15 +304,25 @@ pub struct PreviewInput {
 }
 
 /// Data for an item being edited and not saved yet.
-pub async fn preview(State(st): Shared, viewer: Viewer, Path(board_id): Path<String>, Body(p): Body<PreviewInput>) -> ApiResult<DataOut> {
+pub async fn preview(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(board_id): Path<String>,
+    Body(p): Body<PreviewInput>,
+) -> ApiResult<DataOut> {
     let (b, access) = board_for(&st, &viewer, &board_id, Access::Modify).await?;
     let board_id = b.id;
     for id in &p.integration_ids {
-        if auth::integration_access(&st.pool, &viewer, id).await?.is_none() {
+        if auth::integration_access(&st.pool, &viewer, id)
+            .await?
+            .is_none()
+        {
             return Err(forbidden());
         }
     }
-    let def = widgets::REGISTRY.def(&p.kind).ok_or_else(|| bad("Unknown widget."))?;
+    let def = widgets::REGISTRY
+        .def(&p.kind)
+        .ok_or_else(|| bad("Unknown widget."))?;
     let ctx = WidgetCtx {
         integrations: attach(&st, &viewer, &p.integration_ids).await?,
         options: def.resolve_options(&p.options),
@@ -241,11 +335,23 @@ pub async fn preview(State(st): Shared, viewer: Viewer, Path(board_id): Path<Str
     run_data(ctx, &p.kind).await
 }
 
-pub async fn item_action(State(st): Shared, viewer: Viewer, Path(item_id): Path<String>, Body(payload): Body<Value>) -> ApiResult<Value> {
-    let (board_id, item) = boards::item(&st.pool, &item_id).await?.ok_or_else(|| not_found("item"))?;
+pub async fn item_action(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(item_id): Path<String>,
+    Body(payload): Body<Value>,
+) -> ApiResult<Value> {
+    let (board_id, item) = boards::item(&st.pool, &item_id)
+        .await?
+        .ok_or_else(|| not_found("item"))?;
     let (_, access) = board_for(&st, &viewer, &board_id, Access::View).await?;
-    let def = widgets::REGISTRY.def(&item.kind).ok_or_else(|| bad("Unknown widget."))?;
-    let f = widgets::REGISTRY.actions.get(item.kind.as_str()).ok_or_else(|| bad("This widget has no actions."))?;
+    let def = widgets::REGISTRY
+        .def(&item.kind)
+        .ok_or_else(|| bad("Unknown widget."))?;
+    let f = widgets::REGISTRY
+        .actions
+        .get(item.kind.as_str())
+        .ok_or_else(|| bad("This widget has no actions."))?;
     let ctx = WidgetCtx {
         integrations: attach(&st, &viewer, &item.integration_ids).await?,
         options: def.resolve_options(&item.options),
@@ -255,7 +361,9 @@ pub async fn item_action(State(st): Shared, viewer: Viewer, Path(item_id): Path<
         board_id,
         board_access: access,
     };
-    let out = f(Arc::new(ctx), payload).await.map_err(|e| ApiError(StatusCode::BAD_GATEWAY, e))?;
+    let out = f(Arc::new(ctx), payload)
+        .await
+        .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, e))?;
     for id in &item.integration_ids {
         integrations::invalidate(id);
     }

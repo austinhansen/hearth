@@ -12,7 +12,12 @@ pub fn register(r: &mut Registry) {
                 "layout",
                 "Layout",
                 "column",
-                &[("row", "Row"), ("column", "Column"), ("grid", "Grid"), ("gridHorizontal", "Horizontal grid")],
+                &[
+                    ("row", "Row"),
+                    ("column", "Column"),
+                    ("grid", "Grid"),
+                    ("gridHorizontal", "Horizontal grid"),
+                ],
             ))
             .opt(Opt::switch("hideTitle", "Hide the title", false))
             .opt(Opt::switch("hideIcons", "Hide icons", false))

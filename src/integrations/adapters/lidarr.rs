@@ -10,7 +10,9 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("lidarr", |c| Box::pin(arr_test(c)));
-    r.version.insert("lidarr", |c| Box::pin(arr_version(c, "/api/v1/system/status")));
+    r.version.insert("lidarr", |c| {
+        Box::pin(arr_version(c, "/api/v1/system/status"))
+    });
     r.calendar.insert("lidarr", |c, q| Box::pin(calendar(c, q)));
     r.stats.insert("lidarr", |c| Box::pin(stats(c)));
 }
@@ -41,8 +43,16 @@ fn calendar_events(c: &Context, albums: &[Value]) -> Vec<CalendarEvent> {
                 });
             }
             for l in artist["links"].as_array().into_iter().flatten() {
-                if let (Some((name, color, logo)), Some(url)) = (external_link(l["name"].as_str().unwrap_or("")), opt_text(&l["url"])) {
-                    links.push(CalendarLink { name: name.into(), href: url, color: Some(color.into()), logo });
+                if let (Some((name, color, logo)), Some(url)) = (
+                    external_link(l["name"].as_str().unwrap_or("")),
+                    opt_text(&l["url"]),
+                ) {
+                    links.push(CalendarLink {
+                        name: name.into(),
+                        href: url,
+                        color: Some(color.into()),
+                        logo,
+                    });
                 }
             }
             Some(CalendarEvent {
@@ -50,7 +60,9 @@ fn calendar_events(c: &Context, albums: &[Value]) -> Vec<CalendarEvent> {
                 sub_title: opt_text(&artist["artistName"]),
                 description: opt_text(&a["overview"]),
                 start_date: date(&a["releaseDate"])?,
-                image: best_image(&a["images"]).and_then(|i| opt_text(&i["remoteUrl"])).map(|src| CalendarImage { src, badge: None }),
+                image: best_image(&a["images"])
+                    .and_then(|i| opt_text(&i["remoteUrl"]))
+                    .map(|src| CalendarImage { src, badge: None }),
                 indicator_color: "cyan".into(),
                 links,
                 ..Default::default()
@@ -63,7 +75,11 @@ async fn events(c: &Ctx, q: &CalendarQuery) -> R<Vec<CalendarEvent>> {
     let v = get_with_key(
         c,
         "/api/v1/calendar",
-        &[("start", q.start.to_rfc3339()), ("end", q.end.to_rfc3339()), ("unmonitored", q.include_unmonitored.to_string())],
+        &[
+            ("start", q.start.to_rfc3339()),
+            ("end", q.end.to_rfc3339()),
+            ("unmonitored", q.include_unmonitored.to_string()),
+        ],
     )
     .await?;
     Ok(calendar_events(c, &expect_array(v, "albums")?))
@@ -85,13 +101,22 @@ pub fn library_stats(label: &str, library: &[Value], upcoming: usize) -> Vec<Sta
 
 pub fn next_week() -> CalendarQuery {
     let now = Utc::now();
-    CalendarQuery { start: now, end: now + Duration::days(7), include_unmonitored: true }
+    CalendarQuery {
+        start: now,
+        end: now + Duration::days(7),
+        include_unmonitored: true,
+    }
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let q = next_week();
-    let (artists, upcoming) = tokio::try_join!(get_with_key(&c, "/api/v1/artist", &[]), events(&c, &q))?;
-    Ok(library_stats("Artists", &expect_array(artists, "artists")?, upcoming.len()))
+    let (artists, upcoming) =
+        tokio::try_join!(get_with_key(&c, "/api/v1/artist", &[]), events(&c, &q))?;
+    Ok(library_stats(
+        "Artists",
+        &expect_array(artists, "artists")?,
+        upcoming.len(),
+    ))
 }
 
 #[cfg(test)]
@@ -124,8 +149,22 @@ mod tests {
 
     #[test]
     fn stats_shape() {
-        let s = library_stats("Artists", &[json!({ "monitored": true }), json!({ "monitored": false })], 4);
-        let v: Vec<_> = s.iter().map(|s| (s.label.as_str(), s.value.as_str())).collect();
-        assert_eq!(v, [("Artists", "2"), ("Monitored", "1"), ("Events in the next 7 days", "4")]);
+        let s = library_stats(
+            "Artists",
+            &[json!({ "monitored": true }), json!({ "monitored": false })],
+            4,
+        );
+        let v: Vec<_> = s
+            .iter()
+            .map(|s| (s.label.as_str(), s.value.as_str()))
+            .collect();
+        assert_eq!(
+            v,
+            [
+                ("Artists", "2"),
+                ("Monitored", "1"),
+                ("Events in the next 7 days", "4")
+            ]
+        );
     }
 }

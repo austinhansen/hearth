@@ -9,7 +9,9 @@ use super::util::{expect_array, num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("caddy", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("caddy", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("caddy", |c| Box::pin(stats(c)));
 }
 

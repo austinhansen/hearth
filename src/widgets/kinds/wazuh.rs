@@ -26,7 +26,12 @@ pub const VIEWS: [(&str, &str); 8] = [
     ("authFailures", "Auth failures"),
 ];
 
-const RANGES: [(&str, &str); 4] = [("1h", "Last hour"), ("24h", "Last 24 hours"), ("7d", "Last 7 days"), ("30d", "Last 30 days")];
+const RANGES: [(&str, &str); 4] = [
+    ("1h", "Last hour"),
+    ("24h", "Last 24 hours"),
+    ("7d", "Last 7 days"),
+    ("30d", "Last 30 days"),
+];
 
 pub fn register(r: &mut Registry) {
     let all: Vec<&str> = VIEWS.iter().map(|(k, _)| *k).collect();
@@ -152,9 +157,22 @@ pub fn register(r: &mut Registry) {
 
 /// Visible tabs in their canonical order; an empty or invalid selection means all of them.
 pub fn visible_views(selected: &Value) -> Vec<&'static str> {
-    let picked: Vec<&str> = selected.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    let v: Vec<&'static str> = VIEWS.iter().map(|(k, _)| *k).filter(|k| picked.contains(k)).collect();
-    if v.is_empty() { VIEWS.iter().map(|(k, _)| *k).collect() } else { v }
+    let picked: Vec<&str> = selected
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let v: Vec<&'static str> = VIEWS
+        .iter()
+        .map(|(k, _)| *k)
+        .filter(|k| picked.contains(k))
+        .collect();
+    if v.is_empty() {
+        VIEWS.iter().map(|(k, _)| *k).collect()
+    } else {
+        v
+    }
 }
 
 fn range_hours(range: &str) -> u64 {
@@ -171,21 +189,37 @@ fn request(view: &str, o: &Value) -> (&'static str, Value, u64) {
     let range = o["range"].as_str().unwrap_or("24h");
     let slow = matches!(range, "7d" | "30d");
     match view {
-        "alerts" => ("alerts", json!({ "minLevel": o["alertsMinLevel"], "limit": o["alertsLimit"], "hours": range_hours(range) }), 60),
+        "alerts" => (
+            "alerts",
+            json!({ "minLevel": o["alertsMinLevel"], "limit": o["alertsLimit"], "hours": range_hours(range) }),
+            60,
+        ),
         "timeline" => (
             "timeline",
             json!({ "range": range, "interval": o["interval"], "minLevel": o["minLevel"] }),
             if slow { 300 } else { 60 },
         ),
-        "top" => ("topList", json!({ "kind": o["topKind"], "range": range, "limit": o["topLimit"], "minLevel": o["minLevel"] }), 60),
+        "top" => (
+            "topList",
+            json!({ "kind": o["topKind"], "range": range, "limit": o["topLimit"], "minLevel": o["minLevel"] }),
+            60,
+        ),
         "agents" => ("agents", json!({}), 60),
         "vulnerabilities" => (
             "vulnerabilities",
             json!({ "cveLimit": o["cveLimit"], "agentLimit": o["agentLimit"], "cveOrder": o["cveOrder"], "minSeverity": o["minSeverity"] }),
             300,
         ),
-        "fim" => ("fim", json!({ "range": range, "event": o["fimEvent"], "limit": o["fimLimit"], "includeRegistry": o["includeRegistry"] }), 60),
-        "authFailures" => ("authFailures", json!({ "hours": range_hours(range), "limit": o["authLimit"] }), 60),
+        "fim" => (
+            "fim",
+            json!({ "range": range, "event": o["fimEvent"], "limit": o["fimLimit"], "includeRegistry": o["includeRegistry"] }),
+            60,
+        ),
+        "authFailures" => (
+            "authFailures",
+            json!({ "hours": range_hours(range), "limit": o["authLimit"] }),
+            60,
+        ),
         _ => ("summary", json!({ "range": range }), 60),
     }
 }
@@ -194,7 +228,8 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let views = visible_views(&c.options["visibleViews"]);
     let mut out = Vec::new();
     for a in &c.integrations {
-        let integration = json!({ "id": a.id, "name": a.name, "kind": a.kind, "interact": a.interact });
+        let integration =
+            json!({ "id": a.id, "name": a.name, "kind": a.kind, "interact": a.interact });
         let futs = views.iter().map(|view| {
             let (name, args, ttl) = request(view, &c.options);
             let f = REGISTRY.extra.get(&(a.kind.as_str(), name)).copied();
@@ -202,7 +237,9 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
             let ctx = a.ctx.clone();
             async move {
                 let res = match f {
-                    Some(f) => integrations::cached(key, Duration::from_secs(ttl), f(ctx, args)).await.map_err(|e| e.to_string()),
+                    Some(f) => integrations::cached(key, Duration::from_secs(ttl), f(ctx, args))
+                        .await
+                        .map_err(|e| e.to_string()),
                     None => Err("This integration can't show this widget.".to_string()),
                 };
                 let v = match res {
@@ -215,7 +252,9 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         let results: Map<String, Value> = join_all(futs).await.into_iter().collect();
         let i = &a.ctx.integ;
         let ext = i.external_url.trim_end_matches('/');
-        let dashboard = (!ext.is_empty() && ext != i.url.trim_end_matches('/') && ext.starts_with("http")).then(|| ext.to_string());
+        let dashboard =
+            (!ext.is_empty() && ext != i.url.trim_end_matches('/') && ext.starts_with("http"))
+                .then(|| ext.to_string());
         out.push(json!({ "integration": integration, "data": { "dashboardUrl": dashboard, "views": results } }));
     }
     to_value(out)
@@ -227,7 +266,10 @@ mod tests {
 
     #[test]
     fn visible_views_keep_canonical_order_and_fall_back_to_all() {
-        assert_eq!(visible_views(&json!(["agents", "overview", "bogus"])), vec!["overview", "agents"]);
+        assert_eq!(
+            visible_views(&json!(["agents", "overview", "bogus"])),
+            vec!["overview", "agents"]
+        );
         assert_eq!(visible_views(&json!([])).len(), 8);
     }
 
@@ -237,12 +279,18 @@ mod tests {
         let o = def.resolve_options(&json!({ "range": "7d" }));
         let (name, args, ttl) = request("alerts", &o);
         assert_eq!((name, ttl), ("alerts", 60));
-        assert_eq!(args, json!({ "minLevel": 7.0, "limit": 25.0, "hours": 168 }));
+        assert_eq!(
+            args,
+            json!({ "minLevel": 7.0, "limit": 25.0, "hours": 168 })
+        );
         assert_eq!(request("timeline", &o).2, 300);
         assert_eq!(request("overview", &o).0, "summary");
         for (view, _) in VIEWS {
             let (name, _, _) = request(view, &o);
-            assert!(REGISTRY.extra.contains_key(&("wazuh", name)), "{view} has no capability");
+            assert!(
+                REGISTRY.extra.contains_key(&("wazuh", name)),
+                "{view} has no capability"
+            );
         }
     }
 }

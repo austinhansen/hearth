@@ -17,7 +17,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("archiveTeamWarrior", |c| Box::pin(test(c)));
-    r.extra.insert(("archiveTeamWarrior", "status"), |c, _| Box::pin(status(c)));
+    r.extra
+        .insert(("archiveTeamWarrior", "status"), |c, _| Box::pin(status(c)));
 }
 
 const SNAPSHOT_TIME: Duration = Duration::from_millis(2500);
@@ -37,7 +38,11 @@ async fn status(c: Ctx) -> R<Value> {
     c.ok(c.authed(Method::GET, "/index.html")?).await?;
     let server = chrono::Utc::now().timestamp_millis() % 1000;
     let path = format!("/{server}/{}/xhr_streaming", random_id());
-    let mut res = send(c.authed(Method::POST, &path)?.timeout(SNAPSHOT_TIME + Duration::from_secs(5))).await?;
+    let mut res = send(
+        c.authed(Method::POST, &path)?
+            .timeout(SNAPSHOT_TIME + Duration::from_secs(5)),
+    )
+    .await?;
     let mut snap = Snapshot::default();
     let mut buf = String::new();
     let deadline = tokio::time::Instant::now() + SNAPSHOT_TIME;
@@ -61,8 +66,12 @@ async fn status(c: Ctx) -> R<Value> {
 
 /// SockJS frames: `o` open, `h` heartbeat, `a[...]` a batch of JSON-encoded messages.
 pub fn parse_sockjs(raw: &str) -> Vec<Value> {
-    let Some(rest) = raw.strip_prefix('a') else { return Vec::new() };
-    let Ok(Value::Array(messages)) = serde_json::from_str::<Value>(rest) else { return Vec::new() };
+    let Some(rest) = raw.strip_prefix('a') else {
+        return Vec::new();
+    };
+    let Ok(Value::Array(messages)) = serde_json::from_str::<Value>(rest) else {
+        return Vec::new();
+    };
     messages
         .iter()
         .filter_map(Value::as_str)
@@ -83,7 +92,9 @@ pub fn display_status(s: Option<&str>) -> String {
             .split(' ')
             .map(|w| {
                 let mut c = w.chars();
-                c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+                c.next()
+                    .map(|f| f.to_uppercase().chain(c).collect::<String>())
+                    .unwrap_or_default()
             })
             .collect::<Vec<_>>()
             .join(" "),
@@ -102,11 +113,24 @@ fn item_status(s: Option<&str>) -> &'static str {
 
 /// "Item a\0b\0c" → "a + 2 more", at most 80 characters.
 pub fn item_name(name: &str) -> String {
-    let cleaned = name.strip_prefix("Item ").or_else(|| name.strip_prefix("item ")).unwrap_or(name);
+    let cleaned = name
+        .strip_prefix("Item ")
+        .or_else(|| name.strip_prefix("item "))
+        .unwrap_or(name);
     let parts: Vec<&str> = cleaned.split('\0').filter(|p| !p.is_empty()).collect();
-    let Some(first) = parts.first() else { return "Item".into() };
-    let label = if parts.len() == 1 { first.to_string() } else { format!("{first} + {} more", parts.len() - 1) };
-    if label.chars().count() <= 80 { label } else { format!("{}...", label.chars().take(77).collect::<String>()) }
+    let Some(first) = parts.first() else {
+        return "Item".into();
+    };
+    let label = if parts.len() == 1 {
+        first.to_string()
+    } else {
+        format!("{first} + {} more", parts.len() - 1)
+    };
+    if label.chars().count() <= 80 {
+        label
+    } else {
+        format!("{}...", label.chars().take(77).collect::<String>())
+    }
 }
 
 fn map_item(i: &Value) -> Option<(String, Value)> {
@@ -151,10 +175,16 @@ impl Snapshot {
                     self.status = Some(display_status(Some(s)));
                 }
             }
-            "warrior.project_selected" if m.get("project").is_some_and(|p| p.is_string() || p.is_null()) => {
+            "warrior.project_selected"
+                if m.get("project")
+                    .is_some_and(|p| p.is_string() || p.is_null()) =>
+            {
                 self.selected_project = m["project"].clone();
             }
-            "warrior.broadcast_message" if m.get("message").is_some_and(|p| p.is_string() || p.is_null()) => {
+            "warrior.broadcast_message"
+                if m.get("message")
+                    .is_some_and(|p| p.is_string() || p.is_null()) =>
+            {
                 self.broadcast_message = m["message"].clone();
             }
             "runner.status" => {
@@ -241,15 +271,27 @@ mod tests {
         let lines = [
             frame("warrior.status", json!({ "status": "RUNNING_PROJECT" })),
             frame("warrior.project_selected", json!({ "project": "urlteam2" })),
-            frame("warrior.broadcast_message", json!({ "message": "Thanks for helping!" })),
-            frame("project.refresh", json!({
-                "project": { "project_id": 7, "title": "URLTeam 2" },
-                "status": "RUNNING",
-                "items": [{ "id": "i1", "name": "Item abc\u{0}def\u{0}ghi", "status": "running", "start_time": 1700000000 }]
-            })),
-            frame("pipeline.start_item", json!({ "item": { "id": "i2", "name": "Item xyz" } })),
+            frame(
+                "warrior.broadcast_message",
+                json!({ "message": "Thanks for helping!" }),
+            ),
+            frame(
+                "project.refresh",
+                json!({
+                    "project": { "project_id": 7, "title": "URLTeam 2" },
+                    "status": "RUNNING",
+                    "items": [{ "id": "i1", "name": "Item abc\u{0}def\u{0}ghi", "status": "running", "start_time": 1700000000 }]
+                }),
+            ),
+            frame(
+                "pipeline.start_item",
+                json!({ "item": { "id": "i2", "name": "Item xyz" } }),
+            ),
             frame("item.complete", json!({ "item_id": "i1" })),
-            frame("bandwidth", json!({ "received": 1000, "sent": 50, "receiving": 2048, "sending": 12 })),
+            frame(
+                "bandwidth",
+                json!({ "received": 1000, "sent": 50, "receiving": 2048, "sending": 12 }),
+            ),
         ];
         for l in &lines {
             for f in parse_sockjs(l) {
@@ -265,7 +307,10 @@ mod tests {
         assert_eq!(v["items"][0]["name"], "abc + 2 more");
         assert_eq!(v["items"][0]["status"], "completed");
         assert_eq!(v["items"][1]["name"], "xyz");
-        assert_eq!(v["counts"], json!({ "running": 1, "completed": 1, "failed": 0, "canceled": 0 }));
+        assert_eq!(
+            v["counts"],
+            json!({ "running": 1, "completed": 1, "failed": 0, "canceled": 0 })
+        );
         assert_eq!(v["bandwidth"]["receiving"], 2048);
     }
 

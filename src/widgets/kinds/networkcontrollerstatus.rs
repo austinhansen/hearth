@@ -11,7 +11,14 @@ pub fn register(r: &mut Registry) {
             .size(2, 1)
             .min(1, 1)
             .refresh(60)
-            .opt(Opt::select("content", "Show", "wifi", &[("wifi", "Wi-Fi"), ("wired", "Wired")])),
+            .opt(Opt::select(
+                "content",
+                "Show",
+                "wifi",
+                &[("wifi", "Wi-Fi"), ("wired", "Wired")],
+            )),
     );
-    r.data.insert("networkControllerStatus", |c| Box::pin(super::networkcontrollersummary::data(c)));
+    r.data.insert("networkControllerStatus", |c| {
+        Box::pin(super::networkcontrollersummary::data(c))
+    });
 }

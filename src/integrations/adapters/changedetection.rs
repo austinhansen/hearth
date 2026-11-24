@@ -7,19 +7,34 @@ use super::util::{num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("changedetection", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("changedetection", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("changedetection", |c| Box::pin(stats(c)));
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let v: Value = c.json(c.get("/api/v1/watch").header("x-api-key", c.secret("apiKey")?)).await?;
+    let v: Value = c
+        .json(
+            c.get("/api/v1/watch")
+                .header("x-api-key", c.secret("apiKey")?),
+        )
+        .await?;
     map(&v)
 }
 
 fn map(v: &Value) -> R<Vec<Stat>> {
-    let watches = v.as_object().ok_or_else(|| Error::Parse("expected watches by id".into()))?;
-    let diffs = watches.values().filter(|w| num(&w["last_changed"]) > 0.0 && w["viewed"] == false).count();
-    Ok(vec![stat("Diffs detected", thousands(diffs as f64)), stat("Total observed", thousands(watches.len() as f64))])
+    let watches = v
+        .as_object()
+        .ok_or_else(|| Error::Parse("expected watches by id".into()))?;
+    let diffs = watches
+        .values()
+        .filter(|w| num(&w["last_changed"]) > 0.0 && w["viewed"] == false)
+        .count();
+    Ok(vec![
+        stat("Diffs detected", thousands(diffs as f64)),
+        stat("Total observed", thousands(watches.len() as f64)),
+    ])
 }
 
 #[cfg(test)]

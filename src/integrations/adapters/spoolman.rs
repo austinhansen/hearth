@@ -7,7 +7,9 @@ use super::util::{expect_array, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("spoolman", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("spoolman", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("spoolman", |c| Box::pin(stats(c)));
 }
 
@@ -20,10 +22,15 @@ fn map_stats(v: Value) -> R<Vec<Stat>> {
     let spools = expect_array(v, "spools")?;
     let active: Vec<&Value> = spools.iter().filter(|s| s["archived"] != true).collect();
     // One spool without a known weight makes the total unknown, as in Homarr.
-    let remaining = active.iter().try_fold(0.0, |sum, s| s["remaining_weight"].as_f64().map(|w| sum + w));
+    let remaining = active.iter().try_fold(0.0, |sum, s| {
+        s["remaining_weight"].as_f64().map(|w| sum + w)
+    });
     Ok(vec![
         stat("Spools", active.len()),
-        stat("Remaining weight", remaining.map_or_else(|| "–".to_string(), |g| format!("{} g", thousands(g)))),
+        stat(
+            "Remaining weight",
+            remaining.map_or_else(|| "–".to_string(), |g| format!("{} g", thousands(g))),
+        ),
     ])
 }
 

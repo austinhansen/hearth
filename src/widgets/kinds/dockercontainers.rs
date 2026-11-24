@@ -28,24 +28,51 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::multi_select(
                 "columns",
                 "Columns",
-                &["name", "state", "host", "cpuUsage", "memoryUsage", "actions"],
-                &[("name", "Name"), ("state", "State"), ("host", "Host"), ("cpuUsage", "CPU"), ("memoryUsage", "Memory"), ("actions", "Actions")],
+                &[
+                    "name",
+                    "state",
+                    "host",
+                    "cpuUsage",
+                    "memoryUsage",
+                    "actions",
+                ],
+                &[
+                    ("name", "Name"),
+                    ("state", "State"),
+                    ("host", "Host"),
+                    ("cpuUsage", "CPU"),
+                    ("memoryUsage", "Memory"),
+                    ("actions", "Actions"),
+                ],
             ))
             .opt(Opt::switch("enableRowSorting", "Enable row sorting", false))
             .opt(Opt::select(
                 "defaultSort",
                 "Sort by",
                 "name",
-                &[("name", "Name"), ("state", "State"), ("cpuUsage", "CPU usage"), ("memoryUsage", "Memory usage")],
+                &[
+                    ("name", "Name"),
+                    ("state", "State"),
+                    ("cpuUsage", "CPU usage"),
+                    ("memoryUsage", "Memory usage"),
+                ],
             ))
             .opt(Opt::switch("descendingDefaultSort", "Descending", false))
             .opt(Opt::multi_text("containerFilter", "Containers to filter"))
-            .opt(Opt::switch("filterIsWhitelist", "Filter as a whitelist", false))
+            .opt(Opt::switch(
+                "filterIsWhitelist",
+                "Filter as a whitelist",
+                false,
+            ))
             .opt(Opt::switch("filterCaseSensitive", "Case sensitive", true))
-            .opt(Opt::switch("filterAllowWildcards", "Allow wildcards", false).help("Use * for zero or more characters.")),
+            .opt(
+                Opt::switch("filterAllowWildcards", "Allow wildcards", false)
+                    .help("Use * for zero or more characters."),
+            ),
     );
     r.data.insert("dockerContainers", |c| Box::pin(data(c)));
-    r.actions.insert("dockerContainers", |c, p| Box::pin(action(c, p)));
+    r.actions
+        .insert("dockerContainers", |c, p| Box::pin(action(c, p)));
 }
 
 // --- where Docker is ---------------------------------------------------------------------------
@@ -63,10 +90,18 @@ impl Endpoint {
             Some(h) => {
                 if let Some(p) = h.strip_prefix("unix://") {
                     Ok(Endpoint::Unix(p.into()))
-                } else if let Some(a) = h.strip_prefix("tcp://").or_else(|| h.strip_prefix("http://")) {
-                    Ok(Endpoint::Http(format!("http://{}", a.trim_end_matches('/'))))
+                } else if let Some(a) = h
+                    .strip_prefix("tcp://")
+                    .or_else(|| h.strip_prefix("http://"))
+                {
+                    Ok(Endpoint::Http(format!(
+                        "http://{}",
+                        a.trim_end_matches('/')
+                    )))
                 } else {
-                    Err(format!("DOCKER_HOST is set to \"{h}\", which Hearth can't use. Set it to unix:///var/run/docker.sock or tcp://host:2375."))
+                    Err(format!(
+                        "DOCKER_HOST is set to \"{h}\", which Hearth can't use. Set it to unix:///var/run/docker.sock or tcp://host:2375."
+                    ))
                 }
             }
         }
@@ -96,7 +131,9 @@ impl DockerError {
     fn message(&self) -> String {
         match self {
             DockerError::Unavailable(m) | DockerError::Other(m) => m.clone(),
-            DockerError::Status(s, m) if m.is_empty() => format!("Docker answered with an error ({s})."),
+            DockerError::Status(s, m) if m.is_empty() => {
+                format!("Docker answered with an error ({s}).")
+            }
             DockerError::Status(_, m) => format!("Docker said: {m}"),
         }
     }
@@ -113,28 +150,49 @@ async fn call(c: &WidgetCtx, method: &str, path: &str) -> Result<Value, DockerEr
             .await
             .map_err(|_| DockerError::Other("Docker took too long to answer.".into()))??,
         Endpoint::Http(base) => {
-            let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| DockerError::Other(e.to_string()))?;
-            let res = c
-                .st
-                .client
-                .request(m, format!("{base}{path}"))
-                .timeout(TIMEOUT)
-                .send()
-                .await
-                .map_err(|e| DockerError::Unavailable(format!("Can't reach Docker at {base} ({e}). {MOUNT_HELP}")))?;
+            let m = reqwest::Method::from_bytes(method.as_bytes())
+                .map_err(|e| DockerError::Other(e.to_string()))?;
+            let res =
+                c.st.client
+                    .request(m, format!("{base}{path}"))
+                    .timeout(TIMEOUT)
+                    .send()
+                    .await
+                    .map_err(|e| {
+                        DockerError::Unavailable(format!(
+                            "Can't reach Docker at {base} ({e}). {MOUNT_HELP}"
+                        ))
+                    })?;
             let status = res.status().as_u16();
-            (status, res.bytes().await.map_err(|e| DockerError::Other(e.to_string()))?.to_vec())
+            (
+                status,
+                res.bytes()
+                    .await
+                    .map_err(|e| DockerError::Other(e.to_string()))?
+                    .to_vec(),
+            )
         }
     };
-    let json: Value = if body.is_empty() { Value::Null } else { serde_json::from_slice(&body).unwrap_or(Value::Null) };
+    let json: Value = if body.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&body).unwrap_or(Value::Null)
+    };
     match status {
         200..=299 | 304 => Ok(json),
-        s => Err(DockerError::Status(s, json["message"].as_str().unwrap_or("").to_string())),
+        s => Err(DockerError::Status(
+            s,
+            json["message"].as_str().unwrap_or("").to_string(),
+        )),
     }
 }
 
 /// One HTTP/1.1 request over a Unix socket, read to the end (the request closes the connection).
-async fn unix_request(socket: &str, method: &str, path: &str) -> Result<(u16, Vec<u8>), DockerError> {
+async fn unix_request(
+    socket: &str,
+    method: &str,
+    path: &str,
+) -> Result<(u16, Vec<u8>), DockerError> {
     use std::io::ErrorKind;
     let stream = tokio::net::UnixStream::connect(socket).await.map_err(|e| match e.kind() {
         ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
@@ -145,7 +203,9 @@ async fn unix_request(socket: &str, method: &str, path: &str) -> Result<(u16, Ve
         )),
         _ => DockerError::Unavailable(format!("Can't open {socket} ({e}). {MOUNT_HELP}")),
     })?;
-    let req = format!("{method} {path} HTTP/1.1\r\nHost: docker\r\nUser-Agent: Hearth\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: docker\r\nUser-Agent: Hearth\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
     let io = |e: std::io::Error| DockerError::Other(format!("The Docker connection failed ({e})."));
     let mut sent = 0;
     let bytes = req.as_bytes();
@@ -168,7 +228,8 @@ async fn unix_request(socket: &str, method: &str, path: &str) -> Result<(u16, Ve
             Err(e) => return Err(io(e)),
         }
     }
-    parse_response(&buf).ok_or_else(|| DockerError::Other("Docker sent a response Hearth couldn't read.".into()))
+    parse_response(&buf)
+        .ok_or_else(|| DockerError::Other("Docker sent a response Hearth couldn't read.".into()))
 }
 
 /// Status and body of a raw HTTP/1.1 response, decoding chunked bodies.
@@ -204,7 +265,8 @@ fn parse_response(raw: &[u8]) -> Option<(u16, Vec<u8>)> {
 // --- containers ---------------------------------------------------------------------------------
 
 /// CPU counters from the previous poll, for when Docker's one-shot stats have no baseline.
-static CPU_COUNTERS: LazyLock<Mutex<HashMap<String, (f64, f64, Instant)>>> = LazyLock::new(Default::default);
+static CPU_COUNTERS: LazyLock<Mutex<HashMap<String, (f64, f64, Instant)>>> =
+    LazyLock::new(Default::default);
 
 fn num(v: &Value) -> f64 {
     v.as_f64().unwrap_or(0.0)
@@ -219,7 +281,10 @@ fn cpu_usage(stats: &Value, previous: Option<(f64, f64)>) -> f64 {
     }
     let pre = &stats["precpu_stats"];
     let (prev_total, prev_system) = if num(&pre["system_cpu_usage"]) > 0.0 {
-        (num(&pre["cpu_usage"]["total_usage"]), num(&pre["system_cpu_usage"]))
+        (
+            num(&pre["cpu_usage"]["total_usage"]),
+            num(&pre["system_cpu_usage"]),
+        )
     } else {
         previous.unwrap_or((0.0, 0.0))
     };
@@ -239,7 +304,10 @@ fn memory_usage(stats: &Value) -> f64 {
         return 0.0;
     }
     let s = &m["stats"];
-    let cache = ["cache", "total_inactive_file", "inactive_file"].iter().find_map(|k| s[*k].as_f64()).unwrap_or(0.0);
+    let cache = ["cache", "total_inactive_file", "inactive_file"]
+        .iter()
+        .find_map(|k| s[*k].as_f64())
+        .unwrap_or(0.0);
     usage - cache
 }
 
@@ -251,7 +319,10 @@ fn image_name(image: &str) -> String {
 }
 
 fn map_container(c: &Value, host: &str, cpu: f64, memory: f64) -> Value {
-    let name = c["Names"][0].as_str().map(|n| n.trim_start_matches('/').to_string()).unwrap_or_else(|| "Unknown".into());
+    let name = c["Names"][0]
+        .as_str()
+        .map(|n| n.trim_start_matches('/').to_string())
+        .unwrap_or_else(|| "Unknown".into());
     let image = c["Image"].as_str().unwrap_or("");
     json!({
         "id": c["Id"],
@@ -286,7 +357,13 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
             if !running {
                 return Value::Null;
             }
-            call(&c, "GET", &format!("/containers/{id}/stats?stream=false&one-shot=true")).await.unwrap_or(Value::Null)
+            call(
+                &c,
+                "GET",
+                &format!("/containers/{id}/stats?stream=false&one-shot=true"),
+            )
+            .await
+            .unwrap_or(Value::Null)
         }
     }))
     .await;
@@ -298,7 +375,10 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         .map(|(ct, s)| {
             let id = ct["Id"].as_str().unwrap_or("").to_string();
             let cpu = cpu_usage(s, counters.get(&id).map(|(t, sy, _)| (*t, *sy)));
-            let (total, system) = (num(&s["cpu_stats"]["cpu_usage"]["total_usage"]), num(&s["cpu_stats"]["system_cpu_usage"]));
+            let (total, system) = (
+                num(&s["cpu_stats"]["cpu_usage"]["total_usage"]),
+                num(&s["cpu_stats"]["system_cpu_usage"]),
+            );
             if total > 0.0 && system > 0.0 {
                 counters.insert(id, (total, system, Instant::now()));
             }
@@ -313,13 +393,22 @@ async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
         return Err("Only administrators can control Docker containers.".into());
     }
     let act = p["action"].as_str().unwrap_or("");
-    let ids: Vec<String> = p["ids"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
+    let ids: Vec<String> = p["ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
     if ids.is_empty() {
         return Err("Choose at least one container.".into());
     }
     let mut errors = Vec::new();
     for id in &ids {
-        if id.is_empty() || !id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch == '.') {
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch == '.')
+        {
             return Err("That isn't a container id.".into());
         }
         let (method, path) = match act {
@@ -340,7 +429,10 @@ async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
             "restart" => "restarted",
             _ => "removed",
         };
-        Err(format!("Some containers couldn't be {verb}. {}", errors.join(" ")))
+        Err(format!(
+            "Some containers couldn't be {verb}. {}",
+            errors.join(" ")
+        ))
     }
 }
 
@@ -350,9 +442,18 @@ mod tests {
 
     #[test]
     fn reads_docker_host() {
-        assert_eq!(Endpoint::from_env(None).unwrap(), Endpoint::Unix(DEFAULT_SOCKET.into()));
-        assert_eq!(Endpoint::from_env(Some("unix:///run/user/1000/docker.sock")).unwrap(), Endpoint::Unix("/run/user/1000/docker.sock".into()));
-        assert_eq!(Endpoint::from_env(Some("tcp://10.0.0.2:2375")).unwrap(), Endpoint::Http("http://10.0.0.2:2375".into()));
+        assert_eq!(
+            Endpoint::from_env(None).unwrap(),
+            Endpoint::Unix(DEFAULT_SOCKET.into())
+        );
+        assert_eq!(
+            Endpoint::from_env(Some("unix:///run/user/1000/docker.sock")).unwrap(),
+            Endpoint::Unix("/run/user/1000/docker.sock".into())
+        );
+        assert_eq!(
+            Endpoint::from_env(Some("tcp://10.0.0.2:2375")).unwrap(),
+            Endpoint::Http("http://10.0.0.2:2375".into())
+        );
         assert!(Endpoint::from_env(Some("ssh://me@box")).is_err());
     }
 
@@ -391,7 +492,10 @@ mod tests {
             "Status": "Up 2 hours", "Ports": [] });
         let v = map_container(&c, "local", 1.5, 1024.0);
         assert_eq!(v["name"], "sonarr");
-        assert_eq!(v["iconUrl"], "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sonarr.svg");
+        assert_eq!(
+            v["iconUrl"],
+            "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sonarr.svg"
+        );
         assert_eq!(image_name("postgres@sha256:abc"), "postgres");
         assert_eq!(image_name("redis"), "redis");
     }

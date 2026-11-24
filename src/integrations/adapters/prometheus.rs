@@ -7,7 +7,9 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("prometheus", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("prometheus", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("prometheus", |c| Box::pin(stats(c)));
 }
 
@@ -24,7 +26,9 @@ fn map(v: &Value) -> R<Vec<Stat>> {
     if v["status"] != "success" {
         return Err(Error::Parse("Prometheus didn't report success".into()));
     }
-    let targets = v["data"]["activeTargets"].as_array().ok_or_else(|| Error::Parse("no active targets".into()))?;
+    let targets = v["data"]["activeTargets"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("no active targets".into()))?;
     let health = |h: &str| targets.iter().filter(|t| t["health"] == h).count() as f64;
     Ok(vec![
         stat("Targets", thousands(targets.len() as f64)),

@@ -27,12 +27,22 @@ async fn get(c: &Ctx, path: &str) -> R<Value> {
 
 async fn test(c: Ctx) -> R<()> {
     let v = get(&c, "/api/diagnostics/system/system_information").await?;
-    if v.is_object() { Ok(()) } else { Err(Error::Parse("expected an object".into())) }
+    if v.is_object() {
+        Ok(())
+    } else {
+        Err(Error::Parse("expected an object".into()))
+    }
 }
 
 fn map_version(v: &Value) -> R<String> {
-    let versions = v["versions"].as_array().ok_or_else(|| Error::Parse("system information without versions".into()))?;
-    Ok(versions.first().and_then(Value::as_str).unwrap_or("Unknown").to_string())
+    let versions = v["versions"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("system information without versions".into()))?;
+    Ok(versions
+        .first()
+        .and_then(Value::as_str)
+        .unwrap_or("Unknown")
+        .to_string())
 }
 
 /// `{ used, total, percent }`; OPNsense sends the total as a string.
@@ -43,14 +53,18 @@ fn map_memory(v: &Value) -> R<Value> {
     }
     let total = num(&m["total"]).trunc();
     let used = num(&m["used"]);
-    Ok(json!({ "used": used, "total": total, "percent": if total > 0.0 { 100.0 * used / total } else { 0.0 } }))
+    Ok(
+        json!({ "used": used, "total": total, "percent": if total > 0.0 { 100.0 * used / total } else { 0.0 } }),
+    )
 }
 
 async fn cpu(c: &Ctx) -> R<Value> {
     let mut res = send(c.authed(Method::GET, "/api/diagnostics/cpu_usage/stream")?).await?;
     // The first event reports since boot; use one from the second chunk onwards.
     for n in 1..=10 {
-        let Some(chunk) = res.chunk().await? else { break };
+        let Some(chunk) = res.chunk().await? else {
+            break;
+        };
         if n < 2 {
             continue;
         }
@@ -65,7 +79,10 @@ fn parse_cpu_chunk(chunk: &str) -> R<Option<f64>> {
     for line in chunk.lines() {
         if let Some(data) = line.strip_prefix("data:") {
             let v: Value = serde_json::from_str(data.trim())?;
-            return v["total"].as_f64().map(Some).ok_or_else(|| Error::Parse("CPU event without total".into()));
+            return v["total"]
+                .as_f64()
+                .map(Some)
+                .ok_or_else(|| Error::Parse("CPU event without total".into()));
         }
     }
     Ok(None)
@@ -73,7 +90,9 @@ fn parse_cpu_chunk(chunk: &str) -> R<Option<f64>> {
 
 /// `[{ name, receive, transmit }]` in bytes since boot.
 fn map_interfaces(v: &Value) -> R<Vec<Value>> {
-    let list = v["interfaces"].as_object().ok_or_else(|| Error::Parse("expected interfaces".into()))?;
+    let list = v["interfaces"]
+        .as_object()
+        .ok_or_else(|| Error::Parse("expected interfaces".into()))?;
     Ok(list
         .values()
         .map(|i| {
@@ -144,9 +163,13 @@ mod tests {
     fn maps_system_figures() {
         let info = json!({ "name": "fw.lan", "versions": ["OPNsense 24.7.5_3-amd64", "FreeBSD 14.1"], "updates": "0" });
         assert_eq!(map_version(&info).unwrap(), "OPNsense 24.7.5_3-amd64");
-        assert_eq!(map_version(&json!({ "name": "x", "versions": [] })).unwrap(), "Unknown");
+        assert_eq!(
+            map_version(&json!({ "name": "x", "versions": [] })).unwrap(),
+            "Unknown"
+        );
 
-        let m = map_memory(&json!({ "memory": { "total": "8000", "used": 2000, "arc": "0" } })).unwrap();
+        let m = map_memory(&json!({ "memory": { "total": "8000", "used": 2000, "arc": "0" } }))
+            .unwrap();
         assert_eq!(m["percent"], 25.0);
         assert_eq!(m["total"], 8000.0);
     }

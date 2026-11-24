@@ -41,7 +41,11 @@ pub fn register(r: &mut Registry) {
         .opt(Opt::text("label", "Label", "").help("Shown under a single value."))
         .opt(Opt::text("unit", "Unit", "").help("Shown after a single value, like ms or %."))
         .opt(Opt::slider("refreshInterval", "Refresh interval (seconds)", 30.0, 1.0, 3600.0, 1.0));
-    def.integrations = defs::DEFS.iter().filter(|d| !matches!(d.http_auth, HttpAuth::Adapter) && d.kind != "mock").map(|d| d.kind).collect();
+    def.integrations = defs::DEFS
+        .iter()
+        .filter(|d| !matches!(d.http_auth, HttpAuth::Adapter) && d.kind != "mock")
+        .map(|d| d.kind)
+        .collect();
     def.integrations_required = true;
     def.max_integrations = Some(1);
     r.add(def);
@@ -58,9 +62,14 @@ pub fn check_path(p: &str) -> Result<String, String> {
         || p.contains('#')
         || p.contains('\\')
         || p.chars().any(char::is_control)
-        || path_part.split('/').any(|s| s == ".." || s.eq_ignore_ascii_case("%2e%2e"));
+        || path_part
+            .split('/')
+            .any(|s| s == ".." || s.eq_ignore_ascii_case("%2e%2e"));
     if bad {
-        return Err("The path must start with / and stay on the integration (no .., # or full addresses).".into());
+        return Err(
+            "The path must start with / and stay on the integration (no .., # or full addresses)."
+                .into(),
+        );
     }
     Ok(p.to_string())
 }
@@ -71,12 +80,22 @@ pub fn pick<'a>(v: &'a Value, path: &str) -> &'a Value {
     if path.is_empty() || path == "$" || path == "." {
         return v;
     }
-    let normalized = path.trim_start_matches("$.").replace('[', ".").replace(']', "");
-    normalized.split('.').filter(|s| !s.is_empty()).fold(v, |cur, key| match cur {
-        Value::Array(a) => key.parse::<usize>().ok().and_then(|i| a.get(i)).unwrap_or(&Value::Null),
-        Value::Object(o) => o.get(key).unwrap_or(&Value::Null),
-        _ => &Value::Null,
-    })
+    let normalized = path
+        .trim_start_matches("$.")
+        .replace('[', ".")
+        .replace(']', "");
+    normalized
+        .split('.')
+        .filter(|s| !s.is_empty())
+        .fold(v, |cur, key| match cur {
+            Value::Array(a) => key
+                .parse::<usize>()
+                .ok()
+                .and_then(|i| a.get(i))
+                .unwrap_or(&Value::Null),
+            Value::Object(o) => o.get(key).unwrap_or(&Value::Null),
+            _ => &Value::Null,
+        })
 }
 
 /// `Label=path` entries (a bare path is its own label).
@@ -108,9 +127,17 @@ pub fn shape(display: &str, answer: &Value, data_path: &str, fields: &[(String, 
     match display {
         "fields" => {
             let rows: Vec<Value> = if fields.is_empty() {
-                data.as_object().into_iter().flatten().take(MAX_ROWS).map(|(k, v)| json!({ "label": k, "value": show(v) })).collect()
+                data.as_object()
+                    .into_iter()
+                    .flatten()
+                    .take(MAX_ROWS)
+                    .map(|(k, v)| json!({ "label": k, "value": show(v) }))
+                    .collect()
             } else {
-                fields.iter().map(|(label, path)| json!({ "label": label, "value": show(pick(data, path)) })).collect()
+                fields
+                    .iter()
+                    .map(|(label, path)| json!({ "label": label, "value": show(pick(data, path)) }))
+                    .collect()
             };
             json!({ "displayType": "fields", "fields": rows })
         }
@@ -139,28 +166,48 @@ pub fn shape(display: &str, answer: &Value, data_path: &str, fields: &[(String, 
                 "total": items.len(),
             })
         }
-        "json" => json!({ "displayType": "json", "raw": serde_json::to_string_pretty(data).unwrap_or_default().chars().take(20_000).collect::<String>() }),
+        "json" => {
+            json!({ "displayType": "json", "raw": serde_json::to_string_pretty(data).unwrap_or_default().chars().take(20_000).collect::<String>() })
+        }
         _ => json!({ "displayType": "singleValue", "value": show(data) }),
     }
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    let a = c.integrations.first().ok_or("Choose an integration in this widget's settings.")?;
-    let access = auth::integration_access(&c.st.pool, &c.viewer, &a.id).await.map_err(|e| e.to_string())?;
+    let a = c
+        .integrations
+        .first()
+        .ok_or("Choose an integration in this widget's settings.")?;
+    let access = auth::integration_access(&c.st.pool, &c.viewer, &a.id)
+        .await
+        .map_err(|e| e.to_string())?;
     if access != Some(Access::Full) {
-        return Err("Only people with full access to this integration can see its custom API data.".into());
+        return Err(
+            "Only people with full access to this integration can see its custom API data.".into(),
+        );
     }
     let path = check_path(c.opt_str("path"))?;
-    let method = if c.opt_str("method") == "POST" { Method::POST } else { Method::GET };
+    let method = if c.opt_str("method") == "POST" {
+        Method::POST
+    } else {
+        Method::GET
+    };
     let body = c.opt_str("body").trim().to_string();
     let body: Option<Value> = if method == Method::POST && !body.is_empty() {
-        Some(serde_json::from_str(&body).map_err(|e| format!("The request body isn't valid JSON: {e}"))?)
+        Some(
+            serde_json::from_str(&body)
+                .map_err(|e| format!("The request body isn't valid JSON: {e}"))?,
+        )
     } else {
         None
     };
     let ttl = Duration::from_secs(c.opt_f64("refreshInterval").clamp(1.0, 3600.0) as u64);
     let ctx = a.ctx.clone();
-    let key = format!("{}:customApi:{method}:{path}:{}", a.id, body.as_ref().map(Value::to_string).unwrap_or_default());
+    let key = format!(
+        "{}:customApi:{method}:{path}:{}",
+        a.id,
+        body.as_ref().map(Value::to_string).unwrap_or_default()
+    );
     let answer: Value = integrations::cached(key, ttl, async move {
         let mut req = ctx.authed(method, &path)?;
         if let Some(b) = &body {
@@ -172,12 +219,24 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
             return Err(Error::Parse("the answer is larger than 1 MB".into()));
         }
         // Not every endpoint answers JSON; show text as a single string.
-        Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).chars().take(20_000).collect())))
+        Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            Value::String(
+                String::from_utf8_lossy(&bytes)
+                    .chars()
+                    .take(20_000)
+                    .collect(),
+            )
+        }))
     })
     .await
     .map_err(|e| e.to_string())?;
     let fields = parse_fields(&c.options["fields"]);
-    Ok(shape(c.opt_str("displayType"), &answer, c.opt_str("dataPath"), &fields))
+    Ok(shape(
+        c.opt_str("displayType"),
+        &answer,
+        c.opt_str("dataPath"),
+        &fields,
+    ))
 }
 
 #[cfg(test)]
@@ -195,7 +254,13 @@ mod tests {
     fn checks_paths() {
         assert_eq!(check_path("").unwrap(), "/");
         assert!(check_path("/api/v1/status?x=1").is_ok());
-        for bad in ["http://evil", "//evil.com/x", "/api/../admin", "/a#b", "api"] {
+        for bad in [
+            "http://evil",
+            "//evil.com/x",
+            "/api/../admin",
+            "/a#b",
+            "api",
+        ] {
             assert!(check_path(bad).is_err(), "{bad}");
         }
     }
@@ -212,7 +277,10 @@ mod tests {
     #[test]
     fn shapes_each_display_type() {
         let a = answer();
-        assert_eq!(shape("singleValue", &a, "version", &[]), json!({ "displayType": "singleValue", "value": "4.0.1" }));
+        assert_eq!(
+            shape("singleValue", &a, "version", &[]),
+            json!({ "displayType": "singleValue", "value": "4.0.1" })
+        );
         let fields = parse_fields(&json!(["Version=version", "Count = stats.0.count"]));
         let f = shape("fields", &a, "", &fields);
         assert_eq!(f["fields"][1], json!({ "label": "Count", "value": 12 }));
@@ -223,6 +291,11 @@ mod tests {
         let l = shape("list", &a, "items", &parse_fields(&json!(["Name=name"])));
         assert_eq!(l["rows"], json!([["a"], ["b"]]));
         assert!(shape("list", &a, "version", &[])["error"].is_string());
-        assert!(shape("json", &a, "stats", &[])["raw"].as_str().unwrap().contains("\"count\": 12"));
+        assert!(
+            shape("json", &a, "stats", &[])["raw"]
+                .as_str()
+                .unwrap()
+                .contains("\"count\": 12")
+        );
     }
 }

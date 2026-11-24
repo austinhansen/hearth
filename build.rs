@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
     for p in entries {
@@ -44,13 +46,19 @@ fn main() {
     let mut bundle = String::from("// Generated from static/widgets/*.js by build.rs\n");
     let mut widget_files: Vec<_> = files
         .iter()
-        .filter(|p| p.parent() == Some(&stat.join("widgets")) && p.extension().is_some_and(|e| e == "js"))
+        .filter(|p| {
+            p.parent() == Some(&stat.join("widgets")) && p.extension().is_some_and(|e| e == "js")
+        })
         .cloned()
         .collect();
     widget_files.sort();
     for p in &widget_files {
         println!("cargo:rerun-if-changed={}", p.display());
-        let _ = writeln!(bundle, "\n// --- {} ---", p.file_name().unwrap().to_string_lossy());
+        let _ = writeln!(
+            bundle,
+            "\n// --- {} ---",
+            p.file_name().unwrap().to_string_lossy()
+        );
         bundle.push_str(&fs::read_to_string(p).unwrap());
     }
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
@@ -58,8 +66,14 @@ fn main() {
 
     // Widget styles, likewise: static/widgets/*.css into one widgets.css.
     let mut css = String::from("/* Generated from static/widgets/*.css by build.rs */\n");
-    for p in files.iter().filter(|p| p.parent() == Some(&stat.join("widgets")) && p.extension().is_some_and(|e| e == "css")) {
-        let _ = writeln!(css, "\n/* --- {} --- */", p.file_name().unwrap().to_string_lossy());
+    for p in files.iter().filter(|p| {
+        p.parent() == Some(&stat.join("widgets")) && p.extension().is_some_and(|e| e == "css")
+    }) {
+        let _ = writeln!(
+            css,
+            "\n/* --- {} --- */",
+            p.file_name().unwrap().to_string_lossy()
+        );
         css.push_str(&fs::read_to_string(p).unwrap());
     }
     fs::write(out.join("widgets.css"), &css).unwrap();
@@ -67,7 +81,11 @@ fn main() {
     let mut code = String::from("pub const ASSETS: &[Asset] = &[\n");
     for p in &files {
         println!("cargo:rerun-if-changed={}", p.display());
-        let rel = p.strip_prefix(&stat).unwrap().to_string_lossy().replace('\\', "/");
+        let rel = p
+            .strip_prefix(&stat)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
         if rel.starts_with("widgets/") || rel.ends_with(".DS_Store") {
             continue;
         }

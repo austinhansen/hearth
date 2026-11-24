@@ -13,8 +13,10 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("qBittorrent", |c| Box::pin(test(c)));
     r.version.insert("qBittorrent", |c| Box::pin(version(c)));
-    r.downloads.insert("qBittorrent", |c, q| Box::pin(downloads(c, q)));
-    r.download_action.insert("qBittorrent", |c, a| Box::pin(action(c, a)));
+    r.downloads
+        .insert("qBittorrent", |c, q| Box::pin(downloads(c, q)));
+    r.download_action
+        .insert("qBittorrent", |c, a| Box::pin(action(c, a)));
     r.stats.insert("qBittorrent", |c| Box::pin(stats(c)));
 }
 
@@ -32,7 +34,10 @@ impl Session {
         let res = c
             .post("/api/v2/auth/login")
             .header("Referer", c.url(""))
-            .form(&[("username", c.secret("username")?), ("password", c.secret("password")?)])
+            .form(&[
+                ("username", c.secret("username")?),
+                ("password", c.secret("password")?),
+            ])
             .send()
             .await?;
         if !res.status().is_success() {
@@ -43,14 +48,24 @@ impl Session {
             .get_all("set-cookie")
             .iter()
             .filter_map(|v| v.to_str().ok())
-            .find_map(|c| c.split(';').next().filter(|kv| kv.starts_with("SID=")).map(str::to_string))
+            .find_map(|c| {
+                c.split(';')
+                    .next()
+                    .filter(|kv| kv.starts_with("SID="))
+                    .map(str::to_string)
+            })
             .ok_or(Error::Unauthorized)?;
-        Ok(Session { c, cookie: Some(cookie) })
+        Ok(Session {
+            c,
+            cookie: Some(cookie),
+        })
     }
 
     fn auth(&self, req: RequestBuilder) -> R<RequestBuilder> {
         Ok(match &self.cookie {
-            Some(cookie) => req.header("Cookie", cookie).header("Referer", self.c.url("")),
+            Some(cookie) => req
+                .header("Cookie", cookie)
+                .header("Referer", self.c.url("")),
             None => req.bearer_auth(self.c.secret("apiKey")?),
         })
     }
@@ -78,13 +93,21 @@ async fn test(c: Ctx) -> R<()> {
 
 async fn version(c: Ctx) -> R<ServiceVersion> {
     let s = Session::open(c).await?;
-    Ok(ServiceVersion { version: s.get_text("/app/version").await?.trim().trim_start_matches('v').to_string() })
+    Ok(ServiceVersion {
+        version: s
+            .get_text("/app/version")
+            .await?
+            .trim()
+            .trim_start_matches('v')
+            .to_string(),
+    })
 }
 
 /// qBittorrent's many states, folded into Homarr's four torrent states.
 fn state(s: &str) -> &'static str {
     match s {
-        "downloading" | "forcedDL" | "metaDL" | "forcedMetaDL" | "checkingDL" | "allocating" | "queuedDL" => "leeching",
+        "downloading" | "forcedDL" | "metaDL" | "forcedMetaDL" | "checkingDL" | "allocating"
+        | "queuedDL" => "leeching",
         "uploading" | "forcedUP" | "checkingUP" | "queuedUP" => "seeding",
         "pausedDL" | "pausedUP" | "stoppedDL" | "stoppedUP" => "paused",
         "stalledDL" | "stalledUP" => "stalled",
@@ -95,8 +118,15 @@ fn state(s: &str) -> &'static str {
 async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> {
     let s = Session::open(c).await?;
     let limit = q.limit.to_string();
-    let query = [("limit", limit.as_str()), ("sort", "added_on"), ("reverse", "true")];
-    let (torrents, info) = tokio::try_join!(s.get("/torrents/info", &query), s.get("/transfer/info", &[]))?;
+    let query = [
+        ("limit", limit.as_str()),
+        ("sort", "added_on"),
+        ("reverse", "true"),
+    ];
+    let (torrents, info) = tokio::try_join!(
+        s.get("/torrents/info", &query),
+        s.get("/transfer/info", &[])
+    )?;
     let now_ms = chrono::Utc::now().timestamp_millis() as f64;
     let items: Vec<DownloadClientItem> = expect_array(torrents, "torrents")?
         .iter()
@@ -123,7 +153,10 @@ async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> 
                 added: Some(num(&t["added_on"]) * 1000.0),
                 state: state(t["state"].as_str().unwrap_or("")).into(),
                 progress,
-                category: t["category"].as_str().filter(|c| !c.is_empty()).map(|c| vec![c.to_string()]),
+                category: t["category"]
+                    .as_str()
+                    .filter(|c| !c.is_empty())
+                    .map(|c| vec![c.to_string()]),
             }
         })
         .collect();
@@ -131,7 +164,10 @@ async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> 
     Ok(DownloadClientJobsAndStatus {
         status: DownloadClientStatus {
             paused,
-            rates: Rates { down: num(&info["dl_info_speed"]), up: Some(num(&info["up_info_speed"])) },
+            rates: Rates {
+                down: num(&info["dl_info_speed"]),
+                up: Some(num(&info["up_info_speed"])),
+            },
             types: vec!["torrent".into()],
         },
         items,
@@ -143,13 +179,25 @@ async fn action(c: Ctx, a: DownloadAction) -> R<()> {
     // qBittorrent 5 renamed pause/resume to stop/start; try the new name first.
     let both = |new: &'static str, old: &'static str| (new, old);
     let (paths, hashes, extra): ((&str, &str), String, Option<(&str, String)>) = match a {
-        DownloadAction::PauseQueue => (both("/torrents/stop", "/torrents/pause"), "all".into(), None),
-        DownloadAction::ResumeQueue => (both("/torrents/start", "/torrents/resume"), "all".into(), None),
+        DownloadAction::PauseQueue => (
+            both("/torrents/stop", "/torrents/pause"),
+            "all".into(),
+            None,
+        ),
+        DownloadAction::ResumeQueue => (
+            both("/torrents/start", "/torrents/resume"),
+            "all".into(),
+            None,
+        ),
         DownloadAction::PauseItem { id } => (both("/torrents/stop", "/torrents/pause"), id, None),
-        DownloadAction::ResumeItem { id } => (both("/torrents/start", "/torrents/resume"), id, None),
-        DownloadAction::DeleteItem { id, from_disk } => {
-            (both("/torrents/delete", "/torrents/delete"), id, Some(("deleteFiles", from_disk.to_string())))
+        DownloadAction::ResumeItem { id } => {
+            (both("/torrents/start", "/torrents/resume"), id, None)
         }
+        DownloadAction::DeleteItem { id, from_disk } => (
+            both("/torrents/delete", "/torrents/delete"),
+            id,
+            Some(("deleteFiles", from_disk.to_string())),
+        ),
     };
     let mut form: Vec<(&str, &str)> = vec![("hashes", hashes.as_str())];
     if let Some((k, v)) = &extra {
@@ -166,8 +214,17 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let leeching = data.items.iter().filter(|i| i.state == "leeching").count();
     let seeding = data.items.iter().filter(|i| i.state == "seeding").count();
     Ok(vec![
-        stat("Down", format!("{}/s", super::util::bytes(data.status.rates.down))),
-        stat("Up", format!("{}/s", super::util::bytes(data.status.rates.up.unwrap_or(0.0)))),
+        stat(
+            "Down",
+            format!("{}/s", super::util::bytes(data.status.rates.down)),
+        ),
+        stat(
+            "Up",
+            format!(
+                "{}/s",
+                super::util::bytes(data.status.rates.up.unwrap_or(0.0))
+            ),
+        ),
         stat("Leeching", thousands(leeching as f64)),
         stat("Seeding", thousands(seeding as f64)),
     ])

@@ -16,7 +16,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("tracearr", |c| Box::pin(test(c)));
-    r.extra.insert(("tracearr", "dashboard"), |c, _| Box::pin(dashboard(c)));
+    r.extra
+        .insert(("tracearr", "dashboard"), |c, _| Box::pin(dashboard(c)));
     r.stats.insert("tracearr", |c| Box::pin(stats(c)));
 }
 
@@ -36,13 +37,24 @@ fn image_refs(d: &Value) -> Vec<(String, String)> {
             out.push((ptr, s.to_string()));
         }
     };
-    for (i, s) in d["streams"]["data"].as_array().into_iter().flatten().enumerate() {
-        add(format!("/streams/data/{i}/userAvatarUrl"), &s["userAvatarUrl"]);
+    for (i, s) in d["streams"]["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        add(
+            format!("/streams/data/{i}/userAvatarUrl"),
+            &s["userAvatarUrl"],
+        );
         add(format!("/streams/data/{i}/posterUrl"), &s["posterUrl"]);
     }
     for key in ["violations", "recentActivity"] {
         for (i, s) in d[key]["data"].as_array().into_iter().flatten().enumerate() {
-            add(format!("/{key}/data/{i}/user/avatarUrl"), &s["user"]["avatarUrl"]);
+            add(
+                format!("/{key}/data/{i}/user/avatarUrl"),
+                &s["user"]["avatarUrl"],
+            );
         }
     }
     out
@@ -53,9 +65,19 @@ fn clean_image_url(url: &str) -> String {
     let mut out = url.to_string();
     for sep in ['&', '?'] {
         if let Some(start) = out.find(&format!("{sep}fallback=")) {
-            let end = out[start + 1..].find('&').map_or(out.len(), |e| start + 1 + e);
-            let keep_sep = if end < out.len() { sep.to_string() } else { String::new() };
-            let rest = if end < out.len() { out[end + 1..].to_string() } else { String::new() };
+            let end = out[start + 1..]
+                .find('&')
+                .map_or(out.len(), |e| start + 1 + e);
+            let keep_sep = if end < out.len() {
+                sep.to_string()
+            } else {
+                String::new()
+            };
+            let rest = if end < out.len() {
+                out[end + 1..].to_string()
+            } else {
+                String::new()
+            };
             out = format!("{}{keep_sep}{rest}", &out[..start]);
         }
     }
@@ -69,19 +91,35 @@ async fn inline(c: &Ctx, url: &str) -> Option<String> {
         // Send the key only to Tracearr itself.
         let own = url.starts_with(c.integ.url.trim_end_matches('/'));
         let r = c.client.get(&url);
-        if own { r.bearer_auth(c.secret("apiKey").ok()?) } else { r }
+        if own {
+            r.bearer_auth(c.secret("apiKey").ok()?)
+        } else {
+            r
+        }
     } else {
-        c.authed(Method::GET, &format!("/{}", url.trim_start_matches('/'))).ok()?
+        c.authed(Method::GET, &format!("/{}", url.trim_start_matches('/')))
+            .ok()?
     };
     data_url(req, 256 * 1024).await
 }
 
 async fn dashboard(c: Ctx) -> R<Value> {
-    let (stats, streams) = tokio::try_join!(get(&c, "/api/v1/public/stats", &[]), get(&c, "/api/v1/public/streams", &[]))?;
+    let (stats, streams) = tokio::try_join!(
+        get(&c, "/api/v1/public/stats", &[]),
+        get(&c, "/api/v1/public/streams", &[])
+    )?;
     // Violations and history are optional; a failure there leaves the rest of the dashboard.
     let (violations, history) = tokio::join!(
-        get(&c, "/api/v1/public/violations", &[("page", "1"), ("pageSize", "5")]),
-        get(&c, "/api/v1/public/history", &[("page", "1"), ("pageSize", "10")]),
+        get(
+            &c,
+            "/api/v1/public/violations",
+            &[("page", "1"), ("pageSize", "5")]
+        ),
+        get(
+            &c,
+            "/api/v1/public/history",
+            &[("page", "1"), ("pageSize", "10")]
+        ),
     );
     let mut d = json!({
         "stats": stats,
@@ -131,7 +169,10 @@ mod tests {
     fn cleans_fallback() {
         assert_eq!(clean_image_url("/img?url=x&fallback=avatar"), "/img?url=x");
         assert_eq!(clean_image_url("/img?fallback=avatar&url=x"), "/img?url=x");
-        assert_eq!(clean_image_url("/img?url=x&fallback=a&w=1"), "/img?url=x&w=1");
+        assert_eq!(
+            clean_image_url("/img?url=x&fallback=a&w=1"),
+            "/img?url=x&w=1"
+        );
         assert_eq!(clean_image_url("/img?url=x"), "/img?url=x");
     }
 }

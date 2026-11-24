@@ -8,21 +8,33 @@ use super::util::{bytes, num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("stash", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("stash", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("stash", |c| Box::pin(stats(c)));
 }
 
 const QUERY: &str = "query { stats { scene_count scenes_size scenes_duration image_count images_size gallery_count performer_count studio_count tag_count } }";
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let v: Value = c.json(c.post("/graphql").header("ApiKey", c.secret("apiKey")?).json(&json!({ "query": QUERY }))).await?;
+    let v: Value = c
+        .json(
+            c.post("/graphql")
+                .header("ApiKey", c.secret("apiKey")?)
+                .json(&json!({ "query": QUERY })),
+        )
+        .await?;
     map(&v)
 }
 
 fn map(v: &Value) -> R<Vec<Stat>> {
     if v["errors"].as_array().is_some_and(|e| !e.is_empty()) {
-        let message = v["errors"][0]["message"].as_str().unwrap_or("GraphQL error");
-        return Err(Error::Other(format!("Stash answered with an error: {message}")));
+        let message = v["errors"][0]["message"]
+            .as_str()
+            .unwrap_or("GraphQL error");
+        return Err(Error::Other(format!(
+            "Stash answered with an error: {message}"
+        )));
     }
     let s = &v["data"]["stats"];
     if !s["scene_count"].is_number() {

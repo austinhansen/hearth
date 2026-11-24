@@ -25,11 +25,16 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("beszel", |c| Box::pin(test(c)));
-    r.notifications.insert("beszel", |c| Box::pin(notifications(c)));
+    r.notifications
+        .insert("beszel", |c| Box::pin(notifications(c)));
     r.stats.insert("beszel", |c| Box::pin(stats(c)));
-    r.extra.insert(("beszel", "systems"), |c, _| Box::pin(systems_value(c)));
-    r.extra.insert(("beszel", "alerts"), |c, a| Box::pin(alerts(c, a)));
-    r.extra.insert(("beszel", "systemStats"), |c, a| Box::pin(system_stats(c, a)));
+    r.extra
+        .insert(("beszel", "systems"), |c, _| Box::pin(systems_value(c)));
+    r.extra
+        .insert(("beszel", "alerts"), |c, a| Box::pin(alerts(c, a)));
+    r.extra.insert(("beszel", "systemStats"), |c, a| {
+        Box::pin(system_stats(c, a))
+    });
 }
 
 const MEBIBYTE: f64 = 1024.0 * 1024.0;
@@ -53,7 +58,15 @@ fn is_expired(s: &Session, now_ms: i64) -> bool {
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Default::default);
 
 fn session_key(c: &Ctx) -> String {
-    format!("{}:{}", c.integ.id, c.integ.secrets.get("username").map(String::as_str).unwrap_or(""))
+    format!(
+        "{}:{}",
+        c.integ.id,
+        c.integ
+            .secrets
+            .get("username")
+            .map(String::as_str)
+            .unwrap_or("")
+    )
 }
 
 /// Base64url (or standard base64) without a crate; padding optional.
@@ -85,12 +98,20 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
 fn token_expiration(token: &str) -> Option<i64> {
     let payload = token.split('.').nth(1)?;
     let v: Value = serde_json::from_slice(&base64_decode(payload)?).ok()?;
-    v["exp"].as_f64().filter(|e| e.is_finite()).map(|e| (e * 1000.0) as i64)
+    v["exp"]
+        .as_f64()
+        .filter(|e| e.is_finite())
+        .map(|e| (e * 1000.0) as i64)
 }
 
 async fn login(c: &Ctx) -> R<Session> {
     let body = json!({ "identity": c.secret("username")?, "password": c.secret("password")? });
-    let v: Value = c.json(c.post("/api/collections/users/auth-with-password").json(&body)).await?;
+    let v: Value = c
+        .json(
+            c.post("/api/collections/users/auth-with-password")
+                .json(&body),
+        )
+        .await?;
     let token = text(&v["token"]);
     if token.is_empty() {
         return Err(Error::Unauthorized);
@@ -118,9 +139,18 @@ async fn session(c: &Ctx) -> R<Session> {
 }
 
 /// An authenticated call, signing in again once if the session was refused.
-async fn call(c: &Ctx, method: Method, path: &str, query: &[(&str, String)], body: Option<Value>) -> R<Value> {
+async fn call(
+    c: &Ctx,
+    method: Method,
+    path: &str,
+    query: &[(&str, String)],
+    body: Option<Value>,
+) -> R<Value> {
     let build = |token: &str| {
-        let mut req = c.request(method.clone(), path).header("Authorization", token).query(query);
+        let mut req = c
+            .request(method.clone(), path)
+            .header("Authorization", token)
+            .query(query);
         if let Some(b) = &body {
             req = req.json(b);
         }
@@ -146,7 +176,14 @@ async fn call(c: &Ctx, method: Method, path: &str, query: &[(&str, String)], bod
 }
 
 async fn list(c: &Ctx, collection: &str, query: &[(&str, String)]) -> R<Vec<Value>> {
-    let v = call(c, Method::GET, &format!("/api/collections/{collection}/records"), query, None).await?;
+    let v = call(
+        c,
+        Method::GET,
+        &format!("/api/collections/{collection}/records"),
+        query,
+        None,
+    )
+    .await?;
     Ok(items(&v))
 }
 
@@ -162,15 +199,33 @@ fn escape_filter(v: &str) -> String {
 // --- API calls -----------------------------------------------------------------------------
 
 async fn systems(c: &Ctx) -> R<Vec<Value>> {
-    list(c, "systems", &[("perPage", "500".into()), ("sort", "-updated".into())]).await
+    list(
+        c,
+        "systems",
+        &[("perPage", "500".into()), ("sort", "-updated".into())],
+    )
+    .await
 }
 
 async fn system_details(c: &Ctx, id: &str) -> Option<Value> {
-    call(c, Method::GET, &format!("/api/collections/system_details/records/{id}"), &[], None).await.ok()
+    call(
+        c,
+        Method::GET,
+        &format!("/api/collections/system_details/records/{id}"),
+        &[],
+        None,
+    )
+    .await
+    .ok()
 }
 
 async fn alert_history(c: &Ctx, per_page: usize, sort: &str) -> R<Vec<Value>> {
-    list(c, "alerts_history", &[("sort", sort.into()), ("perPage", per_page.to_string())]).await
+    list(
+        c,
+        "alerts_history",
+        &[("sort", sort.into()), ("perPage", per_page.to_string())],
+    )
+    .await
 }
 
 // --- mapping -------------------------------------------------------------------------------
@@ -192,7 +247,11 @@ pub fn system_row(system: &Value, details: Option<&Value>) -> Value {
         .as_object()
         .map(|m| m.iter().map(|(k, v)| (k.clone(), json!(num(v)))).collect())
         .unwrap_or_default();
-    let net = if info["bb"].is_number() { num(&info["bb"]) } else { num(&info["b"]) * MEBIBYTE };
+    let net = if info["bb"].is_number() {
+        num(&info["bb"])
+    } else {
+        num(&info["b"]) * MEBIBYTE
+    };
     let battery = match info["bat"].as_array() {
         Some(a) if a.len() >= 2 => json!([num(&a[0]), num(&a[1])]),
         _ => Value::Null,
@@ -223,20 +282,35 @@ pub fn system_row(system: &Value, details: Option<&Value>) -> Value {
 }
 
 /// Alert history entries as notifications: newest first, at most 50, one per alert id.
-pub fn history_notifications(c_external: impl Fn(&str) -> String, history: &[Value], systems: &[Value]) -> Vec<Notification> {
-    let names: HashMap<String, String> = systems.iter().map(|s| (text(&s["id"]), text(&s["name"]))).collect();
+pub fn history_notifications(
+    c_external: impl Fn(&str) -> String,
+    history: &[Value],
+    systems: &[Value],
+) -> Vec<Notification> {
+    let names: HashMap<String, String> = systems
+        .iter()
+        .map(|s| (text(&s["id"]), text(&s["name"])))
+        .collect();
     let mut by_id: HashMap<String, Notification> = HashMap::new();
     for a in history {
         let resolved = opt_text(&a["resolved"]);
-        let Some(time) = pocketbase_date(&resolved.clone().unwrap_or_else(|| text(&a["created"]))) else {
+        let Some(time) = pocketbase_date(&resolved.clone().unwrap_or_else(|| text(&a["created"])))
+        else {
             continue;
         };
         let id = text(&a["id"]);
-        if by_id.get(&id).and_then(|n| n.time).is_some_and(|t| t >= time) {
+        if by_id
+            .get(&id)
+            .and_then(|n| n.time)
+            .is_some_and(|t| t >= time)
+        {
             continue;
         }
         let system = text(&a["system"]);
-        let system_name = names.get(&system).cloned().unwrap_or_else(|| system.clone());
+        let system_name = names
+            .get(&system)
+            .cloned()
+            .unwrap_or_else(|| system.clone());
         let alert = text(&a["name"]);
         let body = if resolved.is_some() {
             format!("{alert} alert on {system_name} has been resolved.")
@@ -266,13 +340,17 @@ pub fn pocketbase_date(s: &str) -> Option<chrono::DateTime<chrono::Utc>> {
     if s.is_empty() {
         return None;
     }
-    chrono::DateTime::parse_from_rfc3339(&s.replacen(' ', "T", 1)).ok().map(|d| d.with_timezone(&chrono::Utc))
+    chrono::DateTime::parse_from_rfc3339(&s.replacen(' ', "T", 1))
+        .ok()
+        .map(|d| d.with_timezone(&chrono::Utc))
 }
 
 fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()
@@ -317,32 +395,60 @@ async fn alerts(c: Ctx, args: Value) -> R<Value> {
     let per_page = [("perPage", "500".to_string())];
     let alerts = list(&c, "alerts", &per_page);
     let history = async {
-        if include_history { alert_history(&c, max, "-created").await } else { Ok(Vec::new()) }
+        if include_history {
+            alert_history(&c, max, "-created").await
+        } else {
+            Ok(Vec::new())
+        }
     };
     let (alerts, history, systems) = tokio::join!(alerts, history, systems(&c));
-    let names: Map<String, Value> =
-        systems.unwrap_or_default().iter().map(|s| (text(&s["id"]), json!(text(&s["name"])))).collect();
+    let names: Map<String, Value> = systems
+        .unwrap_or_default()
+        .iter()
+        .map(|s| (text(&s["id"]), json!(text(&s["name"]))))
+        .collect();
     Ok(json!({ "alerts": alerts?, "history": history?, "systemNameMap": names }))
 }
 
 async fn system_stats(c: Ctx, args: Value) -> R<Value> {
-    let system = args["systemId"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Error::Other("Choose a system.".into()))?;
+    let system = args["systemId"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Error::Other("Choose a system.".into()))?;
     let (kind, per_page) = period_config(args["timePeriod"].as_str().unwrap_or("1h"));
-    let filter = format!("system='{}' && type='{}'", escape_filter(system), escape_filter(kind));
-    let query = [("filter", filter), ("sort", "-created".into()), ("perPage", per_page.to_string())];
+    let filter = format!(
+        "system='{}' && type='{}'",
+        escape_filter(system),
+        escape_filter(kind)
+    );
+    let query = [
+        ("filter", filter),
+        ("sort", "-created".into()),
+        ("perPage", per_page.to_string()),
+    ];
     let docker = args["includeDocker"].as_bool().unwrap_or(true);
     let containers = async {
         // Homarr shows the system charts even when container stats fail.
-        if docker { list(&c, "container_stats", &query).await.unwrap_or_default() } else { Vec::new() }
+        if docker {
+            list(&c, "container_stats", &query)
+                .await
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        }
     };
-    let (system_stats, container_stats) = tokio::join!(list(&c, "system_stats", &query), containers);
+    let (system_stats, container_stats) =
+        tokio::join!(list(&c, "system_stats", &query), containers);
     Ok(json!({ "systemStats": system_stats?, "containerStats": container_stats }))
 }
 
 async fn notifications(c: Ctx) -> R<Vec<Notification>> {
     // An older alert can be resolved after it leaves the newest-created page.
-    let (created, resolved, systems) =
-        tokio::try_join!(alert_history(&c, 50, "-created"), alert_history(&c, 50, "-resolved"), systems(&c))?;
+    let (created, resolved, systems) = tokio::try_join!(
+        alert_history(&c, 50, "-created"),
+        alert_history(&c, 50, "-resolved"),
+        systems(&c)
+    )?;
     let all: Vec<Value> = created.into_iter().chain(resolved).collect();
     Ok(history_notifications(|p| c.external_url(p), &all, &systems))
 }
@@ -350,7 +456,10 @@ async fn notifications(c: Ctx) -> R<Vec<Notification>> {
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let list = systems(&c).await?;
     let up = list.iter().filter(|s| s["status"] == "up").count();
-    Ok(vec![stat("Systems", thousands(list.len() as f64)), stat("Up", thousands(up as f64))])
+    Ok(vec![
+        stat("Systems", thousands(list.len() as f64)),
+        stat("Up", thousands(up as f64)),
+    ])
 }
 
 #[cfg(test)]
@@ -362,7 +471,10 @@ mod tests {
         let b = s.as_bytes();
         let mut out = String::new();
         for chunk in b.chunks(3) {
-            let n = chunk.iter().enumerate().fold(0u32, |acc, (i, &x)| acc | (u32::from(x) << (16 - 8 * i)));
+            let n = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |acc, (i, &x)| acc | (u32::from(x) << (16 - 8 * i)));
             for i in 0..=chunk.len() {
                 out.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
             }
@@ -372,17 +484,29 @@ mod tests {
 
     #[test]
     fn reads_token_expiry() {
-        let token = format!("header.{}.sig", b64url(r#"{"sub":"a>b?c>>","exp":1700000000}"#));
+        let token = format!(
+            "header.{}.sig",
+            b64url(r#"{"sub":"a>b?c>>","exp":1700000000}"#)
+        );
         assert_eq!(token_expiration(&token), Some(1_700_000_000_000));
-        assert_eq!(token_expiration(&format!("h.{}.s", b64url(r#"{"id":"u"}"#))), None);
-        assert_eq!(token_expiration(&format!("h.{}.s", b64url(r#"{"exp":"soon"}"#))), None);
+        assert_eq!(
+            token_expiration(&format!("h.{}.s", b64url(r#"{"id":"u"}"#))),
+            None
+        );
+        assert_eq!(
+            token_expiration(&format!("h.{}.s", b64url(r#"{"exp":"soon"}"#))),
+            None
+        );
         assert_eq!(token_expiration("garbage"), None);
     }
 
     #[test]
     fn sessions_expire_early() {
         let now = 1_000_000_000;
-        let s = |e: Option<i64>| Session { token: "t".into(), expires_at: e };
+        let s = |e: Option<i64>| Session {
+            token: "t".into(),
+            expires_at: e,
+        };
         assert!(!is_expired(&s(None), now));
         assert!(!is_expired(&s(Some(now + 3_600_000)), now));
         assert!(is_expired(&s(Some(now + 30_000)), now));
@@ -406,7 +530,10 @@ mod tests {
         assert_eq!(row["extraFilesystems"]["/mnt/data"], json!(72.5));
         assert_eq!(row["battery"], json!([80.0, 1.0]));
         let details = json!({ "hostname": "nas.local", "cpu": "Intel Xeon E-2388G", "cores": 8, "memory": 34359738368u64, "os_name": "Debian 12" });
-        let row = system_row(&json!({ "id": "x", "name": "n", "status": "down", "info": { "bb": 1234, "u": 1, "v": "1" } }), Some(&details));
+        let row = system_row(
+            &json!({ "id": "x", "name": "n", "status": "down", "info": { "bb": 1234, "u": 1, "v": "1" } }),
+            Some(&details),
+        );
         assert_eq!(row["netBytes"], json!(1234.0));
         assert_eq!(row["cpuModel"], "Intel Xeon E-2388G");
         assert_eq!(row["osName"], "Debian 12");

@@ -10,7 +10,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("emby", |c| Box::pin(test(c)));
-    r.media_sessions.insert("emby", |c, q| Box::pin(sessions(c, q)));
+    r.media_sessions
+        .insert("emby", |c, q| Box::pin(sessions(c, q)));
     r.media_releases.insert("emby", |c| Box::pin(releases(c)));
     r.stats.insert("emby", |c| Box::pin(stats(c)));
 }
@@ -19,7 +20,12 @@ const DEVICE_ID: &str = "hearth-emby-integration";
 const AUTHORIZATION: &str = r#"Emby Client="Dashboard", Device="Hearth", DeviceId="hearth-emby-integration", Version="0.1.0""#;
 
 async fn get(c: &Ctx, path: &str) -> R<Value> {
-    c.json(c.get(path).header("X-Emby-Token", c.secret("apiKey")?).header("Authorization", AUTHORIZATION)).await
+    c.json(
+        c.get(path)
+            .header("X-Emby-Token", c.secret("apiKey")?)
+            .header("Authorization", AUTHORIZATION),
+    )
+    .await
 }
 
 async fn test(c: Ctx) -> R<()> {
@@ -31,7 +37,11 @@ async fn sessions(c: Ctx, q: CurrentSessionsInput) -> R<Vec<StreamSession>> {
     let v = get(&c, "/emby/Sessions").await?;
     Ok(expect_array(v, "sessions")?
         .iter()
-        .filter_map(|s| map_session(s, DEVICE_ID, q.show_only_playing, |id| c.external_url(&format!("/Users/{id}/Images/Primary"))))
+        .filter_map(|s| {
+            map_session(s, DEVICE_ID, q.show_only_playing, |id| {
+                c.external_url(&format!("/Users/{id}/Images/Primary"))
+            })
+        })
         .collect())
 }
 
@@ -44,19 +54,29 @@ fn map_release(c: &Ctx, item: &Value) -> Option<MediaRelease> {
         subtitle: item["Taglines"][0].as_str().map(str::to_string),
         description: opt_text(&item["Overview"]),
         release_date: date(&item["PremiereDate"]).or_else(|| date(&item["DateCreated"])),
-        poster: Some(c.external_url(&format!("/Items/{id}/Images/Primary?maxHeight=492&maxWidth=328&quality=90"))),
-        backdrop: Some(c.external_url(&format!("/Items/{id}/Images/Backdrop/0?maxWidth=960&quality=70"))),
+        poster: Some(c.external_url(&format!(
+            "/Items/{id}/Images/Primary?maxHeight=492&maxWidth=328&quality=90"
+        ))),
+        backdrop: Some(c.external_url(&format!(
+            "/Items/{id}/Images/Backdrop/0?maxWidth=960&quality=70"
+        ))),
         producer: opt_text(&item["Studios"][0]["Name"]),
         rating: rating(&item["CommunityRating"]),
         tags: strings(&item["Genres"]),
-        href: c.external_url(&format!("/web/index.html#!/item?id={id}&serverId={}", text(&item["ServerId"]))),
+        href: c.external_url(&format!(
+            "/web/index.html#!/item?id={id}&serverId={}",
+            text(&item["ServerId"])
+        )),
         length: None,
     })
 }
 
 async fn releases(c: Ctx) -> R<Vec<MediaRelease>> {
     let users = get(&c, "/Users/Public").await?;
-    let user = users[0]["Id"].as_str().ok_or_else(|| Error::Other("Emby has no users.".into()))?.to_string();
+    let user = users[0]["Id"]
+        .as_str()
+        .ok_or_else(|| Error::Other("Emby has no users.".into()))?
+        .to_string();
     let path = format!(
         "/Users/{user}/Items/Latest?Limit=100&Fields=CommunityRating,Studios,PremiereDate,Genres,ChildCount,ProductionYear,DateCreated,Overview,Taglines"
     );
@@ -65,7 +85,8 @@ async fn releases(c: Ctx) -> R<Vec<MediaRelease>> {
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let (counts, sessions) = tokio::try_join!(get(&c, "/emby/Items/Counts"), get(&c, "/emby/Sessions"))?;
+    let (counts, sessions) =
+        tokio::try_join!(get(&c, "/emby/Items/Counts"), get(&c, "/emby/Sessions"))?;
     Ok(counts_stats(&counts, &sessions, DEVICE_ID))
 }
 
@@ -90,7 +111,10 @@ mod tests {
         assert_eq!(r.kind, "movie");
         assert_eq!(r.subtitle.as_deref(), Some("Big"));
         assert_eq!(r.rating.as_deref(), Some("6.0"));
-        assert_eq!(r.href, "http://emby:8096/web/index.html#!/item?id=42&serverId=srv");
+        assert_eq!(
+            r.href,
+            "http://emby:8096/web/index.html#!/item?id=42&serverId=srv"
+        );
         assert!(r.release_date.is_some());
     }
 

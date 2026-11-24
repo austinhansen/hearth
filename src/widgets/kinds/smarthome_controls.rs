@@ -73,7 +73,8 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::select("palette", "Colors", "boring", &[("boring", "Boring"), ("colorful", "Colorful")])),
     );
     r.data.insert("smartHome-controls", |c| Box::pin(data(c)));
-    r.actions.insert("smartHome-controls", |c, p| Box::pin(action(c, p)));
+    r.actions
+        .insert("smartHome-controls", |c, p| Box::pin(action(c, p)));
 }
 
 // --- blocks and selection ------------------------------------------------------------------
@@ -103,19 +104,34 @@ pub fn parse_block(id: &str, integration_id: &str) -> Option<Block> {
     }
     if let Some(a) = body.strip_prefix("areas:") {
         let mut seen = HashSet::new();
-        let areas: Vec<String> = a.split(',').map(str::trim).filter(|s| !s.is_empty() && seen.insert(s.to_string())).map(str::to_string).collect();
+        let areas: Vec<String> = a
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && seen.insert(s.to_string()))
+            .map(str::to_string)
+            .collect();
         return (!areas.is_empty()).then_some(Block::Areas(areas));
     }
     valid_entity_id(body).then(|| Block::Entity(body.to_string()))
 }
 
 fn strings(v: &Value) -> Vec<String> {
-    v.as_array().into_iter().flatten().filter_map(|s| s.as_str()).map(str::to_string).collect()
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.as_str())
+        .map(str::to_string)
+        .collect()
 }
 
 /// Homarr's toSelection: the entities and rooms the blocks name, room filters, exclusions.
 /// `catalog_sensor_domains` are extra sensor-like domains found in the chosen rooms.
-pub fn to_selection(blocks: &[Block], room_domains: &[String], excluded: &[String], catalog_sensor_domains: &[String]) -> Result<Selection, String> {
+pub fn to_selection(
+    blocks: &[Block],
+    room_domains: &[String],
+    excluded: &[String],
+    catalog_sensor_domains: &[String],
+) -> Result<Selection, String> {
     let mut entity_ids = BTreeSet::new();
     let mut area_ids = BTreeSet::new();
     for b in blocks {
@@ -127,7 +143,11 @@ pub fn to_selection(blocks: &[Block], room_domains: &[String], excluded: &[Strin
             _ => {}
         }
     }
-    let exclusions: BTreeSet<String> = excluded.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    let exclusions: BTreeSet<String> = excluded
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
     let limit = "This selection is too large. Select at most 200 individual entities, 50 rooms and 400 exclusions per widget.";
     if entity_ids.len() > 200 || area_ids.len() > 50 || exclusions.len() > 400 {
         return Err(limit.into());
@@ -162,8 +182,13 @@ pub fn is_sensor_like_domain(domain: &str) -> bool {
 
 /// Run one of an integration's `extra` capabilities by name.
 pub async fn extra(ctx: &Ctx, name: &'static str, arg: Value) -> R<Value> {
-    let kind = integrations::def(ctx.kind()).map(|d| d.kind).ok_or(integrations::Error::Unsupported)?;
-    let f = REGISTRY.extra.get(&(kind, name)).ok_or(integrations::Error::Unsupported)?;
+    let kind = integrations::def(ctx.kind())
+        .map(|d| d.kind)
+        .ok_or(integrations::Error::Unsupported)?;
+    let f = REGISTRY
+        .extra
+        .get(&(kind, name))
+        .ok_or(integrations::Error::Unsupported)?;
     f(ctx.clone(), arg).await
 }
 
@@ -171,18 +196,41 @@ pub async fn extra(ctx: &Ctx, name: &'static str, arg: Value) -> R<Value> {
 pub async fn snapshots(c: &WidgetCtx, sel: &Selection, ttl: Duration) -> Value {
     let sel_json = serde_json::to_string(sel).unwrap_or_default();
     let key = format!("smarthome:snapshot:{sel_json}");
-    json!(c.each(&REGISTRY.smart_home_state, &key, ttl, |f, ctx| f(ctx, sel_json.clone())).await)
+    json!(
+        c.each(&REGISTRY.smart_home_state, &key, ttl, |f, ctx| f(
+            ctx,
+            sel_json.clone()
+        ))
+        .await
+    )
 }
 
 /// Run an action on an entity, if this viewer may control the integration.
-pub async fn run_action(c: &WidgetCtx, integration_id: Option<&str>, entity_id: &str, action: Value) -> Result<Value, String> {
+pub async fn run_action(
+    c: &WidgetCtx,
+    integration_id: Option<&str>,
+    entity_id: &str,
+    action: Value,
+) -> Result<Value, String> {
     let id = match integration_id {
         Some(id) => id.to_string(),
-        None => c.integrations.first().map(|a| a.id.clone()).ok_or("Choose an integration in this item's settings.")?,
+        None => c
+            .integrations
+            .first()
+            .map(|a| a.id.clone())
+            .ok_or("Choose an integration in this item's settings.")?,
     };
     let a = c.for_action(&id)?;
-    let f = REGISTRY.smart_home_action.get(a.kind.as_str()).ok_or("This integration can't control devices.")?;
-    let out = f(a.ctx.clone(), json!({ "entityId": entity_id, "action": action })).await.map_err(|e| e.to_string())?;
+    let f = REGISTRY
+        .smart_home_action
+        .get(a.kind.as_str())
+        .ok_or("This integration can't control devices.")?;
+    let out = f(
+        a.ctx.clone(),
+        json!({ "entityId": entity_id, "action": action }),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     integrations::invalidate(&a.id);
     Ok(out)
 }
@@ -203,9 +251,15 @@ fn live(f: fn(Ctx, String) -> BoxFut<Value>, ctx: Ctx, sel_json: String) -> BoxF
         let history = if history_ids.is_empty() {
             json!([])
         } else {
-            let key = format!("{}:smarthome:history:{}", ctx.integ.id, history_ids.join(","));
+            let key = format!(
+                "{}:smarthome:history:{}",
+                ctx.integ.id,
+                history_ids.join(",")
+            );
             let arg = json!({ "entityIds": history_ids, "hours": 24, "samples": 32 });
-            integrations::cached(key, Duration::from_secs(300), extra(&ctx, "history", arg)).await.unwrap_or(json!([]))
+            integrations::cached(key, Duration::from_secs(300), extra(&ctx, "history", arg))
+                .await
+                .unwrap_or(json!([]))
         };
         let mut forecasts = serde_json::Map::new();
         for e in entities.iter().filter(|e| e["domain"] == "weather") {
@@ -220,7 +274,12 @@ fn live(f: fn(Ctx, String) -> BoxFut<Value>, ctx: Ctx, sel_json: String) -> BoxF
                 continue;
             };
             let key = format!("{}:smarthome:forecast:{id}:{kind}", ctx.integ.id);
-            let res = integrations::cached(key, Duration::from_secs(300), extra(&ctx, "forecast", json!({ "entityId": id, "type": kind }))).await;
+            let res = integrations::cached(
+                key,
+                Duration::from_secs(300),
+                extra(&ctx, "forecast", json!({ "entityId": id, "type": kind })),
+            )
+            .await;
             forecasts.insert(
                 id,
                 match res {
@@ -236,11 +295,18 @@ fn live(f: fn(Ctx, String) -> BoxFut<Value>, ctx: Ctx, sel_json: String) -> BoxF
 // --- data and actions ------------------------------------------------------------------------
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    let Some(a) = c.integrations.first() else { return Ok(json!({ "blocks": [], "results": [] })) };
+    let Some(a) = c.integrations.first() else {
+        return Ok(json!({ "blocks": [], "results": [] }));
+    };
     let integration_id = a.id.clone();
     let block_ids = strings(&c.options["blocks"]);
-    let blocks: Vec<Block> = block_ids.iter().filter_map(|b| parse_block(b, &integration_id)).collect();
-    let other_source = !block_ids.is_empty() && blocks.is_empty() && block_ids.iter().any(|b| b.starts_with("live:"));
+    let blocks: Vec<Block> = block_ids
+        .iter()
+        .filter_map(|b| parse_block(b, &integration_id))
+        .collect();
+    let other_source = !block_ids.is_empty()
+        && blocks.is_empty()
+        && block_ids.iter().any(|b| b.starts_with("live:"));
     let block_json: Vec<Value> = blocks
         .iter()
         .map(|b| match b {
@@ -253,9 +319,24 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     // Room blocks filtered to sensors also take every sensor-like domain found in those rooms.
     let mut sensor_domains = Vec::new();
     if has_rooms && room_domains.iter().any(|d| d == "sensor") {
-        let rooms: HashSet<&str> = blocks.iter().flat_map(|b| if let Block::Areas(a) = b { a.iter().map(String::as_str).collect() } else { vec![] }).collect();
+        let rooms: HashSet<&str> = blocks
+            .iter()
+            .flat_map(|b| {
+                if let Block::Areas(a) = b {
+                    a.iter().map(String::as_str).collect()
+                } else {
+                    vec![]
+                }
+            })
+            .collect();
         let key = format!("{}:smarthome:catalog", a.id);
-        let catalog = integrations::cached(key, Duration::from_secs(60), extra(&a.ctx, "catalog", Value::Null)).await.map_err(|e| e.to_string())?;
+        let catalog = integrations::cached(
+            key,
+            Duration::from_secs(60),
+            extra(&a.ctx, "catalog", Value::Null),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
         sensor_domains = catalog["entities"]
             .as_array()
             .into_iter()
@@ -268,7 +349,12 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
             .into_iter()
             .collect();
     }
-    let selection = match to_selection(&blocks, &room_domains, &strings(&c.options["excludedEntityIds"]), &sensor_domains) {
+    let selection = match to_selection(
+        &blocks,
+        &room_domains,
+        &strings(&c.options["excludedEntityIds"]),
+        &sensor_domains,
+    ) {
         Ok(s) => s,
         Err(e) => return Ok(json!({ "blocks": block_json, "results": [], "error": e })),
     };
@@ -277,21 +363,41 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     }
     let sel_json = serde_json::to_string(&selection).map_err(|e| e.to_string())?;
     let key = format!("smarthome:live:{sel_json}");
-    let results = c.each(&REGISTRY.smart_home_state, &key, Duration::from_secs(5), |f, ctx| live(*f, ctx, sel_json.clone())).await;
+    let results = c
+        .each(
+            &REGISTRY.smart_home_state,
+            &key,
+            Duration::from_secs(5),
+            |f, ctx| live(*f, ctx, sel_json.clone()),
+        )
+        .await;
     to_value(json!({ "blocks": block_json, "results": results, "otherSource": other_source }))
 }
 
 async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
     if p["op"] == "catalog" {
         // Reading the catalog needs only view access, like Homarr's catalog query.
-        let a = c.integrations.first().ok_or("Choose an integration in this item's settings.")?;
-        return extra(&a.ctx, "catalog", Value::Null).await.map_err(|e| e.to_string());
+        let a = c
+            .integrations
+            .first()
+            .ok_or("Choose an integration in this item's settings.")?;
+        return extra(&a.ctx, "catalog", Value::Null)
+            .await
+            .map_err(|e| e.to_string());
     }
     if c.opt_bool("readOnly") {
         return Err("This widget is read-only.".into());
     }
-    let entity_id = p["entityId"].as_str().ok_or("Say which entity to control.")?;
-    run_action(&c, p["integrationId"].as_str(), entity_id, p["action"].clone()).await
+    let entity_id = p["entityId"]
+        .as_str()
+        .ok_or("Say which entity to control.")?;
+    run_action(
+        &c,
+        p["integrationId"].as_str(),
+        entity_id,
+        p["action"].clone(),
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -300,10 +406,22 @@ mod tests {
 
     #[test]
     fn parses_blocks() {
-        assert_eq!(parse_block("entity:light.kitchen", "i1"), Some(Block::Entity("light.kitchen".into())));
-        assert_eq!(parse_block("light.kitchen", "i1"), Some(Block::Entity("light.kitchen".into())));
-        assert_eq!(parse_block("areas:kitchen, hall,kitchen", "i1"), Some(Block::Areas(vec!["kitchen".into(), "hall".into()])));
-        assert_eq!(parse_block("live:i1:areas:kitchen", "i1"), Some(Block::Areas(vec!["kitchen".into()])));
+        assert_eq!(
+            parse_block("entity:light.kitchen", "i1"),
+            Some(Block::Entity("light.kitchen".into()))
+        );
+        assert_eq!(
+            parse_block("light.kitchen", "i1"),
+            Some(Block::Entity("light.kitchen".into()))
+        );
+        assert_eq!(
+            parse_block("areas:kitchen, hall,kitchen", "i1"),
+            Some(Block::Areas(vec!["kitchen".into(), "hall".into()]))
+        );
+        assert_eq!(
+            parse_block("live:i1:areas:kitchen", "i1"),
+            Some(Block::Areas(vec!["kitchen".into()]))
+        );
         assert_eq!(parse_block("live:other:areas:kitchen", "i1"), None);
         assert_eq!(parse_block("areas:", "i1"), None);
         assert_eq!(parse_block("nonsense", "i1"), None);
@@ -311,13 +429,28 @@ mod tests {
 
     #[test]
     fn builds_selections() {
-        let blocks = vec![Block::Entity("light.a".into()), Block::Areas(vec!["kitchen".into()]), Block::Entity("light.a".into())];
-        let sel = to_selection(&blocks, &["input_select".into(), "sensor".into()], &["sensor.x".into()], &["sensor".into(), "co2signal".into()]).unwrap();
+        let blocks = vec![
+            Block::Entity("light.a".into()),
+            Block::Areas(vec!["kitchen".into()]),
+            Block::Entity("light.a".into()),
+        ];
+        let sel = to_selection(
+            &blocks,
+            &["input_select".into(), "sensor".into()],
+            &["sensor.x".into()],
+            &["sensor".into(), "co2signal".into()],
+        )
+        .unwrap();
         assert_eq!(sel.entity_ids, vec!["light.a"]);
         assert_eq!(sel.area_ids, vec!["kitchen"]);
-        assert_eq!(sel.domains, vec!["co2signal", "input_select", "select", "sensor"]);
+        assert_eq!(
+            sel.domains,
+            vec!["co2signal", "input_select", "select", "sensor"]
+        );
         assert_eq!(sel.excluded_entity_ids, vec!["sensor.x"]);
-        let many: Vec<Block> = (0..51).map(|i| Block::Areas(vec![format!("a{i}")])).collect();
+        let many: Vec<Block> = (0..51)
+            .map(|i| Block::Areas(vec![format!("a{i}")]))
+            .collect();
         assert!(to_selection(&many, &[], &[], &[]).is_err());
         assert!(is_sensor_like_domain("co2signal"));
         assert!(!is_sensor_like_domain("select"));

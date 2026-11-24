@@ -7,7 +7,9 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("netdata", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("netdata", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("netdata", |c| Box::pin(stats(c)));
 }
 
@@ -17,14 +19,19 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
 }
 
 fn count(v: &Value, what: &str) -> R<f64> {
-    v.as_u64().map(|n| n as f64).ok_or_else(|| Error::Parse(format!("no {what} count")))
+    v.as_u64()
+        .map(|n| n as f64)
+        .ok_or_else(|| Error::Parse(format!("no {what} count")))
 }
 
 fn map(v: &Value) -> R<Vec<Stat>> {
     let alarms = &v["alarms"];
     Ok(vec![
         stat("Warnings", thousands(count(&alarms["warning"], "warning")?)),
-        stat("Criticals", thousands(count(&alarms["critical"], "critical")?)),
+        stat(
+            "Criticals",
+            thousands(count(&alarms["critical"], "critical")?),
+        ),
     ])
 }
 

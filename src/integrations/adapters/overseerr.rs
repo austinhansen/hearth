@@ -18,19 +18,30 @@ pub fn register(r: &mut Registry) {
 pub fn register_kind(r: &mut Registry, kind: &'static str) {
     r.test.insert(kind, |c| Box::pin(test(c)));
     r.media_requests.insert(kind, |c| Box::pin(requests(c)));
-    r.media_request_stats.insert(kind, |c| Box::pin(request_stats(c)));
-    r.media_request_action.insert(kind, |c, a| Box::pin(action(c, a)));
+    r.media_request_stats
+        .insert(kind, |c| Box::pin(request_stats(c)));
+    r.media_request_action
+        .insert(kind, |c, a| Box::pin(action(c, a)));
     r.media_search.insert(kind, |c, q| Box::pin(search(c, q)));
     r.stats.insert(kind, |c| Box::pin(stats(c)));
 }
 
 async fn get(c: &Ctx, path: &str, query: &[(&str, &str)]) -> R<Value> {
-    c.json(c.get(path).header("X-Api-Key", c.secret("apiKey")?).query(query)).await
+    c.json(
+        c.get(path)
+            .header("X-Api-Key", c.secret("apiKey")?)
+            .query(query),
+    )
+    .await
 }
 
 async fn test(c: Ctx) -> R<()> {
     let v = get(&c, "/api/v1/auth/me", &[]).await?;
-    if v["id"].is_number() { Ok(()) } else { Err(Error::Parse("no user id from /auth/me".into())) }
+    if v["id"].is_number() {
+        Ok(())
+    } else {
+        Err(Error::Parse("no user id from /auth/me".into()))
+    }
 }
 
 // --- mapping -----------------------------------------------------------------------------------
@@ -51,12 +62,36 @@ pub fn availability(code: i64, in_progress: bool, jellyseerr: bool) -> &'static 
     match code {
         6 if jellyseerr => "blacklisted",
         7 if jellyseerr => "deleted",
-        5 => if in_progress { "processing" } else { "available" },
-        4 => if in_progress { "processing" } else { "partiallyAvailable" },
-        3 => if in_progress { "processing" } else { "requested" },
+        5 => {
+            if in_progress {
+                "processing"
+            } else {
+                "available"
+            }
+        }
+        4 => {
+            if in_progress {
+                "processing"
+            } else {
+                "partiallyAvailable"
+            }
+        }
+        3 => {
+            if in_progress {
+                "processing"
+            } else {
+                "requested"
+            }
+        }
         2 => "pending",
         6 => "deleted",
-        _ => if in_progress { "processing" } else { "unknown" },
+        _ => {
+            if in_progress {
+                "processing"
+            } else {
+                "unknown"
+            }
+        }
     }
 }
 
@@ -77,7 +112,11 @@ struct Info {
 }
 
 fn info(kind: &str, v: &Value) -> Info {
-    let (name, air) = if kind == "tv" { (&v["name"], &v["firstAirDate"]) } else { (&v["title"], &v["releaseDate"]) };
+    let (name, air) = if kind == "tv" {
+        (&v["name"], &v["firstAirDate"])
+    } else {
+        (&v["title"], &v["releaseDate"])
+    };
     let (b, p) = (opt_text(&v["backdropPath"]), opt_text(&v["posterPath"]));
     Info {
         name: text(name),
@@ -90,15 +129,28 @@ fn info(kind: &str, v: &Value) -> Info {
 fn map_request(c: &Ctx, r: &Value, info: &Info) -> MediaRequest {
     let kind = text(&r["type"]);
     let tmdb = num(&r["media"]["tmdbId"]) as i64;
-    let in_progress = r["media"]["downloadStatus"].as_array().is_some_and(|a| !a.is_empty());
+    let in_progress = r["media"]["downloadStatus"]
+        .as_array()
+        .is_some_and(|a| !a.is_empty());
     let by = &r["requestedBy"];
     MediaRequest {
         id: num(&r["id"]) as i64,
         name: info.name.clone(),
         status: request_status(num(&r["status"]) as i64).into(),
-        availability: availability(num(&r["media"]["status"]) as i64, in_progress, c.kind() == "jellyseerr").into(),
-        backdrop_image_url: format!("https://image.tmdb.org/t/p/w780/{}", info.backdrop.trim_start_matches('/')),
-        poster_image_path: format!("https://image.tmdb.org/t/p/w154/{}", info.poster.trim_start_matches('/')),
+        availability: availability(
+            num(&r["media"]["status"]) as i64,
+            in_progress,
+            c.kind() == "jellyseerr",
+        )
+        .into(),
+        backdrop_image_url: format!(
+            "https://image.tmdb.org/t/p/w780/{}",
+            info.backdrop.trim_start_matches('/')
+        ),
+        poster_image_path: format!(
+            "https://image.tmdb.org/t/p/w154/{}",
+            info.poster.trim_start_matches('/')
+        ),
         href: c.external_url(&format!("/{kind}/{tmdb}")),
         kind,
         created_at: date(&r["createdAt"]),
@@ -128,8 +180,16 @@ fn combine(pending: Vec<Value>, all: Vec<Value>) -> Vec<Value> {
 
 async fn requests(c: Ctx) -> R<Vec<MediaRequest>> {
     let (pending, all) = tokio::try_join!(
-        get(&c, "/api/v1/request", &[("take", "20"), ("filter", "pending")]),
-        get(&c, "/api/v1/request", &[("take", "20"), ("sort", "modified")]),
+        get(
+            &c,
+            "/api/v1/request",
+            &[("take", "20"), ("filter", "pending")]
+        ),
+        get(
+            &c,
+            "/api/v1/request",
+            &[("take", "20"), ("sort", "modified")]
+        ),
     )?;
     let list = |v: &Value| v["results"].as_array().cloned().unwrap_or_default();
     let requests = combine(list(&pending), list(&all));
@@ -144,10 +204,16 @@ async fn requests(c: Ctx) -> R<Vec<MediaRequest>> {
             titles.push(key);
         }
     }
-    let paths: Vec<String> = titles.iter().map(|(k, id)| format!("/api/v1/{k}/{id}")).collect();
+    let paths: Vec<String> = titles
+        .iter()
+        .map(|(k, id)| format!("/api/v1/{k}/{id}"))
+        .collect();
     let looked_up = join_all(paths.iter().map(|p| get(&c, p, &[]))).await;
-    let infos: Vec<((String, i64), Info)> =
-        titles.into_iter().zip(looked_up).filter_map(|(key, v)| Some((key.clone(), info(&key.0, &v.ok()?)))).collect();
+    let infos: Vec<((String, i64), Info)> = titles
+        .into_iter()
+        .zip(looked_up)
+        .filter_map(|(key, v)| Some((key.clone(), info(&key.0, &v.ok()?))))
+        .collect();
     let out: Vec<MediaRequest> = requests
         .iter()
         .filter_map(|r| {
@@ -157,7 +223,9 @@ async fn requests(c: Ctx) -> R<Vec<MediaRequest>> {
         })
         .collect();
     if out.is_empty() {
-        return Err(Error::Other("Couldn't look up any of the requested titles.".into()));
+        return Err(Error::Other(
+            "Couldn't look up any of the requested titles.".into(),
+        ));
     }
     Ok(out)
 }
@@ -199,7 +267,10 @@ async fn request_stats(c: Ctx) -> R<MediaRequestStats> {
         get(&c, "/api/v1/request/count", &[]),
         get(&c, "/api/v1/user", &[("take", "10"), ("sort", "requests")]),
     )?;
-    Ok(MediaRequestStats { stats: map_stats(&count), users: map_users(&c, &users) })
+    Ok(MediaRequestStats {
+        stats: map_stats(&count),
+        users: map_users(&c, &users),
+    })
 }
 
 /// A new request. A show requested without naming seasons asks for all of them ("all"), as
@@ -220,15 +291,36 @@ fn request_body(media_type: &str, id: i64, seasons: Option<Vec<u32>>) -> Value {
 async fn action(c: Ctx, a: MediaRequestAction) -> R<()> {
     let key = c.secret("apiKey")?.to_string();
     match a {
-        MediaRequestAction::Approve { id } => c.ok(c.post(&format!("/api/v1/request/{id}/approve")).header("X-Api-Key", key)).await,
-        MediaRequestAction::Decline { id } => c.ok(c.post(&format!("/api/v1/request/{id}/decline")).header("X-Api-Key", key)).await,
-        MediaRequestAction::Request { media_type, id, seasons } => {
+        MediaRequestAction::Approve { id } => {
+            c.ok(c
+                .post(&format!("/api/v1/request/{id}/approve"))
+                .header("X-Api-Key", key))
+                .await
+        }
+        MediaRequestAction::Decline { id } => {
+            c.ok(c
+                .post(&format!("/api/v1/request/{id}/decline"))
+                .header("X-Api-Key", key))
+                .await
+        }
+        MediaRequestAction::Request {
+            media_type,
+            id,
+            seasons,
+        } => {
             let body = request_body(&media_type, id, seasons);
-            let res = c.post("/api/v1/request").header("X-Api-Key", key).json(&body).send().await?;
+            let res = c
+                .post("/api/v1/request")
+                .header("X-Api-Key", key)
+                .json(&body)
+                .send()
+                .await?;
             match res.status().as_u16() {
                 201 => Ok(()),
                 401 | 403 => Err(Error::Unauthorized),
-                s => Err(Error::Other(format!("The request wasn't created (the service answered {s}). It may already be requested."))),
+                s => Err(Error::Other(format!(
+                    "The request wasn't created (the service answered {s}). It may already be requested."
+                ))),
             }
         }
     }
@@ -252,7 +344,8 @@ fn map_search(c: &Ctx, v: &Value) -> Vec<SearchResult> {
                 id,
                 name: text(name),
                 media_type: kind.into(),
-                image: opt_text(image).map(|p| format!("https://image.tmdb.org/t/p/w600_and_h900_bestv2{p}")),
+                image: opt_text(image)
+                    .map(|p| format!("https://image.tmdb.org/t/p/w600_and_h900_bestv2{p}")),
                 overview: opt_text(&r["overview"]),
                 year: year.as_str().and_then(|d| d.get(..4)).map(str::to_string),
                 href: Some(c.external_url(&format!("/{kind}/{id}"))),
@@ -292,12 +385,18 @@ mod tests {
     #[test]
     fn maps_requests() {
         let c = ctx("overseerr", "http://seerr:5055");
-        let i = info("movie", &json!({ "title": "The Matrix", "posterPath": "/p.jpg", "releaseDate": "1999-03-31" }));
+        let i = info(
+            "movie",
+            &json!({ "title": "The Matrix", "posterPath": "/p.jpg", "releaseDate": "1999-03-31" }),
+        );
         let r = map_request(&c, &request(3, 1, 3), &i);
         assert_eq!(r.name, "The Matrix");
         assert_eq!(r.status, "pending");
         assert_eq!(r.availability, "requested");
-        assert_eq!(r.backdrop_image_url, "https://image.tmdb.org/t/p/w780/p.jpg");
+        assert_eq!(
+            r.backdrop_image_url,
+            "https://image.tmdb.org/t/p/w780/p.jpg"
+        );
         assert_eq!(r.href, "http://seerr:5055/movie/603");
         let by = r.requested_by.unwrap();
         assert_eq!(by.avatar, "http://seerr:5055/avatarproxy/abc");
@@ -314,21 +413,41 @@ mod tests {
         assert_eq!(availability(4, false, false), "partiallyAvailable");
         assert_eq!(availability(1, false, false), "unknown");
         let c = ctx("jellyseerr", "http://j");
-        let i = info("tv", &json!({ "name": "Show", "firstAirDate": "2020-01-01" }));
-        assert_eq!(map_request(&c, &request(1, 2, 6), &i).availability, "blacklisted");
+        let i = info(
+            "tv",
+            &json!({ "name": "Show", "firstAirDate": "2020-01-01" }),
+        );
+        assert_eq!(
+            map_request(&c, &request(1, 2, 6), &i).availability,
+            "blacklisted"
+        );
     }
 
     #[test]
     fn request_bodies() {
-        assert_eq!(request_body("movie", 5, None), json!({ "mediaType": "movie", "mediaId": 5 }));
+        assert_eq!(
+            request_body("movie", 5, None),
+            json!({ "mediaType": "movie", "mediaId": 5 })
+        );
         assert_eq!(request_body("tv", 5, None)["seasons"], "all");
-        assert_eq!(request_body("tv", 5, Some(vec![1, 2]))["seasons"], json!([1, 2]));
+        assert_eq!(
+            request_body("tv", 5, Some(vec![1, 2]))["seasons"],
+            json!([1, 2])
+        );
     }
 
     #[test]
     fn pending_first_without_duplicates() {
-        let out = combine(vec![request(1, 1, 2)], vec![request(1, 1, 2), request(2, 5, 5)]);
-        assert_eq!(out.iter().map(|r| r["id"].as_i64().unwrap()).collect::<Vec<_>>(), [1, 2]);
+        let out = combine(
+            vec![request(1, 1, 2)],
+            vec![request(1, 1, 2), request(2, 5, 5)],
+        );
+        assert_eq!(
+            out.iter()
+                .map(|r| r["id"].as_i64().unwrap())
+                .collect::<Vec<_>>(),
+            [1, 2]
+        );
         assert_eq!(combine(vec![], vec![request(4, 2, 3)]).len(), 1);
     }
 
@@ -343,13 +462,21 @@ mod tests {
         let r = map_search(&c, &v);
         assert_eq!(r.len(), 3);
         assert_eq!(r[0].year.as_deref(), Some("2001"));
-        assert_eq!(r[0].image.as_deref(), Some("https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg"));
+        assert_eq!(
+            r[0].image.as_deref(),
+            Some("https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg")
+        );
         assert_eq!(r[1].image, None);
         assert_eq!(r[2].href.as_deref(), Some("http://s/person/3"));
 
-        let s = map_stats(&json!({ "total": 10, "movie": 6, "tv": 4, "pending": 1, "approved": 2, "declined": 0, "processing": 3, "available": 4 }));
+        let s = map_stats(
+            &json!({ "total": 10, "movie": 6, "tv": 4, "pending": 1, "approved": 2, "declined": 0, "processing": 3, "available": 4 }),
+        );
         assert_eq!((s.total, s.tv, s.available), (10, 4, 4));
-        let u = map_users(&c, &json!({ "results": [{ "id": 1, "displayName": "A", "avatar": "https://gravatar/x", "requestCount": 5 }] }));
+        let u = map_users(
+            &c,
+            &json!({ "results": [{ "id": 1, "displayName": "A", "avatar": "https://gravatar/x", "requestCount": 5 }] }),
+        );
         assert_eq!(u[0].request_count, 5);
         assert_eq!(u[0].avatar, "https://gravatar/x");
     }

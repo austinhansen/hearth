@@ -16,13 +16,32 @@ pub fn register(r: &mut Registry) {
                 "visibleCharts",
                 "Show",
                 &["cpu", "memory", "network"],
-                &[("cpu", "CPU"), ("memory", "Memory"), ("network", "Network"), ("swap", "Swap"), ("load", "Load average")],
+                &[
+                    ("cpu", "CPU"),
+                    ("memory", "Memory"),
+                    ("network", "Network"),
+                    ("swap", "Swap"),
+                    ("load", "Load average"),
+                ],
             ))
-            .opt(Opt::select("labelDisplayMode", "Labels", "textWithIcon", &[("textWithIcon", "Text and icon"), ("text", "Text"), ("icon", "Icon"), ("hidden", "Hidden")])),
+            .opt(Opt::select(
+                "labelDisplayMode",
+                "Labels",
+                "textWithIcon",
+                &[
+                    ("textWithIcon", "Text and icon"),
+                    ("text", "Text"),
+                    ("icon", "Icon"),
+                    ("hidden", "Hidden"),
+                ],
+            )),
     );
     r.data.insert("systemResources", |c| Box::pin(data(c)));
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    c.st.machine.resources().map(to_value).ok_or_else(|| "Hearth can't read this machine's resources.".to_string())?
+    c.st.machine
+        .resources()
+        .map(to_value)
+        .ok_or_else(|| "Hearth can't read this machine's resources.".to_string())?
 }

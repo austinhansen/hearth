@@ -12,16 +12,21 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("wud", |c| Box::pin(test(c)));
-    r.extra.insert(("wud", "stats"), |c, _| Box::pin(stats_json(c)));
+    r.extra
+        .insert(("wud", "stats"), |c, _| Box::pin(stats_json(c)));
     r.stats.insert("wud", |c| Box::pin(stats(c)));
 }
 
 async fn containers(c: &Ctx) -> R<Vec<Value>> {
-    let req = c.authed(Method::GET, "/api/containers")?.timeout(std::time::Duration::from_secs(10));
+    let req = c
+        .authed(Method::GET, "/api/containers")?
+        .timeout(std::time::Duration::from_secs(10));
     let v: Value = c.json(req).await?;
     let list = expect_array(v, "containers")?;
     // Homarr's schema requires these on every container; anything else isn't WUD.
-    if list.iter().any(|x| !x["id"].is_string() || !x["name"].is_string() || !x["updateAvailable"].is_boolean()) {
+    if list.iter().any(|x| {
+        !x["id"].is_string() || !x["name"].is_string() || !x["updateAvailable"].is_boolean()
+    }) {
         return Err(Error::Parse("Invalid WUD containers response".into()));
     }
     Ok(list)
@@ -60,8 +65,14 @@ async fn stats_json(c: Ctx) -> R<Value> {
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let s = stats_json(c).await?;
     Ok(vec![
-        stat("Containers", thousands(s["totalContainers"].as_f64().unwrap_or(0.0))),
-        stat("Updates available", thousands(s["updatesAvailable"].as_f64().unwrap_or(0.0))),
+        stat(
+            "Containers",
+            thousands(s["totalContainers"].as_f64().unwrap_or(0.0)),
+        ),
+        stat(
+            "Updates available",
+            thousands(s["updatesAvailable"].as_f64().unwrap_or(0.0)),
+        ),
     ])
 }
 

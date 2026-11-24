@@ -12,7 +12,10 @@ pub const DEFS: &[Def] = &[
         categories: &["miscellaneous"],
         default_port: 7474,
         default_url: "",
-        http_auth: HttpAuth::Query { name: "apikey", secret: "apiKey" },
+        http_auth: HttpAuth::Query {
+            name: "apikey",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "jellystat",
@@ -67,7 +70,11 @@ pub const DEFS: &[Def] = &[
         categories: &["miscellaneous"],
         default_port: 25600,
         default_url: "",
-        http_auth: HttpAuth::Header { name: "X-API-Key", prefix: "", secret: "apiKey" },
+        http_auth: HttpAuth::Header {
+            name: "X-API-Key",
+            prefix: "",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "netalertx",
@@ -89,7 +96,10 @@ pub const DEFS: &[Def] = &[
         categories: &["indexerManager"],
         default_port: 9117,
         default_url: "",
-        http_auth: HttpAuth::Query { name: "apikey", secret: "apiKey" },
+        http_auth: HttpAuth::Query {
+            name: "apikey",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "yourSpotify",
@@ -100,7 +110,10 @@ pub const DEFS: &[Def] = &[
         categories: &["miscellaneous"],
         default_port: 8080,
         default_url: "",
-        http_auth: HttpAuth::Query { name: "token", secret: "apiKey" },
+        http_auth: HttpAuth::Query {
+            name: "token",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "romm",
@@ -243,7 +256,11 @@ pub const DEFS: &[Def] = &[
         categories: &["miscellaneous"],
         default_port: 8080,
         default_url: "",
-        http_auth: HttpAuth::Header { name: "Authorization", prefix: "", secret: "apiKey" },
+        http_auth: HttpAuth::Header {
+            name: "Authorization",
+            prefix: "",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "tandoor",
@@ -364,7 +381,10 @@ pub const DEFS: &[Def] = &[
         categories: &["downloadClient", "usenet"],
         default_port: 8080,
         default_url: "",
-        http_auth: HttpAuth::Query { name: "apikey", secret: "apiKey" },
+        http_auth: HttpAuth::Query {
+            name: "apikey",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "nzbGet",
@@ -375,7 +395,11 @@ pub const DEFS: &[Def] = &[
         categories: &["downloadClient", "usenet"],
         default_port: 6789,
         default_url: "",
-        http_auth: HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" },
+        http_auth: HttpAuth::Basic {
+            user: "username",
+            fixed_user: "",
+            pass: "password",
+        },
     },
     Def {
         kind: "deluge",
@@ -397,7 +421,11 @@ pub const DEFS: &[Def] = &[
         categories: &["downloadClient", "torrent"],
         default_port: 9091,
         default_url: "",
-        http_auth: HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" },
+        http_auth: HttpAuth::Basic {
+            user: "username",
+            fixed_user: "",
+            pass: "password",
+        },
     },
     Def {
         kind: "qBittorrent",
@@ -496,7 +524,11 @@ pub const DEFS: &[Def] = &[
         categories: &["mediaOrganizer", "serviceVersion"],
         default_port: 8787,
         default_url: "",
-        http_auth: HttpAuth::Header { name: "X-Api-Key", prefix: "", secret: "apiKey" },
+        http_auth: HttpAuth::Header {
+            name: "X-Api-Key",
+            prefix: "",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "prowlarr",
@@ -518,7 +550,11 @@ pub const DEFS: &[Def] = &[
         categories: &["subtitleManager"],
         default_port: 6767,
         default_url: "",
-        http_auth: HttpAuth::Header { name: "X-API-KEY", prefix: "", secret: "apiKey" },
+        http_auth: HttpAuth::Header {
+            name: "X-API-KEY",
+            prefix: "",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "jellyfin",
@@ -540,7 +576,11 @@ pub const DEFS: &[Def] = &[
         categories: &["mediaService", "mediaRelease"],
         default_port: 8096,
         default_url: "",
-        http_auth: HttpAuth::Header { name: "X-Emby-Token", prefix: "", secret: "apiKey" },
+        http_auth: HttpAuth::Header {
+            name: "X-Emby-Token",
+            prefix: "",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "plex",
@@ -551,7 +591,11 @@ pub const DEFS: &[Def] = &[
         categories: &["mediaService", "mediaRelease"],
         default_port: 32400,
         default_url: "",
-        http_auth: HttpAuth::Header { name: "X-Plex-Token", prefix: "", secret: "apiKey" },
+        http_auth: HttpAuth::Header {
+            name: "X-Plex-Token",
+            prefix: "",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "jellyseerr",
@@ -683,7 +727,17 @@ pub const DEFS: &[Def] = &[
         categories: &["mediaTranscoding"],
         default_port: 8265,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&[], HttpAuth::None), (&["apiKey"], HttpAuth::Header { name: "X-Api-Key", prefix: "", secret: "apiKey" })]),
+        http_auth: HttpAuth::Modes(&[
+            (&[], HttpAuth::None),
+            (
+                &["apiKey"],
+                HttpAuth::Header {
+                    name: "X-Api-Key",
+                    prefix: "",
+                    secret: "apiKey",
+                },
+            ),
+        ]),
     },
     Def {
         kind: "proxmox",
@@ -727,7 +781,11 @@ pub const DEFS: &[Def] = &[
         categories: &["firewall"],
         default_port: 443,
         default_url: "",
-        http_auth: HttpAuth::Basic { user: "opnsenseApiKey", fixed_user: "", pass: "opnsenseApiSecret" },
+        http_auth: HttpAuth::Basic {
+            user: "opnsenseApiKey",
+            fixed_user: "",
+            pass: "opnsenseApiSecret",
+        },
     },
     Def {
         kind: "ntfy",
@@ -738,7 +796,10 @@ pub const DEFS: &[Def] = &[
         categories: &["notifications"],
         default_port: 80,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&["topic"], HttpAuth::None), (&["topic", "apiKey"], HttpAuth::Bearer("apiKey"))]),
+        http_auth: HttpAuth::Modes(&[
+            (&["topic"], HttpAuth::None),
+            (&["topic", "apiKey"], HttpAuth::Bearer("apiKey")),
+        ]),
     },
     Def {
         kind: "gotify",
@@ -749,7 +810,11 @@ pub const DEFS: &[Def] = &[
         categories: &["notifications"],
         default_port: 80,
         default_url: "",
-        http_auth: HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" },
+        http_auth: HttpAuth::Basic {
+            user: "username",
+            fixed_user: "",
+            pass: "password",
+        },
     },
     Def {
         kind: "ical",
@@ -804,7 +869,11 @@ pub const DEFS: &[Def] = &[
         categories: &["healthMonitoring"],
         default_port: 80,
         default_url: "",
-        http_auth: HttpAuth::Header { name: "x-api-key", prefix: "", secret: "apiKey" },
+        http_auth: HttpAuth::Header {
+            name: "x-api-key",
+            prefix: "",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "coolify",
@@ -837,7 +906,11 @@ pub const DEFS: &[Def] = &[
         categories: &["documents"],
         default_port: 8000,
         default_url: "",
-        http_auth: HttpAuth::Header { name: "Authorization", prefix: "Token ", secret: "apiKey" },
+        http_auth: HttpAuth::Header {
+            name: "Authorization",
+            prefix: "Token ",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "thingport",
@@ -859,7 +932,11 @@ pub const DEFS: &[Def] = &[
         categories: &["healthMonitoring"],
         default_port: 3413,
         default_url: "",
-        http_auth: HttpAuth::Basic { user: "patchmonApiKey", fixed_user: "", pass: "patchmonApiSecret" },
+        http_auth: HttpAuth::Basic {
+            user: "patchmonApiKey",
+            fixed_user: "",
+            pass: "patchmonApiSecret",
+        },
     },
     Def {
         kind: "tracearr",
@@ -892,7 +969,26 @@ pub const DEFS: &[Def] = &[
         categories: &["uptimeMonitoring", "notifications"],
         default_port: 3001,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&[], HttpAuth::None), (&["slug"], HttpAuth::None), (&["apiKey"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "apiKey" }), (&["slug", "apiKey"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "apiKey" })]),
+        http_auth: HttpAuth::Modes(&[
+            (&[], HttpAuth::None),
+            (&["slug"], HttpAuth::None),
+            (
+                &["apiKey"],
+                HttpAuth::Basic {
+                    user: "username",
+                    fixed_user: "",
+                    pass: "apiKey",
+                },
+            ),
+            (
+                &["slug", "apiKey"],
+                HttpAuth::Basic {
+                    user: "username",
+                    fixed_user: "",
+                    pass: "apiKey",
+                },
+            ),
+        ]),
     },
     Def {
         kind: "audiobookshelf",
@@ -936,7 +1032,17 @@ pub const DEFS: &[Def] = &[
         categories: &["ups"],
         default_port: 8080,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&[], HttpAuth::None), (&["username", "password"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" })]),
+        http_auth: HttpAuth::Modes(&[
+            (&[], HttpAuth::None),
+            (
+                &["username", "password"],
+                HttpAuth::Basic {
+                    user: "username",
+                    fixed_user: "",
+                    pass: "password",
+                },
+            ),
+        ]),
     },
     Def {
         kind: "beszel",
@@ -958,7 +1064,25 @@ pub const DEFS: &[Def] = &[
         categories: &["vpn"],
         default_port: 8000,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&[], HttpAuth::None), (&["apiKey"], HttpAuth::Header { name: "X-API-Key", prefix: "", secret: "apiKey" }), (&["username", "password"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" })]),
+        http_auth: HttpAuth::Modes(&[
+            (&[], HttpAuth::None),
+            (
+                &["apiKey"],
+                HttpAuth::Header {
+                    name: "X-API-Key",
+                    prefix: "",
+                    secret: "apiKey",
+                },
+            ),
+            (
+                &["username", "password"],
+                HttpAuth::Basic {
+                    user: "username",
+                    fixed_user: "",
+                    pass: "password",
+                },
+            ),
+        ]),
     },
     Def {
         kind: "traefik",
@@ -969,7 +1093,18 @@ pub const DEFS: &[Def] = &[
         categories: &["reverseProxy"],
         default_port: 8080,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&[], HttpAuth::None), (&["apiKey"], HttpAuth::Bearer("apiKey")), (&["username", "password"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" })]),
+        http_auth: HttpAuth::Modes(&[
+            (&[], HttpAuth::None),
+            (&["apiKey"], HttpAuth::Bearer("apiKey")),
+            (
+                &["username", "password"],
+                HttpAuth::Basic {
+                    user: "username",
+                    fixed_user: "",
+                    pass: "password",
+                },
+            ),
+        ]),
     },
     Def {
         kind: "archiveTeamWarrior",
@@ -980,13 +1115,33 @@ pub const DEFS: &[Def] = &[
         categories: &["archiving"],
         default_port: 8001,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&[], HttpAuth::None), (&["username", "password"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" })]),
+        http_auth: HttpAuth::Modes(&[
+            (&[], HttpAuth::None),
+            (
+                &["username", "password"],
+                HttpAuth::Basic {
+                    user: "username",
+                    fixed_user: "",
+                    pass: "password",
+                },
+            ),
+        ]),
     },
     Def {
         kind: "wazuh",
         name: "Wazuh",
         icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/svg/wazuh.svg",
-        secrets: &[&["username", "password"], &["username", "password", "wazuhIndexerUrl", "wazuhIndexerUsername", "wazuhIndexerPassword"], &["wazuhIndexerUsername", "wazuhIndexerPassword"]],
+        secrets: &[
+            &["username", "password"],
+            &[
+                "username",
+                "password",
+                "wazuhIndexerUrl",
+                "wazuhIndexerUsername",
+                "wazuhIndexerPassword",
+            ],
+            &["wazuhIndexerUsername", "wazuhIndexerPassword"],
+        ],
         optional_secrets: &[],
         categories: &["security", "notifications"],
         default_port: 55000,
@@ -1002,7 +1157,21 @@ pub const DEFS: &[Def] = &[
         categories: &["healthMonitoring"],
         default_port: 3000,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&["personalAccessToken"], HttpAuth::Bearer("personalAccessToken")), (&["username", "password"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" }), (&[], HttpAuth::None)]),
+        http_auth: HttpAuth::Modes(&[
+            (
+                &["personalAccessToken"],
+                HttpAuth::Bearer("personalAccessToken"),
+            ),
+            (
+                &["username", "password"],
+                HttpAuth::Basic {
+                    user: "username",
+                    fixed_user: "",
+                    pass: "password",
+                },
+            ),
+            (&[], HttpAuth::None),
+        ]),
     },
     Def {
         kind: "llamacpp",
@@ -1021,7 +1190,24 @@ pub const DEFS: &[Def] = &[
         icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/svg/vitest.svg",
         secrets: &[&[]],
         optional_secrets: &[],
-        categories: &["calendar", "dnsHole", "downloadClient", "healthMonitoring", "indexerManager", "mediaRelease", "mediaRequest", "mediaService", "mediaTranscoding", "networkController", "notifications", "smartHomeServer", "ups", "uptimeMonitoring", "mediaOrganizer", "serviceVersion"],
+        categories: &[
+            "calendar",
+            "dnsHole",
+            "downloadClient",
+            "healthMonitoring",
+            "indexerManager",
+            "mediaRelease",
+            "mediaRequest",
+            "mediaService",
+            "mediaTranscoding",
+            "networkController",
+            "notifications",
+            "smartHomeServer",
+            "ups",
+            "uptimeMonitoring",
+            "mediaOrganizer",
+            "serviceVersion",
+        ],
         default_port: 0,
         default_url: "",
         http_auth: HttpAuth::None,
@@ -1036,7 +1222,10 @@ pub const DEFS: &[Def] = &[
         categories: &["mediaService", "mediaMonitoring"],
         default_port: 8181,
         default_url: "",
-        http_auth: HttpAuth::Query { name: "apikey", secret: "apiKey" },
+        http_auth: HttpAuth::Query {
+            name: "apikey",
+            secret: "apiKey",
+        },
     },
     Def {
         kind: "orbitWatch",
@@ -1047,6 +1236,16 @@ pub const DEFS: &[Def] = &[
         categories: &["mediaMonitoring"],
         default_port: 8787,
         default_url: "",
-        http_auth: HttpAuth::Modes(&[(&[], HttpAuth::None), (&["username", "password"], HttpAuth::Basic { user: "username", fixed_user: "", pass: "password" })]),
+        http_auth: HttpAuth::Modes(&[
+            (&[], HttpAuth::None),
+            (
+                &["username", "password"],
+                HttpAuth::Basic {
+                    user: "username",
+                    fixed_user: "",
+                    pass: "password",
+                },
+            ),
+        ]),
     },
 ];

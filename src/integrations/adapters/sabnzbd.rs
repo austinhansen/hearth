@@ -8,14 +8,19 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("sabNzbd", |c| Box::pin(test(c)));
-    r.downloads.insert("sabNzbd", |c, q| Box::pin(downloads(c, q)));
-    r.download_action.insert("sabNzbd", |c, a| Box::pin(action(c, a)));
+    r.downloads
+        .insert("sabNzbd", |c, q| Box::pin(downloads(c, q)));
+    r.download_action
+        .insert("sabNzbd", |c, a| Box::pin(action(c, a)));
     r.stats.insert("sabNzbd", |c| Box::pin(stats(c)));
 }
 
 /// The headline numbers Homarr's stats widget shows for every download client.
 pub fn download_stats(status: &DownloadClientStatus) -> Vec<Stat> {
-    let mut out = vec![stat("Download", format!("{}/s", super::util::bytes(status.rates.down)))];
+    let mut out = vec![stat(
+        "Download",
+        format!("{}/s", super::util::bytes(status.rates.down)),
+    )];
     if let Some(up) = status.rates.up {
         out.push(stat("Upload", format!("{}/s", super::util::bytes(up))));
     }
@@ -26,20 +31,29 @@ pub fn download_stats(status: &DownloadClientStatus) -> Vec<Stat> {
 /// GET `/api?mode=…` with the API key, as JSON.
 async fn call(c: &Ctx, mode: &str, params: &[(&str, &str)]) -> R<Value> {
     let key = c.secret("apiKey")?;
-    let req = c.get("/api").query(params).query(&[("output", "json"), ("mode", mode), ("apikey", key)]);
+    let req =
+        c.get("/api")
+            .query(params)
+            .query(&[("output", "json"), ("mode", mode), ("apikey", key)]);
     let v: Value = c.json(req).await?;
     // SABnzbd answers 200 with `{"status": false, "error": "API Key Incorrect"}` for bad keys.
     if v["status"] == false
         && let Some(e) = v["error"].as_str()
     {
-        return Err(if e.to_lowercase().contains("api key") { Error::Unauthorized } else { Error::Other(e.into()) });
+        return Err(if e.to_lowercase().contains("api key") {
+            Error::Unauthorized
+        } else {
+            Error::Other(e.into())
+        });
     }
     Ok(v)
 }
 
 async fn test(c: Ctx) -> R<()> {
     // The cheapest call that still needs the API key.
-    call(&c, "translate", &[("value", "ping")]).await.map(|_| ())
+    call(&c, "translate", &[("value", "ping")])
+        .await
+        .map(|_| ())
 }
 
 fn queue_state(s: &str) -> &'static str {
@@ -60,7 +74,10 @@ fn history_state(s: &str) -> &'static str {
 
 /// "d:hh:mm:ss" (fields from the right) to milliseconds.
 fn time_left_ms(s: &str) -> f64 {
-    let mut parts = s.split(':').rev().map(|p| p.trim().parse::<f64>().unwrap_or(0.0));
+    let mut parts = s
+        .split(':')
+        .rev()
+        .map(|p| p.trim().parse::<f64>().unwrap_or(0.0));
     let secs = parts.next().unwrap_or(0.0);
     let mins = parts.next().unwrap_or(0.0);
     let hours = parts.next().unwrap_or(0.0);
@@ -68,7 +85,12 @@ fn time_left_ms(s: &str) -> f64 {
     ((days * 24.0 + hours) * 60.0 + mins) * 60_000.0 + secs * 1000.0
 }
 
-fn map(queue: &Value, history: &Value, limit: usize, now_ms: f64) -> R<DownloadClientJobsAndStatus> {
+fn map(
+    queue: &Value,
+    history: &Value,
+    limit: usize,
+    now_ms: f64,
+) -> R<DownloadClientJobsAndStatus> {
     let q = &queue["queue"];
     if !q.is_object() {
         return Err(Error::Parse("no queue in the answer".into()));
@@ -102,22 +124,31 @@ fn map(queue: &Value, history: &Value, limit: usize, now_ms: f64) -> R<DownloadC
             }
         })
         .collect();
-    items.extend(history["history"]["slots"].as_array().into_iter().flatten().enumerate().map(|(index, s)| {
-        let completed = num(&s["completed"]);
-        DownloadClientItem {
-            id: text(&s["nzo_id"]),
-            index,
-            name: text(&s["name"]),
-            kind: "usenet".into(),
-            size: num(&s["bytes"]),
-            time: completed * 1000.0 - now_ms,
-            added: Some((completed - num(&s["download_time"]) - num(&s["postproc_time"])) * 1000.0),
-            state: history_state(s["status"].as_str().unwrap_or("")).into(),
-            progress: 1.0,
-            category: category(&s["category"]),
-            ..Default::default()
-        }
-    }));
+    items.extend(
+        history["history"]["slots"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .map(|(index, s)| {
+                let completed = num(&s["completed"]);
+                DownloadClientItem {
+                    id: text(&s["nzo_id"]),
+                    index,
+                    name: text(&s["name"]),
+                    kind: "usenet".into(),
+                    size: num(&s["bytes"]),
+                    time: completed * 1000.0 - now_ms,
+                    added: Some(
+                        (completed - num(&s["download_time"]) - num(&s["postproc_time"])) * 1000.0,
+                    ),
+                    state: history_state(s["status"].as_str().unwrap_or("")).into(),
+                    progress: 1.0,
+                    category: category(&s["category"]),
+                    ..Default::default()
+                }
+            }),
+    );
     items.truncate(limit);
     Ok(DownloadClientJobsAndStatus { status, items })
 }
@@ -125,21 +156,35 @@ fn map(queue: &Value, history: &Value, limit: usize, now_ms: f64) -> R<DownloadC
 async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> {
     let limit = q.limit.to_string();
     let params = [("limit", limit.as_str())];
-    let (queue, history) = tokio::try_join!(call(&c, "queue", &params), call(&c, "history", &params))?;
-    map(&queue, &history, q.limit, chrono::Utc::now().timestamp_millis() as f64)
+    let (queue, history) =
+        tokio::try_join!(call(&c, "queue", &params), call(&c, "history", &params))?;
+    map(
+        &queue,
+        &history,
+        q.limit,
+        chrono::Utc::now().timestamp_millis() as f64,
+    )
 }
 
 async fn action(c: Ctx, a: DownloadAction) -> R<()> {
     match a {
         DownloadAction::PauseQueue => call(&c, "pause", &[]).await?,
         DownloadAction::ResumeQueue => call(&c, "resume", &[]).await?,
-        DownloadAction::PauseItem { id } => call(&c, "queue", &[("name", "pause"), ("value", &id)]).await?,
-        DownloadAction::ResumeItem { id } => call(&c, "queue", &[("name", "resume"), ("value", &id)]).await?,
+        DownloadAction::PauseItem { id } => {
+            call(&c, "queue", &[("name", "pause"), ("value", &id)]).await?
+        }
+        DownloadAction::ResumeItem { id } => {
+            call(&c, "queue", &[("name", "resume"), ("value", &id)]).await?
+        }
         DownloadAction::DeleteItem { id, from_disk } => {
             // Homarr deletes unfinished jobs from the queue and finished ones from the history.
             // The action doesn't carry the progress, so look the job up in the queue.
             let queue = call(&c, "queue", &[("nzo_ids", &id)]).await?;
-            let in_queue = queue["queue"]["slots"].as_array().into_iter().flatten().any(|s| s["nzo_id"] == id.as_str());
+            let in_queue = queue["queue"]["slots"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|s| s["nzo_id"] == id.as_str());
             let mode = if in_queue { "queue" } else { "history" };
             call(
                 &c,
@@ -188,14 +233,20 @@ mod tests {
         assert_eq!(d.status.rates.down, (1024.5f64 * 1024.0).floor());
         assert_eq!(d.items.len(), 3);
         let a = &d.items[0];
-        assert_eq!((a.state.as_str(), a.time, a.progress), ("downloading", 90_000.0, 0.42));
+        assert_eq!(
+            (a.state.as_str(), a.time, a.progress),
+            ("downloading", 90_000.0, 0.42)
+        );
         assert_eq!(a.size, (100.5f64 * 1024.0 * 1024.0).ceil());
         assert_eq!(a.down_speed, Some(d.status.rates.down));
         assert_eq!(d.items[1].state, "queued");
         assert_eq!(d.items[1].down_speed, Some(0.0));
         assert_eq!(d.items[1].time, (26.0 * 3600.0) * 1000.0);
         let h = &d.items[2];
-        assert_eq!((h.state.as_str(), h.progress, h.time), ("completed", 1.0, -100_000.0));
+        assert_eq!(
+            (h.state.as_str(), h.progress, h.time),
+            ("completed", 1.0, -100_000.0)
+        );
         assert_eq!(h.added, Some((1_700_000_000.0 - 100.0) * 1000.0));
         assert_eq!(h.category, Some(vec!["tv".to_string()]));
 
@@ -212,7 +263,14 @@ mod tests {
 
     #[test]
     fn stats_from_status() {
-        let s = DownloadClientStatus { paused: true, rates: Rates { down: 2048.0, up: None }, types: vec![] };
+        let s = DownloadClientStatus {
+            paused: true,
+            rates: Rates {
+                down: 2048.0,
+                up: None,
+            },
+            types: vec![],
+        };
         let st = download_stats(&s);
         assert_eq!(st.len(), 2);
         assert_eq!(st[0].value, "2.0 KB/s");

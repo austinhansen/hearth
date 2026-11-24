@@ -70,18 +70,22 @@ enum Cmd {
     /// Run the Hearth server (the default with no command)
     Serve,
     /// Check the server on this machine answers (Docker's HEALTHCHECK runs this)
-    #[command(long_about = "Check the Hearth server on this machine answers and can reach its database.\n\n\
+    #[command(
+        long_about = "Check the Hearth server on this machine answers and can reach its database.\n\n\
         Asks http://127.0.0.1:<port>/healthz, the port taken from HEARTH_BIND (7575 by default).\n\
-        Exits 0 when healthy, 1 when not. The Docker image runs it as its HEALTHCHECK.")]
+        Exits 0 when healthy, 1 when not. The Docker image runs it as its HEALTHCHECK."
+    )]
     Healthcheck,
     /// Make, list or revoke API tokens in this server's own database (run on the server)
     #[command(subcommand)]
     Token(TokenCmd),
     /// Save the address and an API token for the commands that follow
-    #[command(long_about = "Save Hearth's address and an API token for the commands that follow.\n\n\
+    #[command(
+        long_about = "Save Hearth's address and an API token for the commands that follow.\n\n\
         Give a token made on the profile page or with `hearth token create`, or a username and\n\
         password to make a new token for this machine. Saved to ~/.config/hearth/cli.json\n\
-        (or $HEARTH_CLI_CONFIG), readable only by you.")]
+        (or $HEARTH_CLI_CONFIG), readable only by you."
+    )]
     Login {
         /// Hearth's address, such as http://localhost:7575. Give an existing token with --token.
         address: String,
@@ -117,13 +121,15 @@ enum Cmd {
     #[command(subcommand)]
     Integrations(IntegrationsCmd),
     /// Call any API endpoint: users, groups, permissions, search engines, server settings
-    #[command(long_about = "Call any of Hearth's API endpoints and print the answer.\n\n\
+    #[command(
+        long_about = "Call any of Hearth's API endpoints and print the answer.\n\n\
         `hearth api GET /api/openapi.json` describes the API. Changes take a JSON body\n\
         (inline, @file, or - for stdin), for example:\n\
           hearth api PATCH /api/boards/home/items/abcd '{\"options\":{\"showSeconds\":true}}'\n\
           hearth api PUT /api/server-settings '{\"homeBoardId\":\"...\",\"statusInterval\":30}'\n\
           hearth api POST /api/users '{\"name\":\"sam\",\"password\":\"...\",\"groups\":[]}'\n\
-        `hearth api GET /api/manage` shows users, groups, search engines and settings.")]
+        `hearth api GET /api/manage` shows users, groups, search engines and settings."
+    )]
     Api {
         /// GET, POST, PUT or DELETE
         method: String,
@@ -162,7 +168,9 @@ enum BoardsCmd {
     /// Boards you can see, with your access to each
     List,
     /// A board's settings, sections and items
-    Show { board: String },
+    Show {
+        board: String,
+    },
     /// Make a new, empty board
     Create {
         name: String,
@@ -171,8 +179,14 @@ enum BoardsCmd {
         public: bool,
     },
     /// Copy a board, with everything on it, under a new name
-    Duplicate { board: String, new_name: String },
-    Rename { board: String, new_name: String },
+    Duplicate {
+        board: String,
+        new_name: String,
+    },
+    Rename {
+        board: String,
+        new_name: String,
+    },
     /// Delete a board and everything on it
     Delete {
         board: String,
@@ -201,15 +215,26 @@ enum BoardsCmd {
         settings: Vec<String>,
     },
     /// Make this board your home board (what / opens for you)
-    Home { board: String },
+    Home {
+        board: String,
+    },
 }
 
 #[derive(Subcommand)]
 enum SectionsCmd {
-    List { board: String },
+    List {
+        board: String,
+    },
     /// Add a named category (it goes at the bottom)
-    Add { board: String, name: String },
-    Rename { board: String, section: String, new_name: String },
+    Add {
+        board: String,
+        name: String,
+    },
+    Rename {
+        board: String,
+        section: String,
+        new_name: String,
+    },
     /// Collapse or expand a category
     Collapse {
         board: String,
@@ -252,9 +277,14 @@ struct ItemArgs {
 #[derive(Subcommand)]
 enum ItemsCmd {
     /// Items on a board: id, kind, section, position, size, options
-    List { board: String },
+    List {
+        board: String,
+    },
     /// One item (by id or a unique start of it)
-    Show { board: String, item: String },
+    Show {
+        board: String,
+        item: String,
+    },
     /// Add an item
     Add {
         board: String,
@@ -276,9 +306,15 @@ enum ItemsCmd {
         #[arg(long, conflicts_with = "integrations")]
         no_integrations: bool,
     },
-    Remove { board: String, item: String },
+    Remove {
+        board: String,
+        item: String,
+    },
     /// What the item shows right now (its widget's data), to check it works
-    Data { board: String, item: String },
+    Data {
+        board: String,
+        item: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -326,18 +362,26 @@ enum AppsCmd {
         #[arg(long)]
         ping: Option<String>,
     },
-    Remove { app: String },
+    Remove {
+        app: String,
+    },
 }
 
 #[derive(Subcommand)]
 enum IntegrationsCmd {
     /// Kinds of service Hearth connects to
-    Kinds { search: Option<String> },
+    Kinds {
+        search: Option<String>,
+    },
     /// One kind: the secrets it needs, its default port, and the widgets that use it
-    Kind { kind: String },
+    Kind {
+        kind: String,
+    },
     /// Integrations you can see
     List,
-    Show { integration: String },
+    Show {
+        integration: String,
+    },
     /// Add an integration; it's tested first unless you pass --no-test
     Add {
         kind: String,
@@ -375,8 +419,12 @@ enum IntegrationsCmd {
         no_test: bool,
     },
     /// Check Hearth can reach it with the saved address and secrets
-    Test { integration: String },
-    Remove { integration: String },
+    Test {
+        integration: String,
+    },
+    Remove {
+        integration: String,
+    },
 }
 
 /// What `main` should do.
@@ -391,7 +439,12 @@ pub async fn main() -> Run {
     let result = match cli.cmd {
         None | Some(Cmd::Serve) => return Run::Serve,
         Some(Cmd::Token(t)) => token_cmd(t).await,
-        Some(Cmd::Login { address, user, password, name }) => login(address, token, user, password, name).await,
+        Some(Cmd::Login {
+            address,
+            user,
+            password,
+            name,
+        }) => login(address, token, user, password, name).await,
         Some(Cmd::Logout) => client::forget().map(|had| json!({ "loggedOut": had })),
         // main() normally runs this before parsing; this covers `hearth --server … healthcheck`.
         Some(Cmd::Healthcheck) => crate::healthcheck::run().map(|()| Value::Null),
@@ -425,7 +478,9 @@ async fn token_cmd(t: TokenCmd) -> CliResult<Value> {
             cfg.data_dir.display()
         ));
     }
-    let pool = crate::db::open(&cfg.data_dir).await.map_err(|e| e.to_string())?;
+    let pool = crate::db::open(&cfg.data_dir)
+        .await
+        .map_err(|e| e.to_string())?;
     let user_id = |name: String| {
         let pool = pool.clone();
         async move {
@@ -440,17 +495,28 @@ async fn token_cmd(t: TokenCmd) -> CliResult<Value> {
         TokenCmd::Create { user, name } => {
             let uid = user_id(user.clone()).await?;
             let name = crate::tokens::valid_name(&name)?;
-            let (id, token) = crate::tokens::create(&pool, &uid, &name).await.map_err(|e| e.to_string())?;
-            Ok(json!({ "id": id, "name": name, "user": user, "token": token,
-                       "next": "hearth login <address> --token <token>" }))
+            let (id, token) = crate::tokens::create(&pool, &uid, &name)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(
+                json!({ "id": id, "name": name, "user": user, "token": token,
+                       "next": "hearth login <address> --token <token>" }),
+            )
         }
         TokenCmd::List { user } => {
             let uid = user_id(user).await?;
-            Ok(json!(crate::tokens::list(&pool, &uid).await.map_err(|e| e.to_string())?))
+            Ok(json!(
+                crate::tokens::list(&pool, &uid)
+                    .await
+                    .map_err(|e| e.to_string())?
+            ))
         }
         TokenCmd::Revoke { user, id } => {
             let uid = user_id(user).await?;
-            if !crate::tokens::revoke(&pool, &uid, &id).await.map_err(|e| e.to_string())? {
+            if !crate::tokens::revoke(&pool, &uid, &id)
+                .await
+                .map_err(|e| e.to_string())?
+            {
                 return Err(format!("that user has no token {id}"));
             }
             Ok(json!({ "revoked": id }))
@@ -460,21 +526,40 @@ async fn token_cmd(t: TokenCmd) -> CliResult<Value> {
 
 // --- logging in ------------------------------------------------------------------------------
 
-async fn login(address: String, token: Option<String>, user: Option<String>, password: Option<String>, name: String) -> CliResult<Value> {
+async fn login(
+    address: String,
+    token: Option<String>,
+    user: Option<String>,
+    password: Option<String>,
+    name: String,
+) -> CliResult<Value> {
     let url = client::normalize_url(&address)?;
     let token = match (token, user, password) {
-        (_, Some(user), Some(password)) => token_with_password(&url, &user, &password, &name).await?,
+        (_, Some(user), Some(password)) => {
+            token_with_password(&url, &user, &password, &name).await?
+        }
         (Some(t), _, _) => t,
         _ => return Err("give --token, or --user and --password to make a new token".into()),
     };
     let c = Client::with(&url, &token)?;
-    let me = c.get("/api/me").await.map_err(|e| format!("couldn't log in: {e}"))?;
-    let path = client::save(&Saved { url: url.clone(), token })?;
+    let me = c
+        .get("/api/me")
+        .await
+        .map_err(|e| format!("couldn't log in: {e}"))?;
+    let path = client::save(&Saved {
+        url: url.clone(),
+        token,
+    })?;
     Ok(json!({ "url": url, "user": me["name"], "isAdmin": me["isAdmin"], "savedTo": path }))
 }
 
 /// Log in like the web page does, then make an API token with that session.
-async fn token_with_password(url: &str, user: &str, password: &str, name: &str) -> CliResult<String> {
+async fn token_with_password(
+    url: &str,
+    user: &str,
+    password: &str,
+    name: &str,
+) -> CliResult<String> {
     let http = client::http();
     let res = http
         .post(format!("{url}/login"))
@@ -501,8 +586,17 @@ async fn token_with_password(url: &str, user: &str, password: &str, name: &str) 
         .map_err(|e| e.to_string())?;
     let v: Value = res.json().await.map_err(|e| e.to_string())?;
     // Sign that browser-style session out again; the token is what's kept.
-    let _ = http.post(format!("{url}/logout")).header(reqwest::header::COOKIE, &cookie).send().await;
-    v["token"].as_str().map(str::to_string).ok_or_else(|| v["error"].as_str().unwrap_or("couldn't make a token").to_string())
+    let _ = http
+        .post(format!("{url}/logout"))
+        .header(reqwest::header::COOKIE, &cookie)
+        .send()
+        .await;
+    v["token"].as_str().map(str::to_string).ok_or_else(|| {
+        v["error"]
+            .as_str()
+            .unwrap_or("couldn't make a token")
+            .to_string()
+    })
 }
 
 // --- everything else -------------------------------------------------------------------------
@@ -517,7 +611,9 @@ async fn remote(c: &Client, cmd: Cmd) -> CliResult<Value> {
         Cmd::Apps(a) => apps(c, a).await,
         Cmd::Integrations(i) => integrations(c, i).await,
         Cmd::Api { method, path, body } => api(c, &method, &path, body).await,
-        Cmd::Serve | Cmd::Token(_) | Cmd::Login { .. } | Cmd::Logout | Cmd::Healthcheck => unreachable!("handled in main"),
+        Cmd::Serve | Cmd::Token(_) | Cmd::Login { .. } | Cmd::Logout | Cmd::Healthcheck => {
+            unreachable!("handled in main")
+        }
     }
 }
 
@@ -529,7 +625,9 @@ fn board_path(board: &str) -> String {
 fn pairs(list: &[String], what: &str) -> CliResult<Map<String, Value>> {
     let mut out = Map::new();
     for kv in list {
-        let (k, v) = kv.split_once('=').ok_or_else(|| format!("{what} “{kv}” should look like key=value"))?;
+        let (k, v) = kv
+            .split_once('=')
+            .ok_or_else(|| format!("{what} “{kv}” should look like key=value"))?;
         out.insert(k.trim().to_string(), json!(v));
     }
     Ok(out)
@@ -539,12 +637,26 @@ async fn boards(c: &Client, cmd: BoardsCmd) -> CliResult<Value> {
     match cmd {
         BoardsCmd::List => c.get("/api/boards").await,
         BoardsCmd::Show { board } => c.get(&board_path(&board)).await,
-        BoardsCmd::Create { name, public } => c.post("/api/boards", &json!({ "name": name, "public": public })).await,
-        BoardsCmd::Duplicate { board, new_name } => c.post(&format!("{}/duplicate", board_path(&board)), &json!({ "name": new_name })).await,
-        BoardsCmd::Rename { board, new_name } => c.patch(&board_path(&board), &json!({ "name": new_name })).await,
+        BoardsCmd::Create { name, public } => {
+            c.post("/api/boards", &json!({ "name": name, "public": public }))
+                .await
+        }
+        BoardsCmd::Duplicate { board, new_name } => {
+            c.post(
+                &format!("{}/duplicate", board_path(&board)),
+                &json!({ "name": new_name }),
+            )
+            .await
+        }
+        BoardsCmd::Rename { board, new_name } => {
+            c.patch(&board_path(&board), &json!({ "name": new_name }))
+                .await
+        }
         BoardsCmd::Delete { board, yes } => {
             if !yes {
-                return Err(format!("this deletes board “{board}” and everything on it. Add --yes to go ahead."));
+                return Err(format!(
+                    "this deletes board “{board}” and everything on it. Add --yes to go ahead."
+                ));
             }
             c.delete(&board_path(&board)).await?;
             Ok(json!({ "deleted": board }))
@@ -553,7 +665,10 @@ async fn boards(c: &Client, cmd: BoardsCmd) -> CliResult<Value> {
             let mut appearance = pairs(&settings, "setting")?;
             let mut body = json!({});
             if let Some(p) = appearance.remove("public") {
-                body["public"] = json!(matches!(p.as_str().unwrap_or("").to_ascii_lowercase().as_str(), "true" | "yes" | "on" | "1"));
+                body["public"] = json!(matches!(
+                    p.as_str().unwrap_or("").to_ascii_lowercase().as_str(),
+                    "true" | "yes" | "on" | "1"
+                ));
             }
             if !appearance.is_empty() {
                 body["appearance"] = Value::Object(appearance);
@@ -561,22 +676,49 @@ async fn boards(c: &Client, cmd: BoardsCmd) -> CliResult<Value> {
             c.patch(&board_path(&board), &body).await
         }
         BoardsCmd::Home { board } => {
-            c.post(&format!("{}/home", board_path(&board)), &json!({})).await?;
+            c.post(&format!("{}/home", board_path(&board)), &json!({}))
+                .await?;
             Ok(json!({ "home": board }))
         }
     }
 }
 
 async fn sections(c: &Client, cmd: SectionsCmd) -> CliResult<Value> {
-    let path = |board: &str, section: &str| format!("{}/sections/{}", board_path(board), enc(section));
+    let path =
+        |board: &str, section: &str| format!("{}/sections/{}", board_path(board), enc(section));
     match cmd {
         SectionsCmd::List { board } => c.get(&format!("{}/sections", board_path(&board))).await,
-        SectionsCmd::Add { board, name } => c.post(&format!("{}/sections", board_path(&board)), &json!({ "name": name })).await,
-        SectionsCmd::Rename { board, section, new_name } => c.patch(&path(&board, &section), &json!({ "name": new_name })).await,
-        SectionsCmd::Collapse { board, section, open } => c.patch(&path(&board, &section), &json!({ "collapsed": !open })).await,
-        SectionsCmd::Remove { board, section, with_items } => {
+        SectionsCmd::Add { board, name } => {
+            c.post(
+                &format!("{}/sections", board_path(&board)),
+                &json!({ "name": name }),
+            )
+            .await
+        }
+        SectionsCmd::Rename {
+            board,
+            section,
+            new_name,
+        } => {
+            c.patch(&path(&board, &section), &json!({ "name": new_name }))
+                .await
+        }
+        SectionsCmd::Collapse {
+            board,
+            section,
+            open,
+        } => {
+            c.patch(&path(&board, &section), &json!({ "collapsed": !open }))
+                .await
+        }
+        SectionsCmd::Remove {
+            board,
+            section,
+            with_items,
+        } => {
             let items = if with_items { "delete" } else { "move" };
-            c.delete(&format!("{}?items={items}", path(&board, &section))).await
+            c.delete(&format!("{}?items={items}", path(&board, &section)))
+                .await
         }
     }
 }
@@ -593,7 +735,11 @@ fn parse_size(s: &str) -> CliResult<(u32, u32)> {
 fn parse_at(s: &str) -> CliResult<(u32, u32)> {
     let wrong = || format!("position “{s}” should look like 0,4 (column,row)");
     let (x, y) = s.split_once(',').ok_or_else(wrong)?;
-    x.trim().parse().ok().zip(y.trim().parse().ok()).ok_or_else(wrong)
+    x.trim()
+        .parse()
+        .ok()
+        .zip(y.trim().parse().ok())
+        .ok_or_else(wrong)
 }
 
 /// An item's changes as the API takes them.
@@ -634,10 +780,21 @@ async fn items(c: &Client, cmd: ItemsCmd) -> CliResult<Value> {
         ItemsCmd::Add { board, kind, args } => {
             let mut body = item_body(args, &[], false)?;
             body["kind"] = json!(kind);
-            c.post(&format!("{}/items", board_path(&board)), &body).await
+            c.post(&format!("{}/items", board_path(&board)), &body)
+                .await
         }
-        ItemsCmd::Update { board, item, args, unset, no_integrations } => {
-            c.patch(&path(&board, &item), &item_body(args, &unset, no_integrations)?).await
+        ItemsCmd::Update {
+            board,
+            item,
+            args,
+            unset,
+            no_integrations,
+        } => {
+            c.patch(
+                &path(&board, &item),
+                &item_body(args, &unset, no_integrations)?,
+            )
+            .await
         }
         ItemsCmd::Remove { board, item } => c.delete(&path(&board, &item)).await,
         ItemsCmd::Data { board, item } => {
@@ -649,7 +806,9 @@ async fn items(c: &Client, cmd: ItemsCmd) -> CliResult<Value> {
 }
 
 fn search(q: &Option<String>) -> String {
-    q.as_deref().map(|q| format!("?q={}", enc(q))).unwrap_or_default()
+    q.as_deref()
+        .map(|q| format!("?q={}", enc(q)))
+        .unwrap_or_default()
 }
 
 async fn widgets(c: &Client, cmd: WidgetsCmd) -> CliResult<Value> {
@@ -662,19 +821,39 @@ async fn widgets(c: &Client, cmd: WidgetsCmd) -> CliResult<Value> {
 async fn apps(c: &Client, cmd: AppsCmd) -> CliResult<Value> {
     match cmd {
         AppsCmd::List => c.get("/api/apps").await,
-        AppsCmd::Add { name, href, icon, description, ping } => {
+        AppsCmd::Add {
+            name,
+            href,
+            icon,
+            description,
+            ping,
+        } => {
             let body = json!({ "name": name, "href": href, "iconUrl": icon, "description": description, "pingUrl": ping });
             let r = c.post("/api/apps", &body).await?;
             Ok(json!({ "id": r["id"], "name": name }))
         }
-        AppsCmd::Update { app, name, href, icon, description, ping } => {
+        AppsCmd::Update {
+            app,
+            name,
+            href,
+            icon,
+            description,
+            ping,
+        } => {
             let mut body = Map::new();
-            for (k, v) in [("name", name), ("href", href), ("iconUrl", icon), ("description", description), ("pingUrl", ping)] {
+            for (k, v) in [
+                ("name", name),
+                ("href", href),
+                ("iconUrl", icon),
+                ("description", description),
+                ("pingUrl", ping),
+            ] {
                 if let Some(v) = v {
                     body.insert(k.into(), json!(v));
                 }
             }
-            c.patch(&format!("/api/apps/{}", enc(&app)), &Value::Object(body)).await
+            c.patch(&format!("/api/apps/{}", enc(&app)), &Value::Object(body))
+                .await
         }
         AppsCmd::Remove { app } => {
             c.delete(&format!("/api/apps/{}", enc(&app))).await?;
@@ -686,11 +865,25 @@ async fn apps(c: &Client, cmd: AppsCmd) -> CliResult<Value> {
 async fn integrations(c: &Client, cmd: IntegrationsCmd) -> CliResult<Value> {
     let path = |i: &str| format!("/api/integrations/{}", enc(i));
     match cmd {
-        IntegrationsCmd::Kinds { search: q } => c.get(&format!("/api/integration-kinds{}", search(&q))).await,
-        IntegrationsCmd::Kind { kind } => c.get(&format!("/api/integration-kinds/{}", enc(&kind))).await,
+        IntegrationsCmd::Kinds { search: q } => {
+            c.get(&format!("/api/integration-kinds{}", search(&q)))
+                .await
+        }
+        IntegrationsCmd::Kind { kind } => {
+            c.get(&format!("/api/integration-kinds/{}", enc(&kind)))
+                .await
+        }
         IntegrationsCmd::List => c.get("/api/integrations").await,
         IntegrationsCmd::Show { integration } => c.get(&path(&integration)).await,
-        IntegrationsCmd::Add { kind, name, url, external_url, app, secrets, no_test } => {
+        IntegrationsCmd::Add {
+            kind,
+            name,
+            url,
+            external_url,
+            app,
+            secrets,
+            no_test,
+        } => {
             let body = json!({
                 "kind": kind, "name": name, "url": url, "externalUrl": external_url, "app": app,
                 "secrets": pairs(&secrets, "secret")?, "test": !no_test,
@@ -698,9 +891,22 @@ async fn integrations(c: &Client, cmd: IntegrationsCmd) -> CliResult<Value> {
             let r = c.post("/api/integrations", &body).await?;
             Ok(json!({ "id": r["id"], "name": name, "kind": kind, "tested": !no_test }))
         }
-        IntegrationsCmd::Update { integration, name, url, external_url, app, secrets, no_test } => {
+        IntegrationsCmd::Update {
+            integration,
+            name,
+            url,
+            external_url,
+            app,
+            secrets,
+            no_test,
+        } => {
             let mut body = json!({ "secrets": pairs(&secrets, "secret")?, "test": !no_test });
-            for (k, v) in [("name", name), ("url", url), ("externalUrl", external_url), ("app", app)] {
+            for (k, v) in [
+                ("name", name),
+                ("url", url),
+                ("externalUrl", external_url),
+                ("app", app),
+            ] {
                 if let Some(v) = v {
                     body[k] = json!(v);
                 }
@@ -708,9 +914,14 @@ async fn integrations(c: &Client, cmd: IntegrationsCmd) -> CliResult<Value> {
             c.patch(&path(&integration), &body).await
         }
         IntegrationsCmd::Test { integration } => {
-            let r = c.post(&format!("{}/test", path(&integration)), &json!({})).await?;
+            let r = c
+                .post(&format!("{}/test", path(&integration)), &json!({}))
+                .await?;
             if r["ok"].as_bool() != Some(true) {
-                return Err(format!("{integration} can't be reached: {}", r["message"].as_str().unwrap_or("no details")));
+                return Err(format!(
+                    "{integration} can't be reached: {}",
+                    r["message"].as_str().unwrap_or("no details")
+                ));
             }
             Ok(r)
         }
@@ -722,8 +933,10 @@ async fn integrations(c: &Client, cmd: IntegrationsCmd) -> CliResult<Value> {
 }
 
 async fn api(c: &Client, method: &str, path: &str, body: Option<String>) -> CliResult<Value> {
-    let method: reqwest::Method =
-        method.to_ascii_uppercase().parse().map_err(|_| format!("“{method}” isn't an HTTP method"))?;
+    let method: reqwest::Method = method
+        .to_ascii_uppercase()
+        .parse()
+        .map_err(|_| format!("“{method}” isn't an HTTP method"))?;
     if !path.starts_with("/api") {
         return Err("the path starts with /api/, such as /api/manage".into());
     }
@@ -731,10 +944,13 @@ async fn api(c: &Client, method: &str, path: &str, body: Option<String>) -> CliR
         None => None,
         Some("-") => {
             let mut s = String::new();
-            std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| e.to_string())?;
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut s)
+                .map_err(|e| e.to_string())?;
             Some(s)
         }
-        Some(b) if b.starts_with('@') => Some(std::fs::read_to_string(&b[1..]).map_err(|e| format!("can't read {}: {e}", &b[1..]))?),
+        Some(b) if b.starts_with('@') => Some(
+            std::fs::read_to_string(&b[1..]).map_err(|e| format!("can't read {}: {e}", &b[1..]))?,
+        ),
         Some(b) => Some(b.to_string()),
     };
     let body: Option<Value> = match body {
@@ -771,11 +987,30 @@ mod tests {
     #[test]
     fn item_changes_become_one_request() {
         let cli = Cli::try_parse_from([
-            "hearth", "items", "update", "home", "abcd", "--set", "timezone=Europe/Paris", "--unset", "showSeconds",
-            "--size", "2x3", "--integration", "Sonarr",
+            "hearth",
+            "items",
+            "update",
+            "home",
+            "abcd",
+            "--set",
+            "timezone=Europe/Paris",
+            "--unset",
+            "showSeconds",
+            "--size",
+            "2x3",
+            "--integration",
+            "Sonarr",
         ])
         .unwrap();
-        let Some(Cmd::Items(ItemsCmd::Update { args, unset, no_integrations, .. })) = cli.cmd else { panic!() };
+        let Some(Cmd::Items(ItemsCmd::Update {
+            args,
+            unset,
+            no_integrations,
+            ..
+        })) = cli.cmd
+        else {
+            panic!()
+        };
         let body = item_body(args, &unset, no_integrations).unwrap();
         assert_eq!(
             body,

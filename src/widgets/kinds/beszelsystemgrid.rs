@@ -10,7 +10,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::integrations::{self, REGISTRY};
-use crate::widgets::{IntegrationRef, Opt, PerIntegration, Registry, WidgetCtx, WidgetDef, to_value};
+use crate::widgets::{
+    IntegrationRef, Opt, PerIntegration, Registry, WidgetCtx, WidgetDef, to_value,
+};
 
 pub fn register(r: &mut Registry) {
     let mut def = WidgetDef::new("beszelSystemGrid", "Beszel systems (grid)", "server")
@@ -19,13 +21,20 @@ pub fn register(r: &mut Registry) {
         .size(1, 1)
         .refresh(30)
         .opt(status_filter())
-        .opt(Opt::switch("fahrenheit", "Temperature in Fahrenheit", false));
+        .opt(Opt::switch(
+            "fahrenheit",
+            "Temperature in Fahrenheit",
+            false,
+        ));
     for (key, label) in METRIC_OPTIONS {
         def = def.opt(Opt::switch(key, label, true));
     }
     r.add(def);
-    r.data.insert("beszelSystemGrid", |c| Box::pin(systems_data(c)));
-    r.actions.insert("beszelSystemGrid", |c, p| Box::pin(super::beszelsystemstats::chart_action(c, p)));
+    r.data
+        .insert("beszelSystemGrid", |c| Box::pin(systems_data(c)));
+    r.actions.insert("beszelSystemGrid", |c, p| {
+        Box::pin(super::beszelsystemstats::chart_action(c, p))
+    });
 }
 
 /// Homarr's `beszelMetricOptionKeys`, with the labels from en.json.
@@ -44,24 +53,61 @@ pub const METRIC_OPTIONS: [(&str, &str); 11] = [
 ];
 
 pub fn status_filter() -> Opt {
-    Opt::select("statusFilter", "Status filter", "all", &[("all", "All systems"), ("up", "Up"), ("down", "Down"), ("paused", "Paused")])
+    Opt::select(
+        "statusFilter",
+        "Status filter",
+        "all",
+        &[
+            ("all", "All systems"),
+            ("up", "Up"),
+            ("down", "Down"),
+            ("paused", "Paused"),
+        ],
+    )
 }
 
 /// Run the Beszel `extra` capability `name` on every attached integration at once, caching
 /// each result for `ttl`, in the per-integration shape the renderers expect.
-pub async fn each_extra(c: &WidgetCtx, name: &'static str, args: Value, cache_key: &str, ttl: Duration) -> Vec<PerIntegration<Value>> {
+pub async fn each_extra(
+    c: &WidgetCtx,
+    name: &'static str,
+    args: Value,
+    cache_key: &str,
+    ttl: Duration,
+) -> Vec<PerIntegration<Value>> {
     let futs = c.integrations.iter().map(|a| {
-        let r = IntegrationRef { id: a.id.clone(), name: a.name.clone(), kind: a.kind.clone(), interact: a.interact };
-        let f = REGISTRY.extra.get(&("beszel", name)).filter(|_| a.kind == "beszel").copied();
+        let r = IntegrationRef {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            kind: a.kind.clone(),
+            interact: a.interact,
+        };
+        let f = REGISTRY
+            .extra
+            .get(&("beszel", name))
+            .filter(|_| a.kind == "beszel")
+            .copied();
         let fut = f.map(|f| f(a.ctx.clone(), args.clone()));
         let key = format!("{}:beszel:{cache_key}", a.id);
         async move {
             let Some(fut) = fut else {
-                return PerIntegration { integration: r, data: None, error: Some("This integration can't show this widget.".into()) };
+                return PerIntegration {
+                    integration: r,
+                    data: None,
+                    error: Some("This integration can't show this widget.".into()),
+                };
             };
             match integrations::cached::<Value, _>(key, ttl, fut).await {
-                Ok(d) => PerIntegration { integration: r, data: Some(d), error: None },
-                Err(e) => PerIntegration { integration: r, data: None, error: Some(e.to_string()) },
+                Ok(d) => PerIntegration {
+                    integration: r,
+                    data: Some(d),
+                    error: None,
+                },
+                Err(e) => PerIntegration {
+                    integration: r,
+                    data: None,
+                    error: Some(e.to_string()),
+                },
             }
         }
     });
@@ -69,7 +115,14 @@ pub async fn each_extra(c: &WidgetCtx, name: &'static str, args: Value, cache_ke
 }
 
 pub async fn systems(c: &WidgetCtx) -> Vec<PerIntegration<Value>> {
-    each_extra(c, "systems", Value::Null, "systems", Duration::from_secs(20)).await
+    each_extra(
+        c,
+        "systems",
+        Value::Null,
+        "systems",
+        Duration::from_secs(20),
+    )
+    .await
 }
 
 /// Systems from every integration, for the grid and the table: `{ systems, results }`, where
@@ -96,15 +149,29 @@ pub fn filtered_systems(results: &Value, status: &str) -> Vec<Value> {
         .flatten()
         .flat_map(|r| {
             let integration = r["integration"].clone();
-            r["data"].as_array().cloned().unwrap_or_default().into_iter().map(move |mut s| {
-                s["rowKey"] = json!(format!("{}:{}", integration["id"].as_str().unwrap_or(""), s["id"].as_str().unwrap_or("")));
-                s["integrationName"] = integration["name"].clone();
-                s
-            })
+            r["data"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |mut s| {
+                    s["rowKey"] = json!(format!(
+                        "{}:{}",
+                        integration["id"].as_str().unwrap_or(""),
+                        s["id"].as_str().unwrap_or("")
+                    ));
+                    s["integrationName"] = integration["name"].clone();
+                    s
+                })
         })
         .filter(|s| status == "all" || s["status"] == status)
         .collect();
-    out.sort_by(|a, b| a["name"].as_str().unwrap_or("").cmp(b["name"].as_str().unwrap_or("")));
+    out.sort_by(|a, b| {
+        a["name"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(b["name"].as_str().unwrap_or(""))
+    });
     out
 }
 
@@ -122,7 +189,12 @@ mod tests {
             { "integration": { "id": "i2", "name": "Lab" }, "error": "boom" }
         ]);
         let all = filtered_systems(&results, "all");
-        assert_eq!(all.iter().map(|s| s["name"].as_str().unwrap()).collect::<Vec<_>>(), ["db", "web"]);
+        assert_eq!(
+            all.iter()
+                .map(|s| s["name"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["db", "web"]
+        );
         assert_eq!(all[0]["rowKey"], "i1:b");
         assert_eq!(all[0]["integrationName"], "Home");
         assert_eq!(filtered_systems(&results, "up").len(), 1);

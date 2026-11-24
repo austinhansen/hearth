@@ -24,30 +24,53 @@ pub fn register(r: &mut Registry) {
                 "messageFormat",
                 "Message format",
                 "auto",
-                &[("auto", "Automatic"), ("plain", "Plain text"), ("markdown", "Markdown"), ("html", "HTML")],
+                &[
+                    ("auto", "Automatic"),
+                    ("plain", "Plain text"),
+                    ("markdown", "Markdown"),
+                    ("html", "HTML"),
+                ],
             )),
     );
     r.data.insert("notifications", |c| Box::pin(data(c)));
-    r.actions.insert("notifications", |c, p| Box::pin(action(c, p)));
+    r.actions
+        .insert("notifications", |c, p| Box::pin(action(c, p)));
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    to_value(c.each(&REGISTRY.notifications, "notifications", Duration::from_secs(30), |f, ctx| f(ctx)).await)
+    to_value(
+        c.each(
+            &REGISTRY.notifications,
+            "notifications",
+            Duration::from_secs(30),
+            |f, ctx| f(ctx),
+        )
+        .await,
+    )
 }
 
 /// `{ integrationId, notificationId }`: delete (Gotify) or dismiss (Home Assistant) one
 /// notification, through the adapter's `deleteNotification` or `dismissNotification` extra.
 async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
-    let integration = p["integrationId"].as_str().ok_or("Say which integration.")?;
-    let id = p["notificationId"].as_str().filter(|s| !s.is_empty() && s.len() <= 512).ok_or("Say which notification.")?;
+    let integration = p["integrationId"]
+        .as_str()
+        .ok_or("Say which integration.")?;
+    let id = p["notificationId"]
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= 512)
+        .ok_or("Say which notification.")?;
     let a = c.for_action(integration)?;
     let f = REGISTRY
         .extra
         .iter()
-        .find(|((kind, name), _)| *kind == a.kind && (*name == "deleteNotification" || *name == "dismissNotification"))
+        .find(|((kind, name), _)| {
+            *kind == a.kind && (*name == "deleteNotification" || *name == "dismissNotification")
+        })
         .map(|(_, f)| f)
         .ok_or("This integration can't delete notifications.")?;
-    f(a.ctx.clone(), json!({ "id": id })).await.map_err(|e| e.to_string())?;
+    f(a.ctx.clone(), json!({ "id": id }))
+        .await
+        .map_err(|e| e.to_string())?;
     integrations::invalidate(&a.id);
     Ok(json!({ "ok": true }))
 }

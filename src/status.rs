@@ -47,7 +47,12 @@ pub async fn check(client: &reqwest::Client, url: &str) -> Ping {
     let ms = start.elapsed().as_millis() as u64;
     match res {
         // A login wall (401/403) or redirect still means the app is running.
-        Ok(r) => Ping { up: r.status().as_u16() < 500, ms, code: Some(r.status().as_u16()), error: None },
+        Ok(r) => Ping {
+            up: r.status().as_u16() < 500,
+            ms,
+            code: Some(r.status().as_u16()),
+            error: None,
+        },
         Err(e) => Ping {
             up: false,
             ms,

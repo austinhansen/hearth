@@ -13,12 +13,15 @@ const STATS: &str = "/api/v1/gethomepage/stats";
 
 pub fn register(r: &mut Registry) {
     r.test.insert("patchmon", |c| Box::pin(test(c)));
-    r.extra.insert(("patchmon", "stats"), |c, _| Box::pin(stats_json(c)));
+    r.extra
+        .insert(("patchmon", "stats"), |c, _| Box::pin(stats_json(c)));
     r.stats.insert("patchmon", |c| Box::pin(stats(c)));
 }
 
 async fn fetch(c: &Ctx) -> R<Value> {
-    let req = c.authed(Method::GET, STATS)?.timeout(std::time::Duration::from_secs(10));
+    let req = c
+        .authed(Method::GET, STATS)?
+        .timeout(std::time::Duration::from_secs(10));
     let v: Value = c.json(req).await?;
     map_stats(&v)
 }
@@ -42,7 +45,9 @@ const NUMBERS: &[(&str, &str)] = &[
 pub fn map_stats(v: &Value) -> R<Value> {
     let mut out = serde_json::Map::new();
     for (from, to) in NUMBERS {
-        let n = v[*from].as_f64().ok_or_else(|| Error::Parse("Invalid PatchMon stats response".into()))?;
+        let n = v[*from]
+            .as_f64()
+            .ok_or_else(|| Error::Parse("Invalid PatchMon stats response".into()))?;
         out.insert(to.to_string(), json!(n));
     }
     if !v["last_updated"].is_string() {

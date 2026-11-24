@@ -10,10 +10,13 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("gotify", |c| Box::pin(test(c)));
-    r.notifications.insert("gotify", |c| Box::pin(notifications(c)));
+    r.notifications
+        .insert("gotify", |c| Box::pin(notifications(c)));
     r.stats.insert("gotify", |c| Box::pin(stats(c)));
     // Used by the notifications widget's delete button: { "id": "<message id>" }.
-    r.extra.insert(("gotify", "deleteNotification"), |c, v| Box::pin(delete(c, v)));
+    r.extra.insert(("gotify", "deleteNotification"), |c, v| {
+        Box::pin(delete(c, v))
+    });
 }
 
 fn authed(c: &Ctx, req: reqwest::RequestBuilder) -> R<reqwest::RequestBuilder> {
@@ -41,9 +44,15 @@ async fn notifications(c: Ctx) -> R<Vec<Notification>> {
 }
 
 fn map_messages(c: &Ctx, messages: &Value, apps: &Value) -> R<Vec<Notification>> {
-    let names: HashMap<i64, String> =
-        apps.as_array().into_iter().flatten().map(|a| (num(&a["id"]) as i64, text(&a["name"]))).collect();
-    let list = messages["messages"].as_array().ok_or_else(|| Error::Parse("expected a list of messages".into()))?;
+    let names: HashMap<i64, String> = apps
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| (num(&a["id"]) as i64, text(&a["name"])))
+        .collect();
+    let list = messages["messages"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected a list of messages".into()))?;
     Ok(list
         .iter()
         .map(|m| {
@@ -59,24 +68,40 @@ fn map_messages(c: &Ctx, messages: &Value, apps: &Value) -> R<Vec<Notification>>
                 time: date(&m["date"]),
                 title,
                 body: text(&m["message"]),
-                href: Some(format!("{}/#/messages/{app}", c.external_url("").trim_end_matches('/'))),
+                href: Some(format!(
+                    "{}/#/messages/{app}",
+                    c.external_url("").trim_end_matches('/')
+                )),
             }
         })
         .collect())
 }
 
 async fn delete(c: Ctx, v: Value) -> R<Value> {
-    let id = v["id"].as_str().map(str::to_string).unwrap_or_else(|| text(&v["id"]));
-    let valid = !id.is_empty() && id.len() <= 20 && !id.starts_with('0') && id.bytes().all(|b| b.is_ascii_digit());
+    let id = v["id"]
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| text(&v["id"]));
+    let valid = !id.is_empty()
+        && id.len() <= 20
+        && !id.starts_with('0')
+        && id.bytes().all(|b| b.is_ascii_digit());
     if !valid {
         return Err(Error::Other("That isn't a Gotify message ID.".into()));
     }
-    c.ok(authed(&c, c.request(reqwest::Method::DELETE, &format!("/message/{id}")))?).await?;
+    c.ok(authed(
+        &c,
+        c.request(reqwest::Method::DELETE, &format!("/message/{id}")),
+    )?)
+    .await?;
     Ok(json!({ "ok": true }))
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    Ok(vec![stat("Retrieved notifications", notifications(c).await?.len())])
+    Ok(vec![stat(
+        "Retrieved notifications",
+        notifications(c).await?.len(),
+    )])
 }
 
 #[cfg(test)]
@@ -110,7 +135,10 @@ mod tests {
         assert_eq!(n.len(), 2);
         assert_eq!(n[0].id, "25");
         assert_eq!(n[0].title, "Backup");
-        assert_eq!(n[0].href.as_deref(), Some("https://push.example.com/#/messages/5"));
+        assert_eq!(
+            n[0].href.as_deref(),
+            Some("https://push.example.com/#/messages/5")
+        );
         assert_eq!(n[0].time.unwrap().timestamp_millis(), 1_795_166_100_123);
         assert_eq!(n[1].title, "Uptime");
     }

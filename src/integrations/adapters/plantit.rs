@@ -8,17 +8,26 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("plantit", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("plantit", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("plantit", |c| Box::pin(stats(c)));
 }
 
 async fn token(c: &Ctx) -> R<String> {
     let body = json!({ "username": c.secret("username")?, "password": c.secret("password")? });
-    let login: Value = c.json(c.post("/api/authentication/login").json(&body)).await.map_err(|e| match e {
-        Error::Connect | Error::Timeout | Error::Tls => e,
-        _ => Error::Unauthorized,
-    })?;
-    login["jwt"]["value"].as_str().filter(|t| !t.is_empty()).map(str::to_string).ok_or(Error::Unauthorized)
+    let login: Value = c
+        .json(c.post("/api/authentication/login").json(&body))
+        .await
+        .map_err(|e| match e {
+            Error::Connect | Error::Timeout | Error::Tls => e,
+            _ => Error::Unauthorized,
+        })?;
+    login["jwt"]["value"]
+        .as_str()
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .ok_or(Error::Unauthorized)
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
@@ -28,7 +37,12 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
 }
 
 fn map_stats(v: &Value) -> R<Vec<Stat>> {
-    let n = |k: &str| v[k].as_f64().filter(|n| *n >= 0.0).map(thousands).ok_or_else(|| Error::Parse(format!("no {k}")));
+    let n = |k: &str| {
+        v[k].as_f64()
+            .filter(|n| *n >= 0.0)
+            .map(thousands)
+            .ok_or_else(|| Error::Parse(format!("no {k}")))
+    };
     Ok(vec![
         stat("Plants", n("plantCount")?),
         stat("Species", n("botanicalInfoCount")?),

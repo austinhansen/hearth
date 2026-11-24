@@ -19,7 +19,8 @@ pub fn register(r: &mut Registry) {
 }
 
 /// Per-integration CPU samples (average load across cores), newest first.
-static HISTORY: LazyLock<Mutex<HashMap<String, VecDeque<(Instant, f64)>>>> = LazyLock::new(Default::default);
+static HISTORY: LazyLock<Mutex<HashMap<String, VecDeque<(Instant, f64)>>>> =
+    LazyLock::new(Default::default);
 
 async fn test(c: Ctx) -> R<()> {
     c.json::<Value>(c.get("/info")).await.map(|_| ())
@@ -65,17 +66,34 @@ fn average_load(cores: &Value) -> f64 {
 }
 
 fn mean(v: &[f64]) -> f64 {
-    if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 }
+    if v.is_empty() {
+        0.0
+    } else {
+        v.iter().sum::<f64>() / v.len() as f64
+    }
 }
 
-fn map(info: &Value, cpu: &Value, ram: &Value, storage: Option<&Value>, history: &[f64]) -> R<SystemHealthMonitoring> {
+fn map(
+    info: &Value,
+    cpu: &Value,
+    ram: &Value,
+    storage: Option<&Value>,
+    history: &[f64],
+) -> R<SystemHealthMonitoring> {
     if !info["os"].is_object() || !info["ram"].is_object() {
         return Err(Error::Parse("no system info".into()));
     }
     let cores = cpu.as_array().map(Vec::as_slice).unwrap_or_default();
-    let temp = if cores.is_empty() { 0.0 } else { cores.iter().map(|c| num(&c["temp"])).sum::<f64>() / cores.len() as f64 };
+    let temp = if cores.is_empty() {
+        0.0
+    } else {
+        cores.iter().map(|c| num(&c["temp"])).sum::<f64>() / cores.len() as f64
+    };
     let mem_used = num(&ram["load"]);
-    let loads: Vec<f64> = storage.and_then(Value::as_array).map(|a| a.iter().map(num).collect()).unwrap_or_default();
+    let loads: Vec<f64> = storage
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(num).collect())
+        .unwrap_or_default();
     let file_system = info["storage"]
         .as_array()
         .into_iter()
@@ -87,7 +105,12 @@ fn map(info: &Value, cpu: &Value, ram: &Value, storage: Option<&Value>, history:
             if !used.is_finite() || used < 0.0 || size <= 0.0 {
                 return None;
             }
-            let disks: Vec<String> = s["disks"].as_array().into_iter().flatten().map(|d| text(&d["device"])).collect();
+            let disks: Vec<String> = s["disks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|d| text(&d["device"]))
+                .collect();
             Some(FileSystem {
                 device_name: format!("Storage {}: ({})", i + 1, disks.join(", ")),
                 used: format!("{used}"),
@@ -99,8 +122,17 @@ fn map(info: &Value, cpu: &Value, ram: &Value, storage: Option<&Value>, history:
     let (brand, model) = (text(&info["cpu"]["brand"]), text(&info["cpu"]["model"]));
     let os = &info["os"];
     Ok(SystemHealthMonitoring {
-        version: format!("{} {} ({})", text(&os["distro"]), text(&os["release"]), text(&os["kernel"])),
-        cpu_model_name: if model.is_empty() { format!("Unknown Model ({brand})") } else { format!("{model} ({brand})") },
+        version: format!(
+            "{} {} ({})",
+            text(&os["distro"]),
+            text(&os["release"]),
+            text(&os["kernel"])
+        ),
+        cpu_model_name: if model.is_empty() {
+            format!("Unknown Model ({brand})")
+        } else {
+            format!("{model} ({brand})")
+        },
         cpu_utilization: average_load(cpu),
         mem_used_in_bytes: mem_used,
         mem_available_in_bytes: num(&info["ram"]["size"]) - mem_used,
@@ -134,9 +166,19 @@ mod tests {
             "gpu": { "layout": [{ "brand": "Test GPU" }] }
         });
         let cpu = json!([{ "load": 10, "temp": 40 }, { "load": 20, "temp": 50 }]);
-        let s = map(&info, &cpu, &json!({ "load": 4_000 }), Some(&json!([250])), &[15.0, 25.0]).unwrap();
+        let s = map(
+            &info,
+            &cpu,
+            &json!({ "load": 4_000 }),
+            Some(&json!([250])),
+            &[15.0, 25.0],
+        )
+        .unwrap();
         assert_eq!(s.cpu_utilization, 15.0);
-        assert_eq!((s.mem_used_in_bytes, s.mem_available_in_bytes), (4000.0, 12000.0));
+        assert_eq!(
+            (s.mem_used_in_bytes, s.mem_available_in_bytes),
+            (4000.0, 12000.0)
+        );
         assert_eq!(s.file_system[0].used, "250");
         assert_eq!(s.file_system[0].available, "750");
         assert_eq!(s.file_system[0].percentage, 25.0);

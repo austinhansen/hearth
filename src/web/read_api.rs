@@ -26,7 +26,15 @@ pub async fn me(viewer: Viewer) -> ApiResult<Value> {
 pub async fn boards(State(st): Shared, viewer: Viewer) -> ApiResult<Vec<Value>> {
     let mut out = Vec::new();
     for b in boards::list(&st.pool).await? {
-        if let Some(a) = auth::board_access(&st.pool, &viewer, &b.id, b.is_public, b.creator_id.as_deref()).await? {
+        if let Some(a) = auth::board_access(
+            &st.pool,
+            &viewer,
+            &b.id,
+            b.is_public,
+            b.creator_id.as_deref(),
+        )
+        .await?
+        {
             out.push(json!({ "id": b.id, "name": b.name, "isPublic": b.is_public, "access": access_name(a) }));
         }
     }
@@ -75,14 +83,22 @@ pub struct NewToken {
     token: String,
 }
 
-pub async fn create_token(State(st): Shared, viewer: Viewer, Body(i): Body<TokenInput>) -> ApiResult<NewToken> {
+pub async fn create_token(
+    State(st): Shared,
+    viewer: Viewer,
+    Body(i): Body<TokenInput>,
+) -> ApiResult<NewToken> {
     let uid = viewer.id().ok_or_else(forbidden)?;
     let name = tokens::valid_name(&i.name).map_err(bad)?;
     let (id, token) = tokens::create(&st.pool, uid, &name).await?;
     Ok(Json(NewToken { id, name, token }))
 }
 
-pub async fn revoke_token(State(st): Shared, viewer: Viewer, Path(id): Path<String>) -> ApiResult<()> {
+pub async fn revoke_token(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(id): Path<String>,
+) -> ApiResult<()> {
     let uid = viewer.id().ok_or_else(forbidden)?;
     if !tokens::revoke(&st.pool, uid, &id).await? {
         return Err(not_found("token"));

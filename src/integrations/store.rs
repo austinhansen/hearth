@@ -37,14 +37,22 @@ pub async fn list(pool: &SqlitePool) -> DbResult<Vec<IntegrationRow>> {
 }
 
 pub async fn row(pool: &SqlitePool, id: &str) -> DbResult<Option<IntegrationRow>> {
-    sqlx::query_as("SELECT id, name, kind, url, external_url, app_id FROM integrations WHERE id = ?")
-        .bind(id)
-        .fetch_optional(pool)
-        .await
+    sqlx::query_as(
+        "SELECT id, name, kind, url, external_url, app_id FROM integrations WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
-pub async fn form(pool: &SqlitePool, sb: &SecretBox, id: &str) -> DbResult<Option<IntegrationForm>> {
-    let Some(row) = row(pool, id).await? else { return Ok(None) };
+pub async fn form(
+    pool: &SqlitePool,
+    sb: &SecretBox,
+    id: &str,
+) -> DbResult<Option<IntegrationForm>> {
+    let Some(row) = row(pool, id).await? else {
+        return Ok(None);
+    };
     let secrets: Vec<(String, String)> =
         sqlx::query_as("SELECT kind, value FROM integration_secrets WHERE integration_id = ?")
             .bind(id)
@@ -62,7 +70,9 @@ pub async fn form(pool: &SqlitePool, sb: &SecretBox, id: &str) -> DbResult<Optio
 
 /// The integration with secrets decrypted, for calling it.
 pub async fn load(pool: &SqlitePool, sb: &SecretBox, id: &str) -> DbResult<Option<Integration>> {
-    let Some(row) = row(pool, id).await? else { return Ok(None) };
+    let Some(row) = row(pool, id).await? else {
+        return Ok(None);
+    };
     let secrets: Vec<(String, String)> =
         sqlx::query_as("SELECT kind, value FROM integration_secrets WHERE integration_id = ?")
             .bind(id)
@@ -74,7 +84,10 @@ pub async fn load(pool: &SqlitePool, sb: &SecretBox, id: &str) -> DbResult<Optio
         kind: row.kind,
         url: row.url,
         external_url: row.external_url,
-        secrets: secrets.into_iter().filter_map(|(k, v)| Some((k, sb.open(&v)?))).collect(),
+        secrets: secrets
+            .into_iter()
+            .filter_map(|(k, v)| Some((k, sb.open(&v)?)))
+            .collect(),
     }))
 }
 
@@ -122,13 +135,21 @@ impl IntegrationInput {
                     if set.is_empty() {
                         "nothing".to_string()
                     } else {
-                        set.iter().map(|k| super::secret_label(k).to_lowercase()).collect::<Vec<_>>().join(" and ")
+                        set.iter()
+                            .map(|k| super::secret_label(k).to_lowercase())
+                            .collect::<Vec<_>>()
+                            .join(" and ")
                     }
                 })
                 .collect();
             return Err(format!("{} needs {}.", d.name, options.join(", or ")));
         }
-        let allowed: Vec<&str> = d.secrets.iter().flat_map(|s| s.iter().copied()).chain(d.optional_secrets.iter().copied()).collect();
+        let allowed: Vec<&str> = d
+            .secrets
+            .iter()
+            .flat_map(|s| s.iter().copied())
+            .chain(d.optional_secrets.iter().copied())
+            .collect();
         self.secrets.retain(|k, _| allowed.contains(&k.as_str()));
         Ok(self)
     }
@@ -166,16 +187,23 @@ pub async fn create(pool: &SqlitePool, sb: &SecretBox, i: &IntegrationInput) -> 
     Ok(id)
 }
 
-pub async fn update(pool: &SqlitePool, sb: &SecretBox, id: &str, i: &IntegrationInput) -> DbResult<bool> {
+pub async fn update(
+    pool: &SqlitePool,
+    sb: &SecretBox,
+    id: &str,
+    i: &IntegrationInput,
+) -> DbResult<bool> {
     let mut tx = pool.begin().await?;
-    let r = sqlx::query("UPDATE integrations SET name = ?, url = ?, external_url = ?, app_id = ? WHERE id = ?")
-        .bind(&i.name)
-        .bind(&i.url)
-        .bind(&i.external_url)
-        .bind(&i.app_id)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    let r = sqlx::query(
+        "UPDATE integrations SET name = ?, url = ?, external_url = ?, app_id = ? WHERE id = ?",
+    )
+    .bind(&i.name)
+    .bind(&i.url)
+    .bind(&i.external_url)
+    .bind(&i.app_id)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     for (k, v) in &i.secrets {
         sqlx::query(
             "INSERT INTO integration_secrets (integration_id, kind, value, updated_at) VALUES (?, ?, ?, ?)
@@ -191,22 +219,30 @@ pub async fn update(pool: &SqlitePool, sb: &SecretBox, id: &str, i: &Integration
     // Drop secrets that belong to none of the kind's options any more (e.g. switched from
     // username/password to an API key).
     if let Some(d) = def(&i.kind) {
-        let now: Vec<String> = sqlx::query_scalar("SELECT kind FROM integration_secrets WHERE integration_id = ?")
-            .bind(id)
-            .fetch_all(&mut *tx)
-            .await?;
+        let now: Vec<String> =
+            sqlx::query_scalar("SELECT kind FROM integration_secrets WHERE integration_id = ?")
+                .bind(id)
+                .fetch_all(&mut *tx)
+                .await?;
         let chosen = d
             .secrets
             .iter()
             .filter(|set| set.iter().all(|k| now.iter().any(|n| n == k)))
-            .max_by_key(|set| set.iter().filter(|k| i.secrets.contains_key(**k)).count() * 10 + set.len());
+            .max_by_key(|set| {
+                set.iter().filter(|k| i.secrets.contains_key(**k)).count() * 10 + set.len()
+            });
         if let Some(set) = chosen {
-            for k in now.iter().filter(|k| !set.contains(&k.as_str()) && !d.optional_secrets.contains(&k.as_str())) {
-                sqlx::query("DELETE FROM integration_secrets WHERE integration_id = ? AND kind = ?")
-                    .bind(id)
-                    .bind(k)
-                    .execute(&mut *tx)
-                    .await?;
+            for k in now
+                .iter()
+                .filter(|k| !set.contains(&k.as_str()) && !d.optional_secrets.contains(&k.as_str()))
+            {
+                sqlx::query(
+                    "DELETE FROM integration_secrets WHERE integration_id = ? AND kind = ?",
+                )
+                .bind(id)
+                .bind(k)
+                .execute(&mut *tx)
+                .await?;
             }
         }
     }
@@ -217,7 +253,12 @@ pub async fn update(pool: &SqlitePool, sb: &SecretBox, id: &str, i: &Integration
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> DbResult<bool> {
     super::invalidate(id);
-    Ok(sqlx::query("DELETE FROM integrations WHERE id = ?").bind(id).execute(pool).await?.rows_affected() > 0)
+    Ok(sqlx::query("DELETE FROM integrations WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?
+        .rows_affected()
+        > 0)
 }
 
 #[cfg(test)]
@@ -229,7 +270,10 @@ mod tests {
             name: "x".into(),
             kind: kind.into(),
             url: "http://localhost:1/".into(),
-            secrets: secrets.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            secrets: secrets
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             ..Default::default()
         }
     }
@@ -238,15 +282,25 @@ mod tests {
     fn secrets_must_complete_an_option() {
         assert!(input("sonarr", &[]).validate(&[]).is_err());
         assert!(input("sonarr", &[("apiKey", "k")]).validate(&[]).is_ok());
-        assert!(input("qBittorrent", &[("username", "u")]).validate(&[]).is_err());
-        assert!(input("qBittorrent", &[("username", "u"), ("password", "p")]).validate(&[]).is_ok());
+        assert!(
+            input("qBittorrent", &[("username", "u")])
+                .validate(&[])
+                .is_err()
+        );
+        assert!(
+            input("qBittorrent", &[("username", "u"), ("password", "p")])
+                .validate(&[])
+                .is_ok()
+        );
         // Editing: a saved key counts.
         assert!(input("sonarr", &[]).validate(&["apiKey".into()]).is_ok());
     }
 
     #[test]
     fn unknown_secret_kinds_are_dropped() {
-        let i = input("sonarr", &[("apiKey", "k"), ("password", "p")]).validate(&[]).unwrap();
+        let i = input("sonarr", &[("apiKey", "k"), ("password", "p")])
+            .validate(&[])
+            .unwrap();
         assert_eq!(i.secrets.len(), 1);
         assert_eq!(i.url, "http://localhost:1");
     }

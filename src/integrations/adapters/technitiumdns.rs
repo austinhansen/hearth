@@ -17,8 +17,10 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("technitiumDns", |c| Box::pin(test(c)));
-    r.dns_summary.insert("technitiumDns", |c| Box::pin(summary(c)));
-    r.dns_toggle.insert("technitiumDns", |c, t| Box::pin(toggle(c, t)));
+    r.dns_summary
+        .insert("technitiumDns", |c| Box::pin(summary(c)));
+    r.dns_toggle
+        .insert("technitiumDns", |c, t| Box::pin(toggle(c, t)));
     r.stats.insert("technitiumDns", |c| Box::pin(stats(c)));
 }
 
@@ -65,15 +67,28 @@ fn api_key(c: &Ctx) -> Option<&str> {
 
 /// "15.0" and later use bearer tokens.
 fn parse_version(info: Option<&str>) -> Version {
-    let major: u32 = info.and_then(|v| v.split('.').next()).and_then(|m| m.parse().ok()).unwrap_or(0);
-    if major >= 15 { Version::V15 } else { Version::Legacy }
+    let major: u32 = info
+        .and_then(|v| v.split('.').next())
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(0);
+    if major >= 15 {
+        Version::V15
+    } else {
+        Version::Legacy
+    }
 }
 
 fn body_status(v: &Value) -> &str {
     v["status"].as_str().unwrap_or("error")
 }
 
-async fn request(c: &Ctx, path: &str, params: &[(&str, &str)], s: &Session, token: &str) -> R<Value> {
+async fn request(
+    c: &Ctx,
+    path: &str,
+    params: &[(&str, &str)],
+    s: &Session,
+    token: &str,
+) -> R<Value> {
     let mut req = c.get(path).query(params);
     if !token.is_empty() {
         req = match s.version {
@@ -87,7 +102,10 @@ async fn request(c: &Ctx, path: &str, params: &[(&str, &str)], s: &Session, toke
 /// API tokens: probe the stats endpoint with a bearer header. Only version 15 accepts it;
 /// older versions answer "error". Network errors fall back to version 15.
 async fn detect_version(c: &Ctx, key: &str) -> Version {
-    match c.json::<Value>(c.get(STATS).query(&[("type", "LastHour")]).bearer_auth(key)).await {
+    match c
+        .json::<Value>(c.get(STATS).query(&[("type", "LastHour")]).bearer_auth(key))
+        .await
+    {
         Ok(v) if body_status(&v) == "error" => Version::Legacy,
         _ => Version::V15,
     }
@@ -95,7 +113,11 @@ async fn detect_version(c: &Ctx, key: &str) -> Version {
 
 /// Log in with the username and password; the server's version decides how to send the token.
 async fn login(c: &Ctx) -> R<Session> {
-    let creds = [("user", c.secret("username")?), ("pass", c.secret("password")?), ("includeInfo", "true")];
+    let creds = [
+        ("user", c.secret("username")?),
+        ("pass", c.secret("password")?),
+        ("includeInfo", "true"),
+    ];
     let mut res = c.get(LOGIN).query(&creds).send().await?;
     if res.status() == reqwest::StatusCode::NOT_FOUND {
         res = c.get("/api/login").query(&creds).send().await?;
@@ -108,7 +130,10 @@ fn parse_login(v: &Value) -> R<Session> {
     if body_status(v) != "ok" || !v["token"].is_string() {
         return Err(Error::Unauthorized);
     }
-    Ok(Session { token: text(&v["token"]), version: parse_version(v["info"]["version"].as_str()) })
+    Ok(Session {
+        token: text(&v["token"]),
+        version: parse_version(v["info"]["version"].as_str()),
+    })
 }
 
 /// The token to use and how, logging in or probing when nothing is stored yet.
@@ -117,7 +142,10 @@ async fn acquire(c: &Ctx) -> R<(Session, String)> {
         let s = match stored(c) {
             Some(s) => s,
             None => {
-                let s = Session { token: String::new(), version: detect_version(c, key).await };
+                let s = Session {
+                    token: String::new(),
+                    version: detect_version(c, key).await,
+                };
                 store(c, Some(s.clone()));
                 s
             }
@@ -159,7 +187,13 @@ where
             store(c, None);
             let s = login(c).await?;
             store(c, Some(s));
-            f().await.map_err(|e| if matches!(&e, Error::Other(m) if m == EXPIRED) { Error::Unauthorized } else { e })
+            f().await.map_err(|e| {
+                if matches!(&e, Error::Other(m) if m == EXPIRED) {
+                    Error::Unauthorized
+                } else {
+                    e
+                }
+            })
         }
         other => other,
     }
@@ -172,7 +206,13 @@ async fn test(c: Ctx) -> R<()> {
                 Some(s) => s.version,
                 None => detect_version(&c, key).await,
             };
-            (Session { token: String::new(), version }, key.to_string())
+            (
+                Session {
+                    token: String::new(),
+                    version,
+                },
+                key.to_string(),
+            )
         }
         None => {
             let s = login(&c).await.map_err(|_| Error::Unauthorized)?;
@@ -202,7 +242,9 @@ async fn summary(c: Ctx) -> R<DnsHoleSummary> {
         check_ok(&stats)?;
         // Blocking status is optional: restricted users can't read settings.
         let settings = match request(&c, SETTINGS_GET, &[], &s, &token).await {
-            Ok(v) if body_status(&v) == "invalid-token" => return Err(Error::Other(EXPIRED.into())),
+            Ok(v) if body_status(&v) == "invalid-token" => {
+                return Err(Error::Other(EXPIRED.into()));
+            }
             Ok(v) => Some(v),
             Err(_) => None,
         };
@@ -222,13 +264,24 @@ fn map_summary(stats: &Value, settings: Option<&Value>) -> R<DnsHoleSummary> {
         let r = &v["response"];
         let enabled = r["enableBlocking"].as_bool()?;
         let paused_until = date(&r["temporaryDisableBlockingTill"]);
-        Some(if enabled && !paused_until.is_some_and(|t| t > Utc::now()) { "enabled" } else { "disabled" }.to_string())
+        Some(
+            if enabled && !paused_until.is_some_and(|t| t > Utc::now()) {
+                "enabled"
+            } else {
+                "disabled"
+            }
+            .to_string(),
+        )
     });
     Ok(DnsHoleSummary {
         status,
         domains_being_blocked: num(&s["blockedZones"]) + num(&s["blockListZones"]),
         ads_blocked_today: blocked,
-        ads_blocked_today_percentage: if queries > 0.0 { blocked / queries * 100.0 } else { 0.0 },
+        ads_blocked_today_percentage: if queries > 0.0 {
+            blocked / queries * 100.0
+        } else {
+            0.0
+        },
         dns_queries_today: queries,
     })
 }
@@ -237,13 +290,24 @@ async fn toggle(c: Ctx, t: DnsToggle) -> R<()> {
     with_retry(&c, || async {
         let (s, token) = acquire(&c).await?;
         let v = match t {
-            DnsToggle::Enable => request(&c, SETTINGS_SET, &[("enableBlocking", "true")], &s, &token).await?,
+            DnsToggle::Enable => {
+                request(&c, SETTINGS_SET, &[("enableBlocking", "true")], &s, &token).await?
+            }
             // Timed disabling takes whole minutes; round seconds up.
             DnsToggle::Disable { duration: Some(d) } if d > 0 => {
                 let minutes = d.div_ceil(60).to_string();
-                request(&c, TEMPORARY_DISABLE, &[("minutes", minutes.as_str())], &s, &token).await?
+                request(
+                    &c,
+                    TEMPORARY_DISABLE,
+                    &[("minutes", minutes.as_str())],
+                    &s,
+                    &token,
+                )
+                .await?
             }
-            DnsToggle::Disable { .. } => request(&c, SETTINGS_SET, &[("enableBlocking", "false")], &s, &token).await?,
+            DnsToggle::Disable { .. } => {
+                request(&c, SETTINGS_SET, &[("enableBlocking", "false")], &s, &token).await?
+            }
         };
         check_ok(&v)
     })
@@ -276,9 +340,16 @@ mod tests {
         assert_eq!(parse_version(Some("15.0")), Version::V15);
         assert_eq!(parse_version(Some("13.6")), Version::Legacy);
         assert_eq!(parse_version(None), Version::Legacy);
-        let s = parse_login(&json!({ "status": "ok", "token": "abc", "info": { "version": "15.1" } })).unwrap();
+        let s =
+            parse_login(&json!({ "status": "ok", "token": "abc", "info": { "version": "15.1" } }))
+                .unwrap();
         assert_eq!((s.token.as_str(), s.version), ("abc", Version::V15));
-        assert!(parse_login(&json!({ "status": "error", "errorMessage": "Invalid username or password" })).is_err());
+        assert!(
+            parse_login(
+                &json!({ "status": "error", "errorMessage": "Invalid username or password" })
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -291,7 +362,13 @@ mod tests {
         assert_eq!(s.status.as_deref(), Some("enabled"));
 
         let paused = json!({ "status": "ok", "response": { "enableBlocking": true, "temporaryDisableBlockingTill": "2999-01-01T00:00:00Z" } });
-        assert_eq!(map_summary(&stats(), Some(&paused)).unwrap().status.as_deref(), Some("disabled"));
+        assert_eq!(
+            map_summary(&stats(), Some(&paused))
+                .unwrap()
+                .status
+                .as_deref(),
+            Some("disabled")
+        );
 
         let denied = json!({ "status": "error", "errorMessage": "Access was denied." });
         assert_eq!(map_summary(&stats(), Some(&denied)).unwrap().status, None);

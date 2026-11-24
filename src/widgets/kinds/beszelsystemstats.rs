@@ -20,8 +20,14 @@ use super::beszelsystemgrid::systems;
 const MIB: f64 = 1024.0 * 1024.0;
 const GIB: f64 = 1024.0 * MIB;
 
-pub const PERIODS: [(&str, &str); 6] =
-    [("1m", "Live"), ("1h", "1 hour"), ("12h", "12 hours"), ("24h", "24 hours"), ("1w", "1 week"), ("30d", "30 days")];
+pub const PERIODS: [(&str, &str); 6] = [
+    ("1m", "Live"),
+    ("1h", "1 hour"),
+    ("12h", "12 hours"),
+    ("24h", "24 hours"),
+    ("1w", "1 week"),
+    ("30d", "30 days"),
+];
 
 /// Chart switches: option key, label, chart key.
 const CHARTS: [(&str, &str, &str); 11] = [
@@ -34,8 +40,16 @@ const CHARTS: [(&str, &str, &str); 11] = [
     ("showGpuMemory", "Show GPU memory chart", "gpuMemory"),
     ("showGpuPower", "Show GPU power chart", "gpuPower"),
     ("showDockerCpu", "Show Docker CPU chart", "dockerCpu"),
-    ("showDockerMemory", "Show Docker memory chart", "dockerMemory"),
-    ("showDockerNetwork", "Show Docker network chart", "dockerNetwork"),
+    (
+        "showDockerMemory",
+        "Show Docker memory chart",
+        "dockerMemory",
+    ),
+    (
+        "showDockerNetwork",
+        "Show Docker network chart",
+        "dockerNetwork",
+    ),
 ];
 
 pub fn register(r: &mut Registry) {
@@ -51,7 +65,8 @@ pub fn register(r: &mut Registry) {
     }
     r.add(def);
     r.data.insert("beszelSystemStats", |c| Box::pin(data(c)));
-    r.actions.insert("beszelSystemStats", |c, p| Box::pin(chart_action(c, p)));
+    r.actions
+        .insert("beszelSystemStats", |c, p| Box::pin(chart_action(c, p)));
 }
 
 // --- chart building ----------------------------------------------------------------------------
@@ -64,12 +79,17 @@ pub fn all_visible() -> Visibility {
 }
 
 fn visibility_from_options(o: &Value) -> Visibility {
-    CHARTS.iter().map(|(opt, _, k)| (*k, o[*opt].as_bool().unwrap_or(true))).collect()
+    CHARTS
+        .iter()
+        .map(|(opt, _, k)| (*k, o[*opt].as_bool().unwrap_or(true)))
+        .collect()
 }
 
 /// Bytes per second from the newer byte field, else the legacy MiB/s one.
 fn rate(bytes: &Value, legacy_mib: &Value) -> f64 {
-    bytes.as_f64().unwrap_or_else(|| legacy_mib.as_f64().unwrap_or(0.0) * MIB)
+    bytes
+        .as_f64()
+        .unwrap_or_else(|| legacy_mib.as_f64().unwrap_or(0.0) * MIB)
 }
 
 fn f(v: &Value) -> f64 {
@@ -88,8 +108,22 @@ struct Chart {
 }
 
 impl Chart {
-    fn new(key: &'static str, title: &'static str, subtitle: &'static str, unit: &'static str, stacked: bool) -> Self {
-        Chart { key, title, subtitle, unit, stacked, series: Vec::new(), rows: Vec::new() }
+    fn new(
+        key: &'static str,
+        title: &'static str,
+        subtitle: &'static str,
+        unit: &'static str,
+        stacked: bool,
+    ) -> Self {
+        Chart {
+            key,
+            title,
+            subtitle,
+            unit,
+            stacked,
+            series: Vec::new(),
+            rows: Vec::new(),
+        }
     }
     fn series(mut self, s: Vec<(String, String)>) -> Self {
         self.series = s;
@@ -119,7 +153,12 @@ fn container_color(rank: usize, count: usize) -> String {
 /// Records oldest first (the API sends newest first).
 fn chronological(records: &[Value]) -> Vec<&Value> {
     let mut r: Vec<&Value> = records.iter().collect();
-    r.sort_by(|a, b| a["created"].as_str().unwrap_or("").cmp(b["created"].as_str().unwrap_or("")));
+    r.sort_by(|a, b| {
+        a["created"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(b["created"].as_str().unwrap_or(""))
+    });
     r
 }
 
@@ -129,28 +168,58 @@ fn s(n: &str) -> String {
 
 /// Every chart Homarr's stats view would draw for these records, in its order, skipping
 /// hidden ones and ones without data.
-pub fn build_charts(system_stats: &[Value], container_stats: &[Value], vis: &Visibility) -> Vec<Value> {
+pub fn build_charts(
+    system_stats: &[Value],
+    container_stats: &[Value],
+    vis: &Visibility,
+) -> Vec<Value> {
     let on = |k: &str| vis.get(k).copied().unwrap_or(false);
     let mut out = Vec::new();
     let sys = chronological(system_stats);
-    let times: Vec<String> = sys.iter().map(|r| r["created"].as_str().unwrap_or("").to_string()).collect();
+    let times: Vec<String> = sys
+        .iter()
+        .map(|r| r["created"].as_str().unwrap_or("").to_string())
+        .collect();
     let st = |r: &&Value| r["stats"].clone();
 
     if !sys.is_empty() {
         if on("cpu") {
-            let mut c = Chart::new("cpu", "CPU usage", "Average system-wide CPU utilization", "percent", false).series(vec![(s("CPU"), s(CPU))]);
+            let mut c = Chart::new(
+                "cpu",
+                "CPU usage",
+                "Average system-wide CPU utilization",
+                "percent",
+                false,
+            )
+            .series(vec![(s("CPU"), s(CPU))]);
             c.rows = sys.iter().map(|r| vec![Some(f(&st(r)["cpu"]))]).collect();
             out.push(c.json(&times));
         }
         if on("memory") {
-            let mut c = Chart::new("memory", "Memory usage", "Precise utilization at the recorded time", "bytes", true)
-                .series(vec![(s("Used"), s(MEMORY)), (s("Cache/Buffers"), s(CACHE))]);
-            c.rows = sys.iter().map(|r| { let x = st(r); vec![Some(f(&x["mu"]) * GIB), Some(f(&x["mb"]) * GIB)] }).collect();
+            let mut c = Chart::new(
+                "memory",
+                "Memory usage",
+                "Precise utilization at the recorded time",
+                "bytes",
+                true,
+            )
+            .series(vec![(s("Used"), s(MEMORY)), (s("Cache/Buffers"), s(CACHE))]);
+            c.rows = sys
+                .iter()
+                .map(|r| {
+                    let x = st(r);
+                    vec![Some(f(&x["mu"]) * GIB), Some(f(&x["mb"]) * GIB)]
+                })
+                .collect();
             out.push(c.json(&times));
         }
         let mut efs: Vec<String> = Vec::new();
         for r in &sys {
-            for k in r["stats"]["efs"].as_object().into_iter().flat_map(|m| m.keys()) {
+            for k in r["stats"]["efs"]
+                .as_object()
+                .into_iter()
+                .flat_map(|m| m.keys())
+            {
                 if !efs.contains(k) {
                     efs.push(k.clone());
                 }
@@ -159,7 +228,8 @@ pub fn build_charts(system_stats: &[Value], container_stats: &[Value], vis: &Vis
         if on("disk") {
             let mut series = vec![(s("Root"), s(DISK))];
             series.extend(efs.iter().map(|p| (p.clone(), s(DISK))));
-            let mut c = Chart::new("disk", "Disk usage", "Usage by filesystem", "bytes", true).series(series);
+            let mut c = Chart::new("disk", "Disk usage", "Usage by filesystem", "bytes", true)
+                .series(series);
             c.rows = sys
                 .iter()
                 .map(|r| {
@@ -177,12 +247,22 @@ pub fn build_charts(system_stats: &[Value], container_stats: &[Value], vis: &Vis
                 series.push((format!("{p} Write"), s(WRITE)));
                 series.push((format!("{p} Read"), s(CPU)));
             }
-            let mut c = Chart::new("diskIO", "Disk I/O", "Throughput by filesystem", "rate", false).series(series);
+            let mut c = Chart::new(
+                "diskIO",
+                "Disk I/O",
+                "Throughput by filesystem",
+                "rate",
+                false,
+            )
+            .series(series);
             c.rows = sys
                 .iter()
                 .map(|r| {
                     let x = st(r);
-                    let mut row = vec![Some(rate(&x["dio"][1], &x["dw"])), Some(rate(&x["dio"][0], &x["dr"]))];
+                    let mut row = vec![
+                        Some(rate(&x["dio"][1], &x["dw"])),
+                        Some(rate(&x["dio"][0], &x["dr"])),
+                    ];
                     for p in &efs {
                         let e = &x["efs"][p];
                         row.push(Some(rate(&e["wb"], &e["w"])));
@@ -194,9 +274,24 @@ pub fn build_charts(system_stats: &[Value], container_stats: &[Value], vis: &Vis
             out.push(c.json(&times));
         }
         if on("network") {
-            let mut c = Chart::new("network", "Bandwidth", "Network traffic of public interfaces", "rate", false)
-                .series(vec![(s("Sent"), s(SENT)), (s("Received"), s(MEMORY))]);
-            c.rows = sys.iter().map(|r| { let x = st(r); vec![Some(rate(&x["b"][0], &x["ns"])), Some(rate(&x["b"][1], &x["nr"]))] }).collect();
+            let mut c = Chart::new(
+                "network",
+                "Bandwidth",
+                "Network traffic of public interfaces",
+                "rate",
+                false,
+            )
+            .series(vec![(s("Sent"), s(SENT)), (s("Received"), s(MEMORY))]);
+            c.rows = sys
+                .iter()
+                .map(|r| {
+                    let x = st(r);
+                    vec![
+                        Some(rate(&x["b"][0], &x["ns"])),
+                        Some(rate(&x["b"][1], &x["nr"])),
+                    ]
+                })
+                .collect();
             out.push(c.json(&times));
         }
         // GPUs, sorted by id and named "model (id)".
@@ -204,37 +299,89 @@ pub fn build_charts(system_stats: &[Value], container_stats: &[Value], vis: &Vis
         for r in &sys {
             for (id, g) in r["stats"]["g"].as_object().into_iter().flatten() {
                 if !gpus.iter().any(|(i, _)| i == id) {
-                    gpus.push((id.clone(), format!("{} ({id})", g["n"].as_str().unwrap_or(""))));
+                    gpus.push((
+                        id.clone(),
+                        format!("{} ({id})", g["n"].as_str().unwrap_or("")),
+                    ));
                 }
             }
         }
         gpus.sort_by(|a, b| a.0.cmp(&b.0));
-        let has = |field: &str| sys.iter().any(|r| r["stats"]["g"].as_object().into_iter().flatten().any(|(_, g)| !g[field].is_null()));
+        let has = |field: &str| {
+            sys.iter().any(|r| {
+                r["stats"]["g"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .any(|(_, g)| !g[field].is_null())
+            })
+        };
         let gpu_rows = |field: &str, scale: f64| -> Vec<Vec<Option<f64>>> {
-            sys.iter().map(|r| gpus.iter().map(|(id, _)| Some(f(&r["stats"]["g"][id][field]) * scale)).collect()).collect()
+            sys.iter()
+                .map(|r| {
+                    gpus.iter()
+                        .map(|(id, _)| Some(f(&r["stats"]["g"][id][field]) * scale))
+                        .collect()
+                })
+                .collect()
         };
         if !gpus.is_empty() {
             if on("gpuUsage") {
-                let mut c = Chart::new("gpuUsage", "GPU usage", "Utilization by GPU", "percent", false)
-                    .series(gpus.iter().map(|(_, n)| (n.clone(), s(CPU))).collect());
+                let mut c = Chart::new(
+                    "gpuUsage",
+                    "GPU usage",
+                    "Utilization by GPU",
+                    "percent",
+                    false,
+                )
+                .series(gpus.iter().map(|(_, n)| (n.clone(), s(CPU))).collect());
                 c.rows = gpu_rows("u", 1.0);
                 out.push(c.json(&times));
             }
             if on("gpuMemory") && has("mu") {
-                let mut c = Chart::new("gpuMemory", "GPU memory", "VRAM used by GPU", "bytes", false)
-                    .series(gpus.iter().map(|(_, n)| (n.clone(), s(MEMORY))).collect());
+                let mut c = Chart::new(
+                    "gpuMemory",
+                    "GPU memory",
+                    "VRAM used by GPU",
+                    "bytes",
+                    false,
+                )
+                .series(gpus.iter().map(|(_, n)| (n.clone(), s(MEMORY))).collect());
                 c.rows = gpu_rows("mu", MIB);
                 out.push(c.json(&times));
             }
             if on("gpuPower") && has("p") {
                 // Series ordered by total power, highest first; the columns follow that order.
                 let mut order: Vec<usize> = (0..gpus.len()).collect();
-                let total = |i: usize| sys.iter().map(|r| f(&r["stats"]["g"][&gpus[i].0]["p"])).sum::<f64>();
+                let total = |i: usize| {
+                    sys.iter()
+                        .map(|r| f(&r["stats"]["g"][&gpus[i].0]["p"]))
+                        .sum::<f64>()
+                };
                 order.sort_by(|a, b| total(*b).total_cmp(&total(*a)));
                 let n = gpus.len();
-                let series = order.iter().enumerate().map(|(rank, i)| (gpus[*i].1.clone(), format!("hsl({} 65% 52%)", 226 + rank * 360 / n))).collect();
-                let mut c = Chart::new("gpuPower", "GPU power", "Power draw by GPU", "watts", false).series(series);
-                c.rows = sys.iter().map(|r| order.iter().map(|i| Some(f(&r["stats"]["g"][&gpus[*i].0]["p"]))).collect()).collect();
+                let series = order
+                    .iter()
+                    .enumerate()
+                    .map(|(rank, i)| {
+                        (
+                            gpus[*i].1.clone(),
+                            format!("hsl({} 65% 52%)", 226 + rank * 360 / n),
+                        )
+                    })
+                    .collect();
+                let mut c =
+                    Chart::new("gpuPower", "GPU power", "Power draw by GPU", "watts", false)
+                        .series(series);
+                c.rows = sys
+                    .iter()
+                    .map(|r| {
+                        order
+                            .iter()
+                            .map(|i| Some(f(&r["stats"]["g"][&gpus[*i].0]["p"])))
+                            .collect()
+                    })
+                    .collect();
                 out.push(c.json(&times));
             }
         }
@@ -245,7 +392,10 @@ pub fn build_charts(system_stats: &[Value], container_stats: &[Value], vis: &Vis
     if cont.is_empty() {
         return out;
     }
-    let ctimes: Vec<String> = cont.iter().map(|r| r["created"].as_str().unwrap_or("").to_string()).collect();
+    let ctimes: Vec<String> = cont
+        .iter()
+        .map(|r| r["created"].as_str().unwrap_or("").to_string())
+        .collect();
     let mut names: Vec<String> = Vec::new();
     for r in &cont {
         for c in r["stats"].as_array().into_iter().flatten() {
@@ -255,10 +405,34 @@ pub fn build_charts(system_stats: &[Value], container_stats: &[Value], vis: &Vis
             }
         }
     }
-    let docker: [(&'static str, &'static str, &'static str, &'static str, fn(&Value) -> f64); 3] = [
-        ("dockerCpu", "Docker CPU usage", "Average CPU utilization of containers", "percent", |c| f(&c["c"])),
-        ("dockerMemory", "Docker memory usage", "Memory usage of docker containers", "bytes", |c| f(&c["m"]) * MIB),
-        ("dockerNetwork", "Docker network I/O", "Network traffic of docker containers", "rate", |c| rate(&c["b"][0], &c["ns"]) + rate(&c["b"][1], &c["nr"])),
+    let docker: [(
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        fn(&Value) -> f64,
+    ); 3] = [
+        (
+            "dockerCpu",
+            "Docker CPU usage",
+            "Average CPU utilization of containers",
+            "percent",
+            |c| f(&c["c"]),
+        ),
+        (
+            "dockerMemory",
+            "Docker memory usage",
+            "Memory usage of docker containers",
+            "bytes",
+            |c| f(&c["m"]) * MIB,
+        ),
+        (
+            "dockerNetwork",
+            "Docker network I/O",
+            "Network traffic of docker containers",
+            "rate",
+            |c| rate(&c["b"][0], &c["ns"]) + rate(&c["b"][1], &c["nr"]),
+        ),
     ];
     for (key, title, subtitle, unit, extract) in docker {
         if !on(key) || names.is_empty() {
@@ -274,12 +448,19 @@ pub fn build_charts(system_stats: &[Value], container_stats: &[Value], vis: &Vis
         }
         totals.sort_by(|a, b| b.1.total_cmp(&a.1));
         let count = totals.len();
-        let series: Vec<(String, String)> = totals.iter().enumerate().map(|(i, (n, _))| (n.clone(), container_color(i, count))).collect();
+        let series: Vec<(String, String)> = totals
+            .iter()
+            .enumerate()
+            .map(|(i, (n, _))| (n.clone(), container_color(i, count)))
+            .collect();
         let rows = cont
             .iter()
             .map(|r| {
                 let list = r["stats"].as_array().cloned().unwrap_or_default();
-                totals.iter().map(|(n, _)| list.iter().find(|c| c["n"] == n.as_str()).map(extract)).collect()
+                totals
+                    .iter()
+                    .map(|(n, _)| list.iter().find(|c| c["n"] == n.as_str()).map(extract))
+                    .collect()
             })
             .collect();
         let mut c = Chart::new(key, title, subtitle, unit, true).series(series);
@@ -297,7 +478,10 @@ fn choices(results: &Value) -> Vec<Value> {
     let several = list.len() > 1;
     list.iter()
         .flat_map(|r| {
-            let (iid, iname) = (r["integration"]["id"].as_str().unwrap_or("").to_string(), r["integration"]["name"].as_str().unwrap_or("").to_string());
+            let (iid, iname) = (
+                r["integration"]["id"].as_str().unwrap_or("").to_string(),
+                r["integration"]["name"].as_str().unwrap_or("").to_string(),
+            );
             r["data"].as_array().cloned().unwrap_or_default().into_iter().map(move |s| {
                 let name = s["name"].as_str().unwrap_or("").to_string();
                 json!({
@@ -320,32 +504,76 @@ fn resolve<'a>(choices: &'a [Value], stored: &str) -> Option<&'a Value> {
         return Some(c);
     }
     let by = |field: &str| {
-        let m: Vec<&Value> = choices.iter().filter(|c| c[field].as_str().is_some_and(|v| v.eq_ignore_ascii_case(stored))).collect();
+        let m: Vec<&Value> = choices
+            .iter()
+            .filter(|c| {
+                c[field]
+                    .as_str()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(stored))
+            })
+            .collect();
         if m.len() == 1 { Some(m[0]) } else { None }
     };
     by("systemId").or_else(|| by("name"))
 }
 
 /// Charts for one system: `{ systems, selected, timePeriod, charts, results }`.
-async fn load(c: &WidgetCtx, stored: &str, period: &str, vis: &Visibility) -> Result<Value, String> {
+async fn load(
+    c: &WidgetCtx,
+    stored: &str,
+    period: &str,
+    vis: &Visibility,
+) -> Result<Value, String> {
     let results = crate::widgets::to_value(systems(c).await)?;
     let choices = choices(&results);
-    let errors: Vec<Value> = results.as_array().into_iter().flatten().map(|r| json!({ "integration": r["integration"], "error": r["error"] })).collect();
-    let period = if PERIODS.iter().any(|(p, _)| *p == period) { period } else { "1h" };
+    let errors: Vec<Value> = results
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| json!({ "integration": r["integration"], "error": r["error"] }))
+        .collect();
+    let period = if PERIODS.iter().any(|(p, _)| *p == period) {
+        period
+    } else {
+        "1h"
+    };
     let Some(selected) = resolve(&choices, stored).cloned() else {
-        let note = if choices.is_empty() { "No systems found." } else { "That system wasn't found. Choose a different system." };
-        return Ok(json!({ "systems": choices, "selected": null, "timePeriod": period, "charts": [], "note": note, "results": errors }));
+        let note = if choices.is_empty() {
+            "No systems found."
+        } else {
+            "That system wasn't found. Choose a different system."
+        };
+        return Ok(
+            json!({ "systems": choices, "selected": null, "timePeriod": period, "charts": [], "note": note, "results": errors }),
+        );
     };
     let iid = selected["integrationId"].as_str().unwrap_or("");
-    let a = c.integrations.iter().find(|a| a.id == iid).ok_or("That integration isn't part of this widget.")?;
-    let f = REGISTRY.extra.get(&("beszel", "systemStats")).ok_or("Beszel stats aren't available.")?;
-    let docker = ["dockerCpu", "dockerMemory", "dockerNetwork"].iter().any(|k| vis.get(k).copied().unwrap_or(false));
-    let args = json!({ "systemId": selected["systemId"], "timePeriod": period, "includeDocker": docker });
-    let key = format!("{iid}:beszel:stats:{}:{period}:{docker}", selected["systemId"].as_str().unwrap_or(""));
-    let stats: Value = integrations::cached(key, Duration::from_secs(4), f(a.ctx.clone(), args)).await.map_err(|e| e.to_string())?;
+    let a = c
+        .integrations
+        .iter()
+        .find(|a| a.id == iid)
+        .ok_or("That integration isn't part of this widget.")?;
+    let f = REGISTRY
+        .extra
+        .get(&("beszel", "systemStats"))
+        .ok_or("Beszel stats aren't available.")?;
+    let docker = ["dockerCpu", "dockerMemory", "dockerNetwork"]
+        .iter()
+        .any(|k| vis.get(k).copied().unwrap_or(false));
+    let args =
+        json!({ "systemId": selected["systemId"], "timePeriod": period, "includeDocker": docker });
+    let key = format!(
+        "{iid}:beszel:stats:{}:{period}:{docker}",
+        selected["systemId"].as_str().unwrap_or("")
+    );
+    let stats: Value = integrations::cached(key, Duration::from_secs(4), f(a.ctx.clone(), args))
+        .await
+        .map_err(|e| e.to_string())?;
     let arr = |k: &str| stats[k].as_array().cloned().unwrap_or_default();
     let charts = build_charts(&arr("systemStats"), &arr("containerStats"), vis);
-    Ok(json!({ "systems": choices, "selected": selected, "timePeriod": period, "charts": charts, "results": errors }))
+    Ok(
+        json!({ "systems": choices, "selected": selected, "timePeriod": period, "charts": charts, "results": errors }),
+    )
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
@@ -391,7 +619,22 @@ mod tests {
         let (sys, cont) = sample();
         let charts = build_charts(&sys, &cont, &all_visible());
         let keys: Vec<&str> = charts.iter().map(|c| c["key"].as_str().unwrap()).collect();
-        assert_eq!(keys, ["cpu", "memory", "disk", "diskIO", "network", "gpuUsage", "gpuMemory", "gpuPower", "dockerCpu", "dockerMemory", "dockerNetwork"]);
+        assert_eq!(
+            keys,
+            [
+                "cpu",
+                "memory",
+                "disk",
+                "diskIO",
+                "network",
+                "gpuUsage",
+                "gpuMemory",
+                "gpuPower",
+                "dockerCpu",
+                "dockerMemory",
+                "dockerNetwork"
+            ]
+        );
         // Oldest first.
         assert_eq!(charts[0]["values"], json!([[10.0], [20.0]]));
         assert_eq!(charts[1]["values"][1], json!([2.0 * GIB, 1.0 * GIB]));
@@ -402,7 +645,10 @@ mod tests {
         assert_eq!(charts[2]["values"][0], json!([9.0 * GIB, 0.0]));
         // Disk I/O: write first, legacy MiB/s converted.
         assert_eq!(charts[3]["values"][0], json!([2.0 * MIB, MIB, 0.0, 0.0]));
-        assert_eq!(charts[3]["values"][1], json!([200.0, 100.0, 2.0 * MIB, MIB]));
+        assert_eq!(
+            charts[3]["values"][1],
+            json!([200.0, 100.0, 2.0 * MIB, MIB])
+        );
         assert_eq!(charts[5]["series"][0]["name"], "RTX (0)");
         assert_eq!(charts[6]["values"][1], json!([512.0 * MIB]));
         // Docker: db has the larger total, so comes first; web's absence isn't zero.
@@ -417,7 +663,11 @@ mod tests {
         let mut vis = all_visible();
         vis.insert("cpu", false);
         let charts = build_charts(&sys, &[], &vis);
-        assert!(charts.iter().all(|c| c["key"] != "cpu" && !c["key"].as_str().unwrap().starts_with("docker")));
+        assert!(
+            charts
+                .iter()
+                .all(|c| c["key"] != "cpu" && !c["key"].as_str().unwrap().starts_with("docker"))
+        );
         assert!(build_charts(&[], &[], &all_visible()).is_empty());
     }
 

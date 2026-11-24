@@ -20,7 +20,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("unifiController", |c| Box::pin(test(c)));
-    r.network_controller.insert("unifiController", |c| Box::pin(summary(c)));
+    r.network_controller
+        .insert("unifiController", |c| Box::pin(summary(c)));
     r.stats.insert("unifiController", |c| Box::pin(stats(c)));
 }
 
@@ -40,19 +41,35 @@ const SESSION_TTL: Duration = Duration::from_secs(300);
 
 /// `https://host:port` candidates for the integration's address.
 fn bases(address: &str) -> R<Vec<String>> {
-    let url = Url::parse(address).map_err(|_| Error::Other("The address isn't a valid URL.".into()))?;
-    let host = url.host_str().ok_or_else(|| Error::Other("The address has no host name.".into()))?;
-    let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host.to_string() };
+    let url =
+        Url::parse(address).map_err(|_| Error::Other("The address isn't a valid URL.".into()))?;
+    let host = url
+        .host_str()
+        .ok_or_else(|| Error::Other("The address has no host name.".into()))?;
+    let host = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
     let ports = match url.port() {
         Some(p) => vec![p],
         None => vec![443, 8443],
     };
-    Ok(ports.into_iter().map(|p| format!("https://{host}:{p}")).collect())
+    Ok(ports
+        .into_iter()
+        .map(|p| format!("https://{host}:{p}"))
+        .collect())
 }
 
 async fn login_at(c: &Ctx, base: &str) -> R<Session> {
     let body = json!({ "username": c.secret("username")?, "password": c.secret("password")? });
-    let post = |path: &str| c.client.post(format!("{base}{path}")).header("Accept", "application/json").json(&body).send();
+    let post = |path: &str| {
+        c.client
+            .post(format!("{base}{path}"))
+            .header("Accept", "application/json")
+            .json(&body)
+            .send()
+    };
     let mut unifi_os = true;
     let mut res = post("/api/auth/login").await?;
     if res.status() == StatusCode::NOT_FOUND {
@@ -72,10 +89,22 @@ async fn login_at(c: &Ctx, base: &str) -> R<Session> {
         .collect::<Vec<_>>()
         .join("; ");
     if cookie.is_empty() {
-        return Err(Error::Other("The UniFi controller didn't return a session cookie.".into()));
+        return Err(Error::Other(
+            "The UniFi controller didn't return a session cookie.".into(),
+        ));
     }
-    let csrf = res.headers().get("x-csrf-token").and_then(|v| v.to_str().ok()).map(str::to_string);
-    Ok(Session { base: base.to_string(), unifi_os, cookie, csrf, at: Instant::now() })
+    let csrf = res
+        .headers()
+        .get("x-csrf-token")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    Ok(Session {
+        base: base.to_string(),
+        unifi_os,
+        cookie,
+        csrf,
+        at: Instant::now(),
+    })
 }
 
 async fn login(c: &Ctx) -> R<Session> {
@@ -99,7 +128,10 @@ async fn session(c: &Ctx, fresh: bool) -> R<Session> {
         }
     }
     let s = login(c).await?;
-    SESSIONS.lock().unwrap().insert(c.integ.id.clone(), s.clone());
+    SESSIONS
+        .lock()
+        .unwrap()
+        .insert(c.integ.id.clone(), s.clone());
     Ok(s)
 }
 
@@ -108,7 +140,10 @@ async fn api(c: &Ctx, path: &str) -> R<(StatusCode, Value)> {
     for fresh in [false, true] {
         let s = session(c, fresh).await?;
         let prefix = if s.unifi_os { "/proxy/network" } else { "" };
-        let mut req = c.client.get(format!("{}{prefix}{path}", s.base)).header("Cookie", &s.cookie);
+        let mut req = c
+            .client
+            .get(format!("{}{prefix}{path}", s.base))
+            .header("Cookie", &s.cookie);
         if let Some(t) = &s.csrf {
             req = req.header("X-CSRF-Token", t);
         }
@@ -151,17 +186,29 @@ async fn vpn_users(c: &Ctx, site: &Value) -> R<Option<f64>> {
     let path = format!("/api/s/{}/stat/remoteuservpn", urlencode(name));
     match api(c, &path).await {
         Ok((s, Value::Array(a))) if s.is_success() => {
-            Ok(if a.iter().all(|x| x["up"].is_boolean()) { Some(a.iter().filter(|x| x["up"] == true).count() as f64) } else { None })
+            Ok(if a.iter().all(|x| x["up"].is_boolean()) {
+                Some(a.iter().filter(|x| x["up"] == true).count() as f64)
+            } else {
+                None
+            })
         }
         // Older controllers lack the endpoint: fall back to the health figure.
-        Ok((StatusCode::NOT_FOUND, _)) => Ok(Some(num(&subsystem(site, "vpn")?["remote_user_num_active"]))),
+        Ok((StatusCode::NOT_FOUND, _)) => Ok(Some(num(
+            &subsystem(site, "vpn")?["remote_user_num_active"],
+        ))),
         _ => Ok(None),
     }
 }
 
 fn urlencode(s: &str) -> String {
     s.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
         .collect()
 }
 
@@ -189,9 +236,16 @@ fn map_summary(sites: &[Value], vpn_users: Option<f64>) -> R<Value> {
         }
         Ok("enabled")
     };
-    let values = |sub: &str, field: &str| -> R<Vec<f64>> { sites.iter().map(|s| Ok(num(&subsystem(s, sub)?[field]))).collect() };
+    let values = |sub: &str, field: &str| -> R<Vec<f64>> {
+        sites
+            .iter()
+            .map(|s| Ok(num(&subsystem(s, sub)?[field])))
+            .collect()
+    };
     let sum = |sub: &str, field: &str| -> R<f64> { Ok(values(sub, field)?.iter().sum()) };
-    let max = |sub: &str, field: &str| -> R<f64> { Ok(values(sub, field)?.into_iter().fold(0.0, f64::max)) };
+    let max = |sub: &str, field: &str| -> R<f64> {
+        Ok(values(sub, field)?.into_iter().fold(0.0, f64::max))
+    };
     Ok(json!({
         "wanStatus": ok("wan")?,
         "www": {
@@ -210,9 +264,18 @@ fn map_summary(sites: &[Value], vpn_users: Option<f64>) -> R<Value> {
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let s = summary(c).await?;
     Ok(vec![
-        stat("Wi-Fi clients", thousands(num(&s["wifi"]["users"]) + num(&s["wifi"]["guests"]))),
-        stat("Wired clients", thousands(num(&s["lan"]["users"]) + num(&s["lan"]["guests"]))),
-        stat("WAN latency", format!("{} ms", thousands(num(&s["www"]["latency"])))),
+        stat(
+            "Wi-Fi clients",
+            thousands(num(&s["wifi"]["users"]) + num(&s["wifi"]["guests"])),
+        ),
+        stat(
+            "Wired clients",
+            thousands(num(&s["lan"]["users"]) + num(&s["lan"]["guests"])),
+        ),
+        stat(
+            "WAN latency",
+            format!("{} ms", thousands(num(&s["www"]["latency"]))),
+        ),
     ])
 }
 
@@ -237,10 +300,16 @@ mod tests {
         assert_eq!(s["wanStatus"], "disabled");
         assert_eq!(s["www"]["latency"], 30.0);
         assert_eq!(s["www"]["ping"], 9.0);
-        assert_eq!(s["wifi"], json!({ "status": "enabled", "users": 15.0, "guests": 2.0 }));
+        assert_eq!(
+            s["wifi"],
+            json!({ "status": "enabled", "users": 15.0, "guests": 2.0 })
+        );
         assert_eq!(s["lan"]["users"], 8.0);
         assert_eq!(s["vpn"], json!({ "status": "disabled", "users": 3.0 }));
-        assert_eq!(map_summary(&sites, None).unwrap()["vpn"]["users"], Value::Null);
+        assert_eq!(
+            map_summary(&sites, None).unwrap()["vpn"]["users"],
+            Value::Null
+        );
     }
 
     #[test]
@@ -250,9 +319,18 @@ mod tests {
 
     #[test]
     fn addresses() {
-        assert_eq!(bases("http://192.168.1.1").unwrap(), ["https://192.168.1.1:443", "https://192.168.1.1:8443"]);
-        assert_eq!(bases("https://controller.lan:8443/manage").unwrap(), ["https://controller.lan:8443"]);
-        assert_eq!(bases("https://192.168.1.1:10443").unwrap(), ["https://192.168.1.1:10443"]);
+        assert_eq!(
+            bases("http://192.168.1.1").unwrap(),
+            ["https://192.168.1.1:443", "https://192.168.1.1:8443"]
+        );
+        assert_eq!(
+            bases("https://controller.lan:8443/manage").unwrap(),
+            ["https://controller.lan:8443"]
+        );
+        assert_eq!(
+            bases("https://192.168.1.1:10443").unwrap(),
+            ["https://192.168.1.1:10443"]
+        );
         assert_eq!(urlencode("my site"), "my%20site");
     }
 }

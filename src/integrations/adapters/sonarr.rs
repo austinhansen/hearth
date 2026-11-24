@@ -10,13 +10,22 @@ pub fn register(r: &mut Registry) {
     r.test.insert("sonarr", |c| Box::pin(test(c)));
     r.version.insert("sonarr", |c| Box::pin(version(c)));
     r.calendar.insert("sonarr", |c, q| Box::pin(calendar(c, q)));
-    r.organizer_missing.insert("sonarr", |c, n| Box::pin(missing(c, n)));
-    r.organizer_queue.insert("sonarr", |c, n| Box::pin(queue(c, n)));
+    r.organizer_missing
+        .insert("sonarr", |c, n| Box::pin(missing(c, n)));
+    r.organizer_queue
+        .insert("sonarr", |c, n| Box::pin(queue(c, n)));
     r.stats.insert("sonarr", |c| Box::pin(stats(c)));
 }
 
 /// Cover types in the order Homarr prefers them for calendar images.
-const IMAGE_PRIORITY: &[&str] = &["poster", "banner", "fanart", "screenshot", "headshot", "clearlogo"];
+const IMAGE_PRIORITY: &[&str] = &[
+    "poster",
+    "banner",
+    "fanart",
+    "screenshot",
+    "headshot",
+    "clearlogo",
+];
 
 pub fn best_image(images: &[&Value]) -> Option<String> {
     images
@@ -38,12 +47,16 @@ pub fn poster(series: &Value) -> Option<String> {
 }
 
 async fn test(c: Ctx) -> R<()> {
-    get_with_key(&c, "/api/v3/system/status", &[]).await.map(|_| ())
+    get_with_key(&c, "/api/v3/system/status", &[])
+        .await
+        .map(|_| ())
 }
 
 async fn version(c: Ctx) -> R<ServiceVersion> {
     let v = get_with_key(&c, "/api/v3/system/status", &[]).await?;
-    Ok(ServiceVersion { version: text(&v["version"]) })
+    Ok(ServiceVersion {
+        version: text(&v["version"]),
+    })
 }
 
 async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
@@ -64,7 +77,10 @@ async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
         .iter()
         .filter_map(|e| {
             let series = &e["series"];
-            let mut images: Vec<&Value> = e["images"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+            let mut images: Vec<&Value> = e["images"]
+                .as_array()
+                .map(|a| a.iter().collect())
+                .unwrap_or_default();
             images.extend(series["images"].as_array().into_iter().flatten());
             let mut links = vec![CalendarLink {
                 name: "Sonarr".into(),
@@ -73,14 +89,19 @@ async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
                     None => c.external_url("/calendar"),
                 },
                 color: None,
-                logo: Some("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sonarr.svg".into()),
+                logo: Some(
+                    "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sonarr.svg".into(),
+                ),
             }];
             if let Some(imdb) = series["imdbId"].as_str().filter(|s| !s.is_empty()) {
                 links.push(CalendarLink {
                     name: "IMDb".into(),
                     href: format!("https://www.imdb.com/title/{imdb}/"),
                     color: Some("#f5c518".into()),
-                    logo: Some("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/imdb.svg".into()),
+                    logo: Some(
+                        "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/imdb.svg"
+                            .into(),
+                    ),
                 });
             }
             Some(CalendarEvent {
@@ -91,7 +112,11 @@ async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
                 image: best_image(&images).map(|src| CalendarImage {
                     src,
                     badge: Some(CalendarImageBadge {
-                        content: format!("S{}/E{}", num(&e["seasonNumber"]), num(&e["episodeNumber"])),
+                        content: format!(
+                            "S{}/E{}",
+                            num(&e["seasonNumber"]),
+                            num(&e["episodeNumber"])
+                        ),
                         color: "red".into(),
                     }),
                 }),
@@ -138,7 +163,10 @@ async fn missing(c: Ctx, page_size: usize) -> R<MediaList<MissingMediaItem>> {
             }
         })
         .collect();
-    Ok(MediaList { items, total_count: num(&v["totalRecords"]) as u64 })
+    Ok(MediaList {
+        items,
+        total_count: num(&v["totalRecords"]) as u64,
+    })
 }
 
 async fn queue(c: Ctx, page_size: usize) -> R<MediaList<QueuedMediaItem>> {
@@ -166,7 +194,11 @@ async fn queue(c: Ctx, page_size: usize) -> R<MediaList<QueuedMediaItem>> {
                 kind: "episode".into(),
                 status: text(&q["status"]),
                 time_left: opt_text(&q["timeleft"]),
-                percent_complete: if size > 0.0 { ((size - left) / size * 100.0).round() } else { 0.0 },
+                percent_complete: if size > 0.0 {
+                    ((size - left) / size * 100.0).round()
+                } else {
+                    0.0
+                },
                 season_number: q["episode"]["seasonNumber"].as_i64().map(|n| n as i32),
                 episode_number: q["episode"]["episodeNumber"].as_i64().map(|n| n as i32),
                 series_title: opt_text(&s["title"]),
@@ -179,7 +211,10 @@ async fn queue(c: Ctx, page_size: usize) -> R<MediaList<QueuedMediaItem>> {
             }
         })
         .collect();
-    Ok(MediaList { items, total_count: num(&v["totalRecords"]) as u64 })
+    Ok(MediaList {
+        items,
+        total_count: num(&v["totalRecords"]) as u64,
+    })
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
@@ -190,7 +225,10 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
         get_with_key(&c, "/api/v3/queue", &one),
     )?;
     let series = expect_array(series, "series")?;
-    let size: f64 = series.iter().map(|s| num(&s["statistics"]["sizeOnDisk"])).sum();
+    let size: f64 = series
+        .iter()
+        .map(|s| num(&s["statistics"]["sizeOnDisk"]))
+        .sum();
     Ok(vec![
         stat("Wanted", thousands(num(&missing["totalRecords"]))),
         stat("Queued", thousands(num(&queue["totalRecords"]))),

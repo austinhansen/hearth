@@ -7,13 +7,26 @@ use super::util::{num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("jellystat", |c| Box::pin(async move { fetch(&c).await.map(|_| ()) }));
-    r.stats.insert("jellystat", |c| Box::pin(async move { Ok(map(&fetch(&c).await?)) }));
+    r.test.insert("jellystat", |c| {
+        Box::pin(async move { fetch(&c).await.map(|_| ()) })
+    });
+    r.stats.insert("jellystat", |c| {
+        Box::pin(async move { Ok(map(&fetch(&c).await?)) })
+    });
 }
 
 async fn fetch(c: &Ctx) -> R<Value> {
-    let v: Value = c.json(c.get("/stats/getViewsByLibraryType").query(&[("days", "30")]).header("X-API-Token", c.secret("apiKey")?)).await?;
-    if ["Audio", "Movie", "Series", "Other"].iter().all(|k| v[k].is_number()) {
+    let v: Value = c
+        .json(
+            c.get("/stats/getViewsByLibraryType")
+                .query(&[("days", "30")])
+                .header("X-API-Token", c.secret("apiKey")?),
+        )
+        .await?;
+    if ["Audio", "Movie", "Series", "Other"]
+        .iter()
+        .all(|k| v[k].is_number())
+    {
         Ok(v)
     } else {
         Err(Error::Parse("expected play counts by library type".into()))

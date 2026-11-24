@@ -17,8 +17,20 @@ pub fn register(r: &mut Registry) {
             .size(2, 3)
             .refresh(600)
             .opt(Opt::multi_text("feedUrls", "Feed addresses"))
-            .opt(Opt::number("maximumAmountPosts", "Posts to show", 40.0, 1.0, 200.0))
-            .opt(Opt::number("textLinesClamp", "Lines of description", 5.0, 1.0, 50.0))
+            .opt(Opt::number(
+                "maximumAmountPosts",
+                "Posts to show",
+                40.0,
+                1.0,
+                200.0,
+            ))
+            .opt(Opt::number(
+                "textLinesClamp",
+                "Lines of description",
+                5.0,
+                1.0,
+                50.0,
+            ))
             .opt(Opt::switch("hideDescription", "Hide descriptions", false))
             .opt(Opt::switch("hideFeedTitle", "Hide the feed name", false))
             .opt(Opt::switch("showPosterImage", "Show images", true))
@@ -61,8 +73,19 @@ fn plain(html: &str) -> String {
             _ => {}
         }
     }
-    let out = out.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">");
-    out.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(1000).collect()
+    let out = out
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">");
+    out.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(1000)
+        .collect()
 }
 
 async fn fetch(client: reqwest::Client, url: String) -> integrations::R<FeedOut> {
@@ -83,7 +106,13 @@ async fn fetch(client: reqwest::Client, url: String) -> integrations::R<FeedOut>
             let image = e
                 .media
                 .iter()
-                .flat_map(|m| m.thumbnails.iter().map(|t| t.image.uri.clone()).chain(m.content.iter().filter_map(|c| c.url.as_ref().map(|u| u.to_string()))))
+                .flat_map(|m| {
+                    m.thumbnails.iter().map(|t| t.image.uri.clone()).chain(
+                        m.content
+                            .iter()
+                            .filter_map(|c| c.url.as_ref().map(|u| u.to_string())),
+                    )
+                })
                 .next();
             Post {
                 feed: title.clone(),
@@ -115,7 +144,9 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         let client = c.st.client.clone();
         let key = format!("rss:{u}");
         async move {
-            match integrations::cached(key, Duration::from_secs(600), fetch(client, u.clone())).await {
+            match integrations::cached(key, Duration::from_secs(600), fetch(client, u.clone()))
+                .await
+            {
                 Ok(f) => serde_json::json!({ "url": u, "title": f.title, "posts": f.posts }),
                 Err(e) => serde_json::json!({ "url": u, "error": e.to_string() }),
             }
@@ -130,7 +161,11 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         .collect();
     posts.sort_by(|a, b| b.published.cmp(&a.published));
     posts.truncate(c.opt_f64("maximumAmountPosts").max(1.0) as usize);
-    let errors: Vec<Value> = feeds.iter().filter(|f| f.get("error").is_some()).cloned().collect();
+    let errors: Vec<Value> = feeds
+        .iter()
+        .filter(|f| f.get("error").is_some())
+        .cloned()
+        .collect();
     to_value(serde_json::json!({ "posts": posts, "errors": errors }))
 }
 
@@ -138,6 +173,9 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
 mod tests {
     #[test]
     fn strips_tags() {
-        assert_eq!(super::plain("<p>Hello <b>you</b> &amp; me</p>"), "Hello you & me");
+        assert_eq!(
+            super::plain("<p>Hello <b>you</b> &amp; me</p>"),
+            "Hello you & me"
+        );
     }
 }

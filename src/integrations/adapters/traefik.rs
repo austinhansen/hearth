@@ -13,7 +13,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("traefik", |c| Box::pin(test(c)));
-    r.extra.insert(("traefik", "dashboard"), |c, _| Box::pin(dashboard(c)));
+    r.extra
+        .insert(("traefik", "dashboard"), |c, _| Box::pin(dashboard(c)));
     r.stats.insert("traefik", |c| Box::pin(stats(c)));
 }
 
@@ -100,7 +101,11 @@ fn normalize_status(s: &Value) -> &'static str {
 }
 
 fn summarize(list: &[Value]) -> Value {
-    let count = |s: &str| list.iter().filter(|r| normalize_status(&r["status"]) == s).count();
+    let count = |s: &str| {
+        list.iter()
+            .filter(|r| normalize_status(&r["status"]) == s)
+            .count()
+    };
     json!({ "total": list.len(), "enabled": count("enabled"), "warnings": count("warning"), "errors": count("error") })
 }
 
@@ -151,11 +156,25 @@ fn map_dashboard(version: Option<String>, lists: &[Vec<Value>], failed: &[&str])
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let d = dashboard(c).await?;
-    let total = |kind: &str, protocols: &[&str]| protocols.iter().map(|p| d[*p][kind]["total"].as_f64().unwrap_or(0.0)).sum::<f64>();
+    let total = |kind: &str, protocols: &[&str]| {
+        protocols
+            .iter()
+            .map(|p| d[*p][kind]["total"].as_f64().unwrap_or(0.0))
+            .sum::<f64>()
+    };
     Ok(vec![
-        stat("Routers", thousands(total("routers", &["http", "tcp", "udp"]))),
-        stat("Services", thousands(total("services", &["http", "tcp", "udp"]))),
-        stat("Middleware", thousands(total("middlewares", &["http", "tcp"]))),
+        stat(
+            "Routers",
+            thousands(total("routers", &["http", "tcp", "udp"])),
+        ),
+        stat(
+            "Services",
+            thousands(total("services", &["http", "tcp", "udp"])),
+        ),
+        stat(
+            "Middleware",
+            thousands(total("middlewares", &["http", "tcp"])),
+        ),
     ])
 }
 
@@ -165,7 +184,10 @@ mod tests {
 
     fn lists() -> Vec<Vec<Value>> {
         let mut l = vec![Vec::new(); 9];
-        l[0] = vec![json!({ "name": "web", "address": ":80" }), json!({ "address": ":443" })];
+        l[0] = vec![
+            json!({ "name": "web", "address": ":80" }),
+            json!({ "address": ":443" }),
+        ];
         l[1] = vec![
             json!({ "name": "app@docker", "provider": "docker", "status": "enabled" }),
             json!({ "name": "bad@file", "provider": "file", "status": "Error" }),
@@ -180,7 +202,10 @@ mod tests {
         let d = map_dashboard(Some("3.1.2".into()), &lists(), &["tcp/routers"]);
         assert_eq!(d["version"], "3.1.2");
         assert_eq!(d["entryPoints"], json!(["web", "entrypoint-2"]));
-        assert_eq!(d["http"]["routers"], json!({ "total": 3, "enabled": 1, "warnings": 1, "errors": 1 }));
+        assert_eq!(
+            d["http"]["routers"],
+            json!({ "total": 3, "enabled": 1, "warnings": 1, "errors": 1 })
+        );
         assert_eq!(d["http"]["middlewares"]["total"], 1);
         assert_eq!(d["resources"][1]["status"], "error");
         assert_eq!(d["resources"][2]["name"], "router-3");
@@ -191,7 +216,9 @@ mod tests {
     #[test]
     fn caps_details_but_counts_everything() {
         let mut l = vec![Vec::new(); 9];
-        l[1] = (0..250).map(|i| json!({ "name": format!("router-{i}"), "status": "enabled" })).collect();
+        l[1] = (0..250)
+            .map(|i| json!({ "name": format!("router-{i}"), "status": "enabled" }))
+            .collect();
         let d = map_dashboard(None, &l, &[]);
         assert_eq!(d["resources"].as_array().unwrap().len(), 200);
         assert_eq!(d["resources"][199]["name"], "router-199");

@@ -67,7 +67,9 @@ pub fn forget() -> CliResult<bool> {
 pub fn normalize_url(url: &str) -> CliResult<String> {
     let url = url.trim().trim_end_matches('/');
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(format!("“{url}” isn't an address: use one like http://localhost:7575"));
+        return Err(format!(
+            "“{url}” isn't an address: use one like http://localhost:7575"
+        ));
     }
     Ok(url.to_string())
 }
@@ -100,11 +102,19 @@ impl Client {
                         or set HEARTH_URL and HEARTH_TOKEN."
                 .into());
         };
-        Ok(Client { url: normalize_url(&url)?, token, http: http() })
+        Ok(Client {
+            url: normalize_url(&url)?,
+            token,
+            http: http(),
+        })
     }
 
     pub fn with(url: &str, token: &str) -> CliResult<Self> {
-        Ok(Client { url: normalize_url(url)?, token: token.to_string(), http: http() })
+        Ok(Client {
+            url: normalize_url(url)?,
+            token: token.to_string(),
+            http: http(),
+        })
     }
 
     pub async fn call(&self, method: Method, path: &str, body: Option<&Value>) -> CliResult<Value> {
@@ -115,17 +125,32 @@ impl Client {
         if let Some(b) = body {
             req = req.json(b);
         }
-        let res = req.send().await.map_err(|e| format!("can't reach Hearth at {}: {e}", self.url))?;
+        let res = req
+            .send()
+            .await
+            .map_err(|e| format!("can't reach Hearth at {}: {e}", self.url))?;
         let status = res.status();
         let text = res.text().await.unwrap_or_default();
-        let json: Value = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) };
+        let json: Value = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or(Value::String(text))
+        };
         if status.is_success() {
             return Ok(json);
         }
-        let msg = json["error"].as_str().map(str::to_string).unwrap_or_else(|| match status {
-            StatusCode::NOT_FOUND => format!("{method} {path} isn't something Hearth has"),
-            _ => json.as_str().unwrap_or("no details").chars().take(300).collect(),
-        });
+        let msg = json["error"]
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| match status {
+                StatusCode::NOT_FOUND => format!("{method} {path} isn't something Hearth has"),
+                _ => json
+                    .as_str()
+                    .unwrap_or("no details")
+                    .chars()
+                    .take(300)
+                    .collect(),
+            });
         Err(format!("{msg} (HTTP {})", status.as_u16()))
     }
 
@@ -147,7 +172,9 @@ impl Client {
 pub fn enc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()

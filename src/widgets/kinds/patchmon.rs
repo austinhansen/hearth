@@ -8,7 +8,10 @@ use serde_json::Value;
 
 use crate::widgets::{Opt, Registry, WidgetCtx, WidgetDef, to_value};
 
-const MODES: &[(&str, &str)] = &[("absolute", "Absolute count"), ("percent", "Percent of total hosts")];
+const MODES: &[(&str, &str)] = &[
+    ("absolute", "Absolute count"),
+    ("percent", "Percent of total hosts"),
+];
 
 /// One stat's threshold options, defaulting to Homarr's PATCHMON_STAT_COLOR_PRESETS.
 struct Threshold {
@@ -106,20 +109,48 @@ pub fn register(r: &mut Registry) {
     for t in THRESHOLDS {
         def = def
             .opt(Opt::select(t.mode_key, t.mode_label, t.mode, MODES).when("useCustomThresholds"))
-            .opt(Opt::number(t.warn_key, t.warn_label, t.warn, 0.0, 1_000_000.0).when("useCustomThresholds"))
-            .opt(Opt::number(t.crit_key, t.crit_label, t.crit, 0.0, 1_000_000.0).when("useCustomThresholds"));
+            .opt(
+                Opt::number(t.warn_key, t.warn_label, t.warn, 0.0, 1_000_000.0)
+                    .when("useCustomThresholds"),
+            )
+            .opt(
+                Opt::number(t.crit_key, t.crit_label, t.crit, 0.0, 1_000_000.0)
+                    .when("useCustomThresholds"),
+            );
     }
     def = def
-        .opt(Opt::switch("showOsDistribution", "Show OS distribution", false).help("Monitored hosts by operating system."))
         .opt(
-            Opt::select("osDisplayMode", "OS display", "bars", &[("bars", "Horizontal bars"), ("donut", "Donut chart")])
-                .when("showOsDistribution"),
+            Opt::switch("showOsDistribution", "Show OS distribution", false)
+                .help("Monitored hosts by operating system."),
         )
         .opt(
-            Opt::select("osDistributionLimit", "Operating systems shown", "0", &[("3", "Top 3"), ("5", "Top 5"), ("10", "Top 10"), ("0", "All")])
-                .when("showOsDistribution"),
+            Opt::select(
+                "osDisplayMode",
+                "OS display",
+                "bars",
+                &[("bars", "Horizontal bars"), ("donut", "Donut chart")],
+            )
+            .when("showOsDistribution"),
         )
-        .opt(Opt::switch("showOsVersion", "Show OS version", true).help("Add the version to each operating system when known.").when("showOsDistribution"));
+        .opt(
+            Opt::select(
+                "osDistributionLimit",
+                "Operating systems shown",
+                "0",
+                &[
+                    ("3", "Top 3"),
+                    ("5", "Top 5"),
+                    ("10", "Top 10"),
+                    ("0", "All"),
+                ],
+            )
+            .when("showOsDistribution"),
+        )
+        .opt(
+            Opt::switch("showOsVersion", "Show OS version", true)
+                .help("Add the version to each operating system when known.")
+                .when("showOsDistribution"),
+        );
     r.add(def);
     r.data.insert("patchmon", |c| Box::pin(data(c)));
 }

@@ -10,20 +10,27 @@ use super::util::{num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("yourSpotify", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("yourSpotify", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("yourSpotify", |c| Box::pin(stats(c)));
 }
 
 const ALL_TIME_START: &str = "2006-04-23T00:00:00.000Z";
 
 async fn get(c: &Ctx, endpoint: &str) -> R<Value> {
-    let req = c.authed(Method::GET, &format!("/spotify/{endpoint}"))?.query(&[("start", ALL_TIME_START), ("timeSplit", "all")]);
+    let req = c
+        .authed(Method::GET, &format!("/spotify/{endpoint}"))?
+        .query(&[("start", ALL_TIME_START), ("timeSplit", "all")]);
     c.json(req).await
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let (songs, time, artists) =
-        tokio::try_join!(get(&c, "songs_per"), get(&c, "time_per"), get(&c, "different_artists_per"))?;
+    let (songs, time, artists) = tokio::try_join!(
+        get(&c, "songs_per"),
+        get(&c, "time_per"),
+        get(&c, "different_artists_per")
+    )?;
     map(&songs, &time, &artists)
 }
 
@@ -47,7 +54,12 @@ mod tests {
 
     #[test]
     fn maps() {
-        let s = map(&json!([{ "count": 12345, "_id": null }]), &json!([{ "count": 7_200_000 }]), &json!([{ "artists": ["a", "b"] }])).unwrap();
+        let s = map(
+            &json!([{ "count": 12345, "_id": null }]),
+            &json!([{ "count": 7_200_000 }]),
+            &json!([{ "artists": ["a", "b"] }]),
+        )
+        .unwrap();
         assert_eq!(s[0].value, "12,345");
         assert_eq!(s[1].value, "2h 0m");
         assert_eq!(s[2].value, "2");

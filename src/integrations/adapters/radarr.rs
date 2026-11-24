@@ -10,24 +10,41 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("radarr", |c| Box::pin(arr_test(c)));
-    r.version.insert("radarr", |c| Box::pin(arr_version(c, "/api/v3/system/status")));
+    r.version.insert("radarr", |c| {
+        Box::pin(arr_version(c, "/api/v3/system/status"))
+    });
     r.calendar.insert("radarr", |c, q| Box::pin(calendar(c, q)));
-    r.organizer_missing.insert("radarr", |c, n| Box::pin(missing(c, n)));
-    r.organizer_queue.insert("radarr", |c, n| Box::pin(queue(c, n)));
+    r.organizer_missing
+        .insert("radarr", |c, n| Box::pin(missing(c, n)));
+    r.organizer_queue
+        .insert("radarr", |c, n| Box::pin(queue(c, n)));
     r.stats.insert("radarr", |c| Box::pin(stats(c)));
 }
 
 // --- shared by the *arr ports ----------------------------------------------------------------
 
 /// Homarr's `mediaOrganizerPriorities`: best cover types first.
-const PRIORITIES: &[&str] =
-    &["cover", "poster", "banner", "disc", "logo", "fanart", "screenshot", "clearlogo", "headshot", "unknown"];
+const PRIORITIES: &[&str] = &[
+    "cover",
+    "poster",
+    "banner",
+    "disc",
+    "logo",
+    "fanart",
+    "screenshot",
+    "clearlogo",
+    "headshot",
+    "unknown",
+];
 
 /// The best image by cover type, in Homarr's order (types it doesn't know come last).
 pub fn best_image(images: &Value) -> Option<&Value> {
     images.as_array()?.iter().min_by_key(|i| {
         let kind = i["coverType"].as_str().unwrap_or("");
-        PRIORITIES.iter().position(|p| *p == kind).unwrap_or(PRIORITIES.len())
+        PRIORITIES
+            .iter()
+            .position(|p| *p == kind)
+            .unwrap_or(PRIORITIES.len())
     })
 }
 
@@ -39,11 +56,15 @@ pub async fn arr_test(c: Ctx) -> R<()> {
 /// The version from a Servarr-style `/api/vN/system/status`.
 pub async fn arr_version(c: Ctx, path: &'static str) -> R<ServiceVersion> {
     let v = get_with_key(&c, path, &[]).await?;
-    opt_text(&v["version"]).map(|version| ServiceVersion { version }).ok_or_else(|| Error::Parse("no version".into()))
+    opt_text(&v["version"])
+        .map(|version| ServiceVersion { version })
+        .ok_or_else(|| Error::Parse("no version".into()))
 }
 
 pub fn cdn_logo(name: &str) -> Option<String> {
-    Some(format!("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/{name}.svg"))
+    Some(format!(
+        "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/{name}.svg"
+    ))
 }
 
 pub fn imdb_link(imdb: &Value) -> Option<CalendarLink> {
@@ -97,7 +118,11 @@ async fn calendar(c: Ctx, q: CalendarQuery) -> R<Vec<CalendarEvent>> {
     let v = get_with_key(
         &c,
         "/api/v3/calendar",
-        &[("start", q.start.to_rfc3339()), ("end", q.end.to_rfc3339()), ("unmonitored", q.include_unmonitored.to_string())],
+        &[
+            ("start", q.start.to_rfc3339()),
+            ("end", q.end.to_rfc3339()),
+            ("unmonitored", q.include_unmonitored.to_string()),
+        ],
     )
     .await?;
     Ok(calendar_events(&c, &expect_array(v, "movies")?))
@@ -118,7 +143,10 @@ fn missing_items(c: &Context, v: &Value) -> MediaList<MissingMediaItem> {
             ..Default::default()
         })
         .collect();
-    MediaList { items, total_count: num(&v["totalRecords"]) as u64 }
+    MediaList {
+        items,
+        total_count: num(&v["totalRecords"]) as u64,
+    }
 }
 
 async fn missing(c: Ctx, page_size: usize) -> R<MediaList<MissingMediaItem>> {
@@ -150,7 +178,11 @@ fn queue_items(c: &Context, v: &Value) -> MediaList<QueuedMediaItem> {
                 kind: "movie".into(),
                 status: text(&q["status"]),
                 time_left: opt_text(&q["timeleft"]),
-                percent_complete: if size > 0.0 { ((size - left) / size * 100.0).round() } else { 0.0 },
+                percent_complete: if size > 0.0 {
+                    ((size - left) / size * 100.0).round()
+                } else {
+                    0.0
+                },
                 year: movie["year"].as_i64().map(|y| y as i32),
                 image_url: poster(movie),
                 link: match movie["titleSlug"].as_str() {
@@ -161,14 +193,21 @@ fn queue_items(c: &Context, v: &Value) -> MediaList<QueuedMediaItem> {
             }
         })
         .collect();
-    MediaList { items, total_count: num(&v["totalRecords"]) as u64 }
+    MediaList {
+        items,
+        total_count: num(&v["totalRecords"]) as u64,
+    }
 }
 
 async fn queue(c: Ctx, page_size: usize) -> R<MediaList<QueuedMediaItem>> {
     let v = get_with_key(
         &c,
         "/api/v3/queue",
-        &[("page", "1".into()), ("pageSize", page_size.to_string()), ("includeMovie", "true".into())],
+        &[
+            ("page", "1".into()),
+            ("pageSize", page_size.to_string()),
+            ("includeMovie", "true".into()),
+        ],
     )
     .await?;
     Ok(queue_items(&c, &v))
@@ -195,7 +234,11 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
         get_with_key(&c, "/api/v3/wanted/missing", &one),
         get_with_key(&c, "/api/v3/queue", &one),
     )?;
-    Ok(library_stats(&expect_array(movies, "movies")?, num(&missing["totalRecords"]), num(&queue["totalRecords"])))
+    Ok(library_stats(
+        &expect_array(movies, "movies")?,
+        num(&missing["totalRecords"]),
+        num(&queue["totalRecords"]),
+    ))
 }
 
 #[cfg(test)]
@@ -234,30 +277,45 @@ pub mod tests {
         assert_eq!(events[0].release_type.as_deref(), Some("inCinemas"));
         assert_eq!(events[1].release_type.as_deref(), Some("digitalRelease"));
         assert_eq!(events[0].sub_title.as_deref(), Some("Dune: Part Two"));
-        assert_eq!(events[0].image.as_ref().unwrap().src, "https://img/poster.jpg");
+        assert_eq!(
+            events[0].image.as_ref().unwrap().src,
+            "https://img/poster.jpg"
+        );
         assert_eq!(events[0].indicator_color, "yellow");
-        assert_eq!(events[0].links[0].href, "https://arr.example/movie/dune-693134");
-        assert_eq!(events[0].links[1].href, "https://www.imdb.com/title/tt15239678/");
+        assert_eq!(
+            events[0].links[0].href,
+            "https://arr.example/movie/dune-693134"
+        );
+        assert_eq!(
+            events[0].links[1].href,
+            "https://www.imdb.com/title/tt15239678/"
+        );
     }
 
     #[test]
     fn maps_missing_and_queue() {
         let c = ctx("radarr");
-        let m = missing_items(&c, &json!({ "totalRecords": 7, "records": [
-            { "id": 3, "title": "Alien", "year": 1979, "titleSlug": "alien-348",
-              "images": [{ "coverType": "poster", "remoteUrl": "https://img/a.jpg" }] }
-        ]}));
+        let m = missing_items(
+            &c,
+            &json!({ "totalRecords": 7, "records": [
+                { "id": 3, "title": "Alien", "year": 1979, "titleSlug": "alien-348",
+                  "images": [{ "coverType": "poster", "remoteUrl": "https://img/a.jpg" }] }
+            ]}),
+        );
         assert_eq!(m.total_count, 7);
         assert_eq!(m.items[0].kind, "movie");
         assert_eq!(m.items[0].year, Some(1979));
         assert_eq!(m.items[0].image_url.as_deref(), Some("https://img/a.jpg"));
         assert_eq!(m.items[0].link, "https://arr.example/movie/alien-348");
 
-        let q = queue_items(&c, &json!({ "totalRecords": 2, "records": [
-            { "id": 1, "title": "Alien.1979.mkv", "status": "downloading", "timeleft": "00:10:00", "size": 200, "sizeleft": 50,
-              "movie": { "title": "Alien", "year": 1979, "titleSlug": "alien-348", "images": [] } },
-            { "id": 2, "title": "Unknown.mkv", "status": "queued" }
-        ]}));
+        let q = queue_items(
+            &c,
+            &json!({ "totalRecords": 2, "records": [
+                { "id": 1, "title": "Alien.1979.mkv", "status": "downloading", "timeleft": "00:10:00", "size": 200, "sizeleft": 50,
+                  "movie": { "title": "Alien", "year": 1979, "titleSlug": "alien-348", "images": [] } },
+                { "id": 2, "title": "Unknown.mkv", "status": "queued" }
+            ]}),
+        );
         assert_eq!(q.items[0].title, "Alien");
         assert_eq!(q.items[0].percent_complete, 75.0);
         assert_eq!(q.items[1].title, "Unknown.mkv");

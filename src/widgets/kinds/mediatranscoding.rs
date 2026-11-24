@@ -24,14 +24,32 @@ pub fn register(r: &mut Registry) {
                 "defaultView",
                 "Default view",
                 "statistics",
-                &[("workers", "Workers"), ("queue", "Queue"), ("statistics", "Statistics")],
+                &[
+                    ("workers", "Workers"),
+                    ("queue", "Queue"),
+                    ("statistics", "Statistics"),
+                ],
             ))
-            .opt(Opt::number("queuePageSize", "Queue page size", 10.0, 1.0, 30.0)),
+            .opt(Opt::number(
+                "queuePageSize",
+                "Queue page size",
+                10.0,
+                1.0,
+                30.0,
+            )),
     );
     r.data.insert("mediaTranscoding", |c| Box::pin(data(c)));
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let input = json!({ "pageOffset": 0, "pageSize": QUEUE_WINDOW });
-    to_value(c.each(&REGISTRY.transcoding, "transcoding", Duration::from_secs(8), |f, ctx| f(ctx, input.clone())).await)
+    to_value(
+        c.each(
+            &REGISTRY.transcoding,
+            "transcoding",
+            Duration::from_secs(8),
+            |f, ctx| f(ctx, input.clone()),
+        )
+        .await,
+    )
 }

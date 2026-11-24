@@ -11,7 +11,16 @@ use crate::integrations::{REGISTRY, SmartDisk, SystemHealthMonitoring};
 use crate::widgets::{Opt, Registry, WidgetCtx, WidgetDef};
 
 /// Homarr's healthMonitoringGeneralIntegrationKinds plus the cluster kinds.
-const KINDS: &[&str] = &["openmediavault", "dashDot", "truenas", "unraid", "glances", "synology", "proxmox", "mock"];
+const KINDS: &[&str] = &[
+    "openmediavault",
+    "dashDot",
+    "truenas",
+    "unraid",
+    "glances",
+    "synology",
+    "proxmox",
+    "mock",
+];
 
 pub fn register(r: &mut Registry) {
     r.add(
@@ -56,21 +65,35 @@ pub fn register(r: &mut Registry) {
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let ttl = Duration::from_secs(8);
     let (system, cluster) = tokio::join!(
-        c.each(&REGISTRY.health_system, "health:system", ttl, |f, ctx| f(ctx)),
-        c.each(&REGISTRY.health_cluster, "health:cluster", ttl, |f, ctx| f(ctx)),
+        c.each(&REGISTRY.health_system, "health:system", ttl, |f, ctx| f(
+            ctx
+        )),
+        c.each(&REGISTRY.health_cluster, "health:cluster", ttl, |f, ctx| f(
+            ctx
+        )),
     );
-    let visible: Vec<String> =
-        c.options["visibleStorageVolumes"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
+    let visible: Vec<String> = c.options["visibleStorageVolumes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
     let mut out = Vec::new();
     for p in system {
-        if !REGISTRY.health_system.contains_key(p.integration.kind.as_str()) {
+        if !REGISTRY
+            .health_system
+            .contains_key(p.integration.kind.as_str())
+        {
             continue;
         }
         let data = p.data.map(|d| system_view(d, &visible, &p.integration.id));
         out.push(json!({ "view": "system", "integration": p.integration, "data": data, "error": p.error }));
     }
     for p in cluster {
-        if !REGISTRY.health_cluster.contains_key(p.integration.kind.as_str()) {
+        if !REGISTRY
+            .health_cluster
+            .contains_key(p.integration.kind.as_str())
+        {
             continue;
         }
         out.push(json!({ "view": "cluster", "integration": p.integration, "data": p.data, "error": p.error }));
@@ -80,14 +103,21 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
 
 /// The system health with file systems matched to their S.M.A.R.T. data, as `disks`.
 fn system_view(d: SystemHealthMonitoring, visible: &[String], integration_id: &str) -> Value {
-    let shown = |name: &str| visible.is_empty() || visible.iter().any(|v| visible_matches(v, integration_id, name));
+    let shown = |name: &str| {
+        visible.is_empty()
+            || visible
+                .iter()
+                .any(|v| visible_matches(v, integration_id, name))
+    };
     let smart: Vec<&SmartDisk> = d.smart.iter().filter(|s| shown(&s.device_name)).collect();
     let mut disks: Vec<Value> = d
         .file_system
         .iter()
         .filter(|f| shown(&f.device_name))
         .map(|f| {
-            let s = smart.iter().find(|s| names_match(&s.device_name, &f.device_name));
+            let s = smart
+                .iter()
+                .find(|s| names_match(&s.device_name, &f.device_name));
             let same = s.is_some_and(|s| same_device(&s.device_name, &f.device_name));
             json!({
                 "deviceName": if same { &s.unwrap().device_name } else { &f.device_name },
@@ -100,7 +130,12 @@ fn system_view(d: SystemHealthMonitoring, visible: &[String], integration_id: &s
             })
         })
         .collect();
-    disks.sort_by(|a, b| a["deviceName"].as_str().unwrap_or("").cmp(b["deviceName"].as_str().unwrap_or("")));
+    disks.sort_by(|a, b| {
+        a["deviceName"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(b["deviceName"].as_str().unwrap_or(""))
+    });
     let mut v = serde_json::to_value(&d).unwrap_or(Value::Null);
     v["disks"] = Value::Array(disks);
     v
@@ -138,7 +173,10 @@ fn base_device(name: &str) -> &str {
         let tail = disk.strip_prefix(head)?;
         let ok = if head == "nvme" {
             tail.split_once('n').is_some_and(|(a, b)| {
-                !a.is_empty() && !b.is_empty() && a.chars().all(|c| c.is_ascii_digit()) && b.chars().all(|c| c.is_ascii_digit())
+                !a.is_empty()
+                    && !b.is_empty()
+                    && a.chars().all(|c| c.is_ascii_digit())
+                    && b.chars().all(|c| c.is_ascii_digit())
             })
         } else {
             !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit())
@@ -165,15 +203,22 @@ fn same_device(a: &str, b: &str) -> bool {
 fn nvme_controller(name: &str) -> Option<&str> {
     let n = without_dev(name);
     let digits = n.strip_prefix("nvme")?;
-    let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
+    let end = digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len());
     (end > 0).then(|| &n[..4 + end])
 }
 
 fn is_controller_of(controller: &str, device: &str) -> bool {
     let c = without_dev(controller);
-    let is_controller = c.strip_prefix("nvme").is_some_and(|d| !d.is_empty() && d.chars().all(|x| x.is_ascii_digit()));
+    let is_controller = c
+        .strip_prefix("nvme")
+        .is_some_and(|d| !d.is_empty() && d.chars().all(|x| x.is_ascii_digit()));
     let d = without_dev(device);
-    is_controller && d.len() > c.len() && d.as_bytes()[c.len()] == b'n' && nvme_controller(d) == Some(c)
+    is_controller
+        && d.len() > c.len()
+        && d.as_bytes()[c.len()] == b'n'
+        && nvme_controller(d) == Some(c)
 }
 
 fn names_match(a: &str, b: &str) -> bool {
@@ -211,19 +256,47 @@ mod tests {
     fn matches_disks_to_smart_and_filters() {
         let d = SystemHealthMonitoring {
             file_system: vec![
-                FileSystem { device_name: "/dev/sdb1".into(), used: "1".into(), available: "3".into(), percentage: 25.0 },
-                FileSystem { device_name: "/dev/sda1".into(), used: "2".into(), available: "2".into(), percentage: 50.0 },
-                FileSystem { device_name: "/dev/nvme0n1p1".into(), used: "0".into(), available: "1".into(), percentage: 0.0 },
+                FileSystem {
+                    device_name: "/dev/sdb1".into(),
+                    used: "1".into(),
+                    available: "3".into(),
+                    percentage: 25.0,
+                },
+                FileSystem {
+                    device_name: "/dev/sda1".into(),
+                    used: "2".into(),
+                    available: "2".into(),
+                    percentage: 50.0,
+                },
+                FileSystem {
+                    device_name: "/dev/nvme0n1p1".into(),
+                    used: "0".into(),
+                    available: "1".into(),
+                    percentage: 0.0,
+                },
             ],
             smart: vec![
-                SmartDisk { device_name: "/dev/sda".into(), temperature: Some(30.0), overall_status: "PASSED".into(), healthy: true },
-                SmartDisk { device_name: "/dev/nvme0".into(), temperature: None, overall_status: "FAILED".into(), healthy: false },
+                SmartDisk {
+                    device_name: "/dev/sda".into(),
+                    temperature: Some(30.0),
+                    overall_status: "PASSED".into(),
+                    healthy: true,
+                },
+                SmartDisk {
+                    device_name: "/dev/nvme0".into(),
+                    temperature: None,
+                    overall_status: "FAILED".into(),
+                    healthy: false,
+                },
             ],
             ..Default::default()
         };
         let v = system_view(d.clone(), &[], "i1");
         let disks = v["disks"].as_array().unwrap();
-        let names: Vec<_> = disks.iter().map(|d| d["deviceName"].as_str().unwrap()).collect();
+        let names: Vec<_> = disks
+            .iter()
+            .map(|d| d["deviceName"].as_str().unwrap())
+            .collect();
         // sda1 takes the SMART name; the NVMe namespace keeps its own name under the controller's data.
         assert_eq!(names, ["/dev/nvme0n1p1", "/dev/sda", "/dev/sdb1"]);
         assert_eq!(disks[0]["healthy"], false);

@@ -17,20 +17,31 @@ pub fn register(r: &mut Registry) {
 }
 
 async fn test(c: Ctx) -> R<()> {
-    c.json::<Value>(c.authed(Method::GET, "/api/v1/devices")?).await.map(|_| ())
+    c.json::<Value>(c.authed(Method::GET, "/api/v1/devices")?)
+        .await
+        .map(|_| ())
 }
 
 /// A list of `UpsSummary`.
 async fn summaries(c: Ctx) -> R<Value> {
-    let v: Value = c.json(c.authed(Method::GET, "/api/v1/devices")?.query(&[("meta", "true")])).await?;
+    let v: Value = c
+        .json(
+            c.authed(Method::GET, "/api/v1/devices")?
+                .query(&[("meta", "true")]),
+        )
+        .await?;
     map_devices(&v)
 }
 
 fn map_devices(v: &Value) -> R<Value> {
-    let devices = v.as_array().ok_or_else(|| Error::Parse("expected a list of devices".into()))?;
+    let devices = v
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected a list of devices".into()))?;
     let mut out = Vec::new();
     for (i, d) in devices.iter().enumerate() {
-        let d = d.as_object().ok_or_else(|| Error::Parse("expected device variables".into()))?;
+        let d = d
+            .as_object()
+            .ok_or_else(|| Error::Parse("expected device variables".into()))?;
         out.push(map_device(d, i));
     }
     Ok(Value::Array(out))
@@ -55,7 +66,11 @@ fn read_number(d: &Map<String, Value>, key: &str) -> Option<f64> {
 
 /// The most critical NUT status flag wins.
 fn parse_status(raw: Option<&str>) -> &'static str {
-    let flags: Vec<String> = raw.unwrap_or("").split_whitespace().map(str::to_uppercase).collect();
+    let flags: Vec<String> = raw
+        .unwrap_or("")
+        .split_whitespace()
+        .map(str::to_uppercase)
+        .collect();
     let has = |f: &str| flags.iter().any(|x| x == f);
     if has("LB") {
         "lowBattery"
@@ -72,7 +87,11 @@ fn map_device(d: &Map<String, Value>, index: usize) -> Value {
     let manufacturer = read_string(d, "device.mfr").or_else(|| read_string(d, "ups.mfr"));
     let model = read_string(d, "device.model").or_else(|| read_string(d, "ups.model"));
     let id = read_string(d, "peanut.device_id").unwrap_or_else(|| format!("ups-{index}"));
-    let name = [manufacturer.as_deref(), model.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let name = [manufacturer.as_deref(), model.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
     let n = |k: &str| read_number(d, k);
     json!({
         "id": id,
@@ -117,12 +136,15 @@ mod tests {
             "peanut.device_id": "ups", "peanut.server": "localhost:3493"
         }]);
         let s = &map_devices(&v).unwrap()[0];
-        assert_eq!(s, &json!({
-            "id": "ups", "name": "CyberPower CP1500EPFCLCD", "manufacturer": "CyberPower", "model": "CP1500EPFCLCD",
-            "serial": "ABC123", "status": "charging", "batteryCharge": 100.0, "batteryRuntime": 3720.0,
-            "batteryVoltage": 27.3, "load": 23.0, "inputVoltage": 230.0, "outputVoltage": 229.0, "power": 120.0,
-            "temperature": 31.5
-        }));
+        assert_eq!(
+            s,
+            &json!({
+                "id": "ups", "name": "CyberPower CP1500EPFCLCD", "manufacturer": "CyberPower", "model": "CP1500EPFCLCD",
+                "serial": "ABC123", "status": "charging", "batteryCharge": 100.0, "batteryRuntime": 3720.0,
+                "batteryVoltage": 27.3, "load": 23.0, "inputVoltage": 230.0, "outputVoltage": 229.0, "power": 120.0,
+                "temperature": 31.5
+            })
+        );
     }
 
     #[test]

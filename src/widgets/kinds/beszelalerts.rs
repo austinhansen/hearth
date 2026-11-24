@@ -18,13 +18,19 @@ pub fn register(r: &mut Registry) {
             .size(1, 1)
             .refresh(30)
             .opt(Opt::switch("showHistory", "Show alert history", true))
-            .opt(Opt::number("maxHistoryItems", "Max history items", 10.0, 1.0, 100.0).when("showHistory")),
+            .opt(
+                Opt::number("maxHistoryItems", "Max history items", 10.0, 1.0, 100.0)
+                    .when("showHistory"),
+            ),
     );
     r.data.insert("beszelAlerts", |c| Box::pin(data(c)));
 }
 
 fn args(c: &WidgetCtx) -> (bool, u64) {
-    (c.opt_bool("showHistory"), c.opt_f64("maxHistoryItems").clamp(1.0, 100.0) as u64)
+    (
+        c.opt_bool("showHistory"),
+        c.opt_f64("maxHistoryItems").clamp(1.0, 100.0) as u64,
+    )
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {

@@ -43,14 +43,25 @@ pub fn router(state: Arc<AppState>) -> Router {
     let changes = Router::new()
         .route("/api/init", post(manage_api::init))
         .route("/api/profile", put(manage_api::update_profile))
-        .route("/api/profile/password", put(manage_api::change_own_password))
+        .route(
+            "/api/profile/password",
+            put(manage_api::change_own_password),
+        )
         // catalogue
-        .route("/api/apps", get(edit_api::list_apps).post(manage_api::create_app))
+        .route(
+            "/api/apps",
+            get(edit_api::list_apps).post(manage_api::create_app),
+        )
         .route(
             "/api/apps/{id}",
-            put(manage_api::update_app).patch(edit_api::update_app).delete(manage_api::delete_app),
+            put(manage_api::update_app)
+                .patch(edit_api::update_app)
+                .delete(manage_api::delete_app),
         )
-        .route("/api/integrations", get(edit_api::list_integrations).post(manage_api::create_integration))
+        .route(
+            "/api/integrations",
+            get(edit_api::list_integrations).post(manage_api::create_integration),
+        )
         .route("/api/integrations/test", post(manage_api::test_integration))
         .route(
             "/api/integrations/{id}",
@@ -59,55 +70,104 @@ pub fn router(state: Arc<AppState>) -> Router {
                 .patch(edit_api::update_integration)
                 .delete(manage_api::delete_integration),
         )
-        .route("/api/integrations/{id}/test", post(edit_api::test_saved_integration))
+        .route(
+            "/api/integrations/{id}/test",
+            post(edit_api::test_saved_integration),
+        )
         .route("/api/integration-kinds", get(edit_api::integration_kinds))
-        .route("/api/integration-kinds/{kind}", get(edit_api::integration_kind))
+        .route(
+            "/api/integration-kinds/{kind}",
+            get(edit_api::integration_kind),
+        )
         .route(
             "/api/integrations/{id}/permissions",
             get(manage_api::integration_grants).put(manage_api::set_integration_grants),
         )
-        .route("/api/search-engines", post(manage_api::create_search_engine))
+        .route(
+            "/api/search-engines",
+            post(manage_api::create_search_engine),
+        )
         .route(
             "/api/search-engines/{id}",
             put(manage_api::update_search_engine).delete(manage_api::delete_search_engine),
         )
         // boards
         .route("/api/boards", get(read_api::boards).post(board_api::create))
-        .route("/api/boards/{id}", get(read_api::board).patch(edit_api::update_board).delete(board_api::delete))
-        .route("/api/boards/{id}/sections", get(edit_api::list_sections).post(edit_api::add_section))
+        .route(
+            "/api/boards/{id}",
+            get(read_api::board)
+                .patch(edit_api::update_board)
+                .delete(board_api::delete),
+        )
+        .route(
+            "/api/boards/{id}/sections",
+            get(edit_api::list_sections).post(edit_api::add_section),
+        )
         .route(
             "/api/boards/{id}/sections/{section}",
             patch(edit_api::update_section).delete(edit_api::remove_section),
         )
-        .route("/api/boards/{id}/items", get(edit_api::list_items).post(edit_api::add_item))
+        .route(
+            "/api/boards/{id}/items",
+            get(edit_api::list_items).post(edit_api::add_item),
+        )
         .route(
             "/api/boards/{id}/items/{item}",
-            get(edit_api::get_item).patch(edit_api::update_item).delete(edit_api::remove_item),
+            get(edit_api::get_item)
+                .patch(edit_api::update_item)
+                .delete(edit_api::remove_item),
         )
         .route("/api/boards/{id}/duplicate", post(board_api::duplicate))
         .route("/api/boards/{id}/name", put(board_api::rename))
-        .route("/api/boards/{id}/visibility", put(board_api::set_visibility))
-        .route("/api/boards/{id}/appearance", put(board_api::save_appearance))
+        .route(
+            "/api/boards/{id}/visibility",
+            put(board_api::set_visibility),
+        )
+        .route(
+            "/api/boards/{id}/appearance",
+            put(board_api::save_appearance),
+        )
         .route("/api/boards/{id}/content", put(board_api::save_content))
-        .route("/api/boards/{id}/permissions", get(board_api::grants).put(board_api::set_grants))
+        .route(
+            "/api/boards/{id}/permissions",
+            get(board_api::grants).put(board_api::set_grants),
+        )
         .route("/api/boards/{id}/home", post(board_api::set_home))
         .route("/api/boards/{id}/preview", post(board_api::preview))
         .route("/api/items/{id}/action", post(board_api::item_action))
         // people
         .route("/api/users", post(manage_api::create_user))
-        .route("/api/users/{id}", put(manage_api::update_user).delete(manage_api::delete_user))
-        .route("/api/users/{id}/password", put(manage_api::set_user_password))
+        .route(
+            "/api/users/{id}",
+            put(manage_api::update_user).delete(manage_api::delete_user),
+        )
+        .route(
+            "/api/users/{id}/password",
+            put(manage_api::set_user_password),
+        )
         .route("/api/groups", post(manage_api::create_group))
-        .route("/api/groups/{id}", put(manage_api::update_group).delete(manage_api::delete_group))
-        .route("/api/server-settings", put(manage_api::save_server_settings))
+        .route(
+            "/api/groups/{id}",
+            put(manage_api::update_group).delete(manage_api::delete_group),
+        )
+        .route(
+            "/api/server-settings",
+            put(manage_api::save_server_settings),
+        )
         // scripts and the command line
         .route("/api/me", get(read_api::me))
         .route("/api/manage", get(read_api::manage))
         .route("/api/widgets", get(edit_api::widgets))
         .route("/api/widgets/{kind}", get(edit_api::widget_detail))
-        .route("/api/tokens", get(read_api::list_tokens).post(read_api::create_token))
+        .route(
+            "/api/tokens",
+            get(read_api::list_tokens).post(read_api::create_token),
+        )
         .route("/api/tokens/{id}", delete(read_api::revoke_token))
-        .route("/api/media", post(api::upload).layer(DefaultBodyLimit::max(20 * 1024 * 1024)))
+        .route(
+            "/api/media",
+            post(api::upload).layer(DefaultBodyLimit::max(20 * 1024 * 1024)),
+        )
         .route("/api/geocode", get(api::geocode))
         .route_layer(middleware::from_fn(require_header));
 
@@ -121,14 +181,20 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/manage", get(pages::manage))
         .route("/manage/{*section}", get(pages::manage))
         .route("/profile", get(pages::profile))
-        .route("/mcp", post(mcp::handle).get(mcp::no_stream).delete(mcp::no_stream))
+        .route(
+            "/mcp",
+            post(mcp::handle).get(mcp::no_stream).delete(mcp::no_stream),
+        )
         .route("/api", get(openapi::index))
         .route("/api/openapi.json", get(openapi::spec))
         .route("/api/status", get(api::status))
         .route("/api/scenes/pick", get(api::scene_pick))
         .route("/api/search", get(api::search))
         .route("/api/items/{id}/data", get(board_api::item_data))
-        .route("/api/boards/{id}/header-weather", get(board_api::header_weather))
+        .route(
+            "/api/boards/{id}/header-weather",
+            get(board_api::header_weather),
+        )
         .route("/uploads/{name}", get(api::uploaded))
         .route("/healthz", get(healthz))
         .route("/assets/{*path}", get(assets::serve))
@@ -162,7 +228,11 @@ async fn check_bearer(State(st): Shared, mut req: Request, next: Next) -> Respon
             Err(e) => return ApiError::from(e).into_response(),
         };
         if !viewer.signed_in() {
-            return ApiError::new(StatusCode::UNAUTHORIZED, "That API token isn't valid. It may have been revoked.").into_response();
+            return ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "That API token isn't valid. It may have been revoked.",
+            )
+            .into_response();
         }
         req.extensions_mut().insert(viewer);
     }
@@ -173,7 +243,10 @@ async fn check_bearer(State(st): Shared, mut req: Request, next: Next) -> Respon
 /// send. Reads don't need it: they change nothing, and a cross-site page can't read the answer.
 /// Nor do requests with an API token: a browser never adds one by itself.
 async fn require_header(req: Request, next: Next) -> Response {
-    let reads = matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD);
+    let reads = matches!(
+        *req.method(),
+        axum::http::Method::GET | axum::http::Method::HEAD
+    );
     let token = auth::bearer_token(req.headers()).is_some();
     if !reads && !token && req.headers().get("x-hearth").is_none() {
         return ApiError::new(StatusCode::FORBIDDEN, "Missing X-Hearth header.").into_response();
@@ -205,7 +278,10 @@ impl From<sqlx::Error> for ApiError {
             }
         }
         eprintln!("hearth: database error: {e}");
-        ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Hearth couldn't read or write its database.".into())
+        ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Hearth couldn't read or write its database.".into(),
+        )
     }
 }
 
@@ -214,11 +290,17 @@ pub fn bad(msg: impl Into<String>) -> ApiError {
 }
 
 pub fn forbidden() -> ApiError {
-    ApiError(StatusCode::FORBIDDEN, "You don't have permission to do that.".into())
+    ApiError(
+        StatusCode::FORBIDDEN,
+        "You don't have permission to do that.".into(),
+    )
 }
 
 pub fn not_found(what: &str) -> ApiError {
-    ApiError(StatusCode::NOT_FOUND, format!("That {what} doesn't exist (any more). Reload the page."))
+    ApiError(
+        StatusCode::NOT_FOUND,
+        format!("That {what} doesn't exist (any more). Reload the page."),
+    )
 }
 
 pub type ApiResult<T> = Result<Json<T>, ApiError>;
@@ -235,8 +317,13 @@ impl<S: Send + Sync, T: serde::de::DeserializeOwned> FromRequest<S> for Body<T> 
             Ok(Json(v)) => Ok(Body(v)),
             Err(r) => {
                 let text = r.body_text();
-                let text = text.strip_prefix("Failed to deserialize the JSON body into the target type: ").unwrap_or(&text);
-                Err(ApiError(r.status(), format!("That request body isn't right: {text}")))
+                let text = text
+                    .strip_prefix("Failed to deserialize the JSON body into the target type: ")
+                    .unwrap_or(&text);
+                Err(ApiError(
+                    r.status(),
+                    format!("That request body isn't right: {text}"),
+                ))
             }
         }
     }
@@ -244,7 +331,11 @@ impl<S: Send + Sync, T: serde::de::DeserializeOwned> FromRequest<S> for Body<T> 
 
 /// Fail unless the viewer holds a global permission.
 pub fn need(v: &Viewer, permission: &str) -> Result<(), ApiError> {
-    if v.has(permission) { Ok(()) } else { Err(forbidden()) }
+    if v.has(permission) {
+        Ok(())
+    } else {
+        Err(forbidden())
+    }
 }
 
 pub fn need_admin(v: &Viewer) -> Result<(), ApiError> {
@@ -261,7 +352,11 @@ pub async fn test_state() -> (Arc<AppState>, std::path::PathBuf) {
     let state = Arc::new(AppState {
         pool,
         secrets: SecretBox::load(&dir, None).unwrap(),
-        cfg: Config { bind: String::new(), data_dir: dir.clone(), secret_key: None },
+        cfg: Config {
+            bind: String::new(),
+            data_dir: dir.clone(),
+            secret_key: None,
+        },
         status: Default::default(),
         client: reqwest::Client::new(),
         machine: Default::default(),

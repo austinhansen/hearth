@@ -12,12 +12,16 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("audiobookshelf", |c| Box::pin(test(c)));
-    r.extra.insert(("audiobookshelf", "audioStats"), |c, _| Box::pin(dashboard(c)));
+    r.extra.insert(("audiobookshelf", "audioStats"), |c, _| {
+        Box::pin(dashboard(c))
+    });
     r.stats.insert("audiobookshelf", |c| Box::pin(stats(c)));
 }
 
 fn authed(c: &Ctx, req: reqwest::RequestBuilder) -> R<reqwest::RequestBuilder> {
-    Ok(req.bearer_auth(c.secret("apiKey")?).header("Accept", "application/json"))
+    Ok(req
+        .bearer_auth(c.secret("apiKey")?)
+        .header("Accept", "application/json"))
 }
 
 async fn get(c: &Ctx, path: &str) -> R<Value> {
@@ -73,12 +77,18 @@ async fn dashboard(c: Ctx) -> R<Value> {
     let libraries = async {
         let v = get(&c, "/api/libraries").await?;
         let libs = expect_array(v["libraries"].clone(), "libraries")?;
-        let paths: Vec<String> = libs.iter().map(|l| format!("/api/libraries/{}/stats", text(&l["id"]))).collect();
+        let paths: Vec<String> = libs
+            .iter()
+            .map(|l| format!("/api/libraries/{}/stats", text(&l["id"])))
+            .collect();
         let stats = try_join_all(paths.iter().map(|p| get(&c, p))).await?;
         Ok::<_, Error>(libs.into_iter().zip(stats).collect::<Vec<_>>())
     };
-    let (libraries, listening, online) =
-        tokio::try_join!(libraries, get(&c, "/api/me/listening-stats"), get(&c, "/api/users/online"))?;
+    let (libraries, listening, online) = tokio::try_join!(
+        libraries,
+        get(&c, "/api/me/listening-stats"),
+        get(&c, "/api/users/online")
+    )?;
     Ok(build(&libraries, &listening, &online))
 }
 
@@ -87,7 +97,10 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
     Ok(vec![
         stat("Audiobooks", thousands(num(&d["totalAudiobooks"]))),
         stat("Podcasts", thousands(num(&d["totalPodcasts"]))),
-        stat("Listening time", duration(num(&d["totalListeningTimeSeconds"]))),
+        stat(
+            "Listening time",
+            duration(num(&d["totalListeningTimeSeconds"])),
+        ),
         stat("Sessions", thousands(num(&d["activeSessions"]))),
     ])
 }
@@ -99,10 +112,20 @@ mod tests {
     #[test]
     fn builds_dashboard() {
         let libs = vec![
-            (json!({ "id": "l1", "name": "Books", "mediaType": "book" }), json!({ "totalItems": 12, "totalDuration": 3600.5, "totalSize": 1000 })),
-            (json!({ "id": "l2", "name": "Pods", "mediaType": "podcast" }), json!({ "totalItems": 3 })),
+            (
+                json!({ "id": "l1", "name": "Books", "mediaType": "book" }),
+                json!({ "totalItems": 12, "totalDuration": 3600.5, "totalSize": 1000 }),
+            ),
+            (
+                json!({ "id": "l2", "name": "Pods", "mediaType": "podcast" }),
+                json!({ "totalItems": 3 }),
+            ),
         ];
-        let d = build(&libs, &json!({ "totalTime": 7200 }), &json!({ "usersOnline": [], "openSessions": [{}, {}] }));
+        let d = build(
+            &libs,
+            &json!({ "totalTime": 7200 }),
+            &json!({ "usersOnline": [], "openSessions": [{}, {}] }),
+        );
         assert_eq!(d["libraryCount"], 2);
         assert_eq!(d["totalAudiobooks"], 12.0);
         assert_eq!(d["totalPodcasts"], 3.0);

@@ -11,18 +11,26 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("bindery", |c| Box::pin(test(c)));
-    r.version.insert("bindery", |c| Box::pin(arr_version(c, "/api/v1/system/status")));
-    r.organizer_missing.insert("bindery", |c, n| Box::pin(missing(c, n)));
-    r.organizer_queue.insert("bindery", |c, n| Box::pin(queue(c, n)));
+    r.version.insert("bindery", |c| {
+        Box::pin(arr_version(c, "/api/v1/system/status"))
+    });
+    r.organizer_missing
+        .insert("bindery", |c, n| Box::pin(missing(c, n)));
+    r.organizer_queue
+        .insert("bindery", |c, n| Box::pin(queue(c, n)));
 }
 
 async fn test(c: Ctx) -> R<()> {
-    get_with_key(&c, "/api/v1/system/status", &[]).await.map(|_| ())
+    get_with_key(&c, "/api/v1/system/status", &[])
+        .await
+        .map(|_| ())
 }
 
 fn missing_items(c: &Context, v: &Value, page_size: usize) -> R<MediaList<MissingMediaItem>> {
     // A bare array, unlike the paginated /api/v1/book.
-    let books = v.as_array().ok_or_else(|| Error::Parse("expected a list of books".into()))?;
+    let books = v
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected a list of books".into()))?;
     let items = books
         .iter()
         .take(page_size)
@@ -41,7 +49,10 @@ fn missing_items(c: &Context, v: &Value, page_size: usize) -> R<MediaList<Missin
             }
         })
         .collect();
-    Ok(MediaList { items, total_count: books.len() as u64 })
+    Ok(MediaList {
+        items,
+        total_count: books.len() as u64,
+    })
 }
 
 async fn missing(c: Ctx, page_size: usize) -> R<MediaList<MissingMediaItem>> {
@@ -50,7 +61,10 @@ async fn missing(c: Ctx, page_size: usize) -> R<MediaList<MissingMediaItem>> {
 }
 
 fn queue_items(c: &Context, v: &Value, page_size: usize) -> R<MediaList<QueuedMediaItem>> {
-    let all = v.as_array().or_else(|| v["items"].as_array()).ok_or_else(|| Error::Parse("expected a list of queue items".into()))?;
+    let all = v
+        .as_array()
+        .or_else(|| v["items"].as_array())
+        .ok_or_else(|| Error::Parse("expected a list of queue items".into()))?;
     // The queue holds Bindery's whole history; only what isn't imported yet is in flight.
     let active: Vec<&Value> = all.iter().filter(|i| i["status"] != "imported").collect();
     let items = active
@@ -65,7 +79,11 @@ fn queue_items(c: &Context, v: &Value, page_size: usize) -> R<MediaList<QueuedMe
                 kind: "book".into(),
                 status: text(&i["status"]),
                 // A finished item can carry a stale time left; drop it.
-                time_left: if percent >= 100.0 { None } else { opt_text(&i["timeLeft"]) },
+                time_left: if percent >= 100.0 {
+                    None
+                } else {
+                    opt_text(&i["timeLeft"])
+                },
                 percent_complete: percent,
                 series_title: opt_text(&book["authorName"]),
                 image_url: None,
@@ -77,7 +95,10 @@ fn queue_items(c: &Context, v: &Value, page_size: usize) -> R<MediaList<QueuedMe
             }
         })
         .collect();
-    Ok(MediaList { items, total_count: active.len() as u64 })
+    Ok(MediaList {
+        items,
+        total_count: active.len() as u64,
+    })
 }
 
 async fn queue(c: Ctx, page_size: usize) -> R<MediaList<QueuedMediaItem>> {
@@ -126,6 +147,11 @@ mod tests {
         assert_eq!(q.items[0].link, "https://arr.example/book/7");
         assert_eq!(q.items[1].time_left, None);
         assert_eq!(q.items[1].link, "https://arr.example/queue");
-        assert!(queue_items(&ctx(), &json!([]), 10).unwrap().items.is_empty());
+        assert!(
+            queue_items(&ctx(), &json!([]), 10)
+                .unwrap()
+                .items
+                .is_empty()
+        );
     }
 }

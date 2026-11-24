@@ -20,14 +20,17 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("jellyfin", |c| Box::pin(test(c)));
-    r.media_sessions.insert("jellyfin", |c, q| Box::pin(sessions(c, q)));
-    r.media_releases.insert("jellyfin", |c| Box::pin(releases(c)));
+    r.media_sessions
+        .insert("jellyfin", |c, q| Box::pin(sessions(c, q)));
+    r.media_releases
+        .insert("jellyfin", |c| Box::pin(releases(c)));
     r.stats.insert("jellyfin", |c| Box::pin(stats(c)));
 }
 
 /// Hearth's device id; its own sessions are left out of the list.
 const DEVICE_ID: &str = "hearth";
-const AUTH_PREFIX: &str = r#"MediaBrowser Client="Hearth", Device="Hearth", DeviceId="hearth", Version="0.1.0""#;
+const AUTH_PREFIX: &str =
+    r#"MediaBrowser Client="Hearth", Device="Hearth", DeviceId="hearth", Version="0.1.0""#;
 
 // --- authentication ------------------------------------------------------------------------
 
@@ -36,13 +39,21 @@ static TOKENS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default:
 
 async fn login(c: &Ctx) -> R<String> {
     let body = json!({ "Username": c.secret("username")?, "Pw": c.secret("password")? });
-    let res = c.post("/Users/AuthenticateByName").header("Authorization", AUTH_PREFIX).json(&body).send().await?;
+    let res = c
+        .post("/Users/AuthenticateByName")
+        .header("Authorization", AUTH_PREFIX)
+        .json(&body)
+        .send()
+        .await?;
     if !res.status().is_success() {
         return Err(Error::from_status(res.status()));
     }
     let v: Value = res.json().await?;
     let token = opt_text(&v["AccessToken"]).ok_or(Error::Unauthorized)?;
-    TOKENS.lock().unwrap().insert(c.integ.id.clone(), token.clone());
+    TOKENS
+        .lock()
+        .unwrap()
+        .insert(c.integ.id.clone(), token.clone());
     Ok(token)
 }
 
@@ -60,7 +71,12 @@ async fn token(c: &Ctx, fresh: bool) -> R<String> {
 
 /// An authenticated JSON request, logging in again once if a stored token was refused.
 async fn call(c: &Ctx, method: Method, path: &str, query: &[(&str, String)]) -> R<Value> {
-    let send = |t: String| c.request(method.clone(), path).header("Authorization", format!(r#"{AUTH_PREFIX}, Token="{t}""#)).query(query).send();
+    let send = |t: String| {
+        c.request(method.clone(), path)
+            .header("Authorization", format!(r#"{AUTH_PREFIX}, Token="{t}""#))
+            .query(query)
+            .send()
+    };
     let mut res = send(token(c, false).await?).await?;
     if res.status() == StatusCode::UNAUTHORIZED && !c.has_secret("apiKey") {
         res = send(token(c, true).await?).await?;
@@ -86,7 +102,11 @@ fn extract_host(ep: &str) -> &str {
     if let Some(rest) = ep.strip_prefix('[') {
         return rest.split(']').next().unwrap_or(rest);
     }
-    if ep.split(':').count() == 2 { &ep[..ep.rfind(':').unwrap_or(ep.len())] } else { ep }
+    if ep.split(':').count() == 2 {
+        &ep[..ep.rfind(':').unwrap_or(ep.len())]
+    } else {
+        ep
+    }
 }
 
 /// Whether a client is on the local network, from its address. Jellyfin and Emby don't say.
@@ -94,7 +114,10 @@ pub fn parse_location(ep: &Value) -> Option<String> {
     let ep = ep.as_str().filter(|s| !s.is_empty())?;
     let ip: IpAddr = extract_host(ep).parse().ok()?;
     let ip = match ip {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6)),
+        IpAddr::V6(v6) => v6
+            .to_ipv4_mapped()
+            .map(IpAddr::V4)
+            .unwrap_or(IpAddr::V6(v6)),
         v4 => v4,
     };
     let lan = match ip {
@@ -118,7 +141,12 @@ pub fn convert_type(kind: &str) -> &'static str {
 }
 
 /// One `/Sessions` entry. `avatar` builds a user's picture URL from their id.
-pub fn map_session(s: &Value, own_device: &str, only_playing: bool, avatar: impl Fn(&str) -> String) -> Option<StreamSession> {
+pub fn map_session(
+    s: &Value,
+    own_device: &str,
+    only_playing: bool,
+    avatar: impl Fn(&str) -> String,
+) -> Option<StreamSession> {
     let user_id = s["UserId"].as_str()?;
     if s["DeviceId"].as_str() == Some(own_device) {
         return None;
@@ -129,7 +157,12 @@ pub fn map_session(s: &Value, own_device: &str, only_playing: bool, avatar: impl
     }
     let currently_playing = item.is_object().then(|| {
         let ti = &s["TranscodingInfo"];
-        let streams_bps: f64 = item["MediaStreams"].as_array().into_iter().flatten().map(|m| num(&m["BitRate"])).sum();
+        let streams_bps: f64 = item["MediaStreams"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|m| num(&m["BitRate"]))
+            .sum();
         let bps = ti["Bitrate"]
             .as_f64()
             .or_else(|| item["MediaSources"][0]["Bitrate"].as_f64())
@@ -139,17 +172,31 @@ pub fn map_session(s: &Value, own_device: &str, only_playing: bool, avatar: impl
         let audio_direct = ti["IsAudioDirect"].as_bool().unwrap_or(true);
         NowPlaying {
             kind: convert_type(item["Type"].as_str().unwrap_or("")).into(),
-            name: opt_text(&item["SeriesName"]).or_else(|| opt_text(&item["Name"])).unwrap_or_default(),
+            name: opt_text(&item["SeriesName"])
+                .or_else(|| opt_text(&item["Name"]))
+                .unwrap_or_default(),
             season_name: opt_text(&item["SeasonName"]),
             episode_name: if is_episode {
-                opt_text(&item["EpisodeTitle"]).or_else(|| item["SeriesName"].is_string().then(|| opt_text(&item["Name"])).flatten())
+                opt_text(&item["EpisodeTitle"]).or_else(|| {
+                    item["SeriesName"]
+                        .is_string()
+                        .then(|| opt_text(&item["Name"]))
+                        .flatten()
+                })
             } else {
                 None
             },
             album_name: opt_text(&item["Album"]),
             episode_count: item["EpisodeCount"].as_u64().map(|n| n as u32),
             playback: Playback {
-                state: Some(if s["PlayState"]["IsPaused"] == true { "paused" } else { "playing" }.into()),
+                state: Some(
+                    if s["PlayState"]["IsPaused"] == true {
+                        "paused"
+                    } else {
+                        "playing"
+                    }
+                    .into(),
+                ),
                 position_ms: ticks_to_ms(&s["PlayState"]["PositionTicks"]),
                 duration_ms: ticks_to_ms(&item["RunTimeTicks"]),
             },
@@ -161,7 +208,11 @@ pub fn map_session(s: &Value, own_device: &str, only_playing: bool, avatar: impl
     Some(StreamSession {
         session_id: text(&s["Id"]),
         session_name: format!("{} ({})", text(&s["Client"]), text(&s["DeviceName"])),
-        user: SessionUser { user_id: user_id.into(), username: text(&s["UserName"]), profile_picture_url: Some(avatar(user_id)) },
+        user: SessionUser {
+            user_id: user_id.into(),
+            username: text(&s["UserName"]),
+            profile_picture_url: Some(avatar(user_id)),
+        },
         currently_playing,
     })
 }
@@ -183,7 +234,11 @@ pub fn rating(v: &Value) -> Option<String> {
 }
 
 pub fn strings(v: &Value) -> Vec<String> {
-    v.as_array().into_iter().flatten().filter_map(|s| s.as_str().map(str::to_string)).collect()
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.as_str().map(str::to_string))
+        .collect()
 }
 
 // --- capabilities --------------------------------------------------------------------------
@@ -196,7 +251,11 @@ async fn sessions(c: Ctx, q: CurrentSessionsInput) -> R<Vec<StreamSession>> {
     let v = call(&c, Method::GET, "/Sessions", &[]).await?;
     Ok(expect_array(v, "sessions")?
         .iter()
-        .filter_map(|s| map_session(s, DEVICE_ID, q.show_only_playing, |id| c.external_url(&format!("/Users/{id}/Images/Primary"))))
+        .filter_map(|s| {
+            map_session(s, DEVICE_ID, q.show_only_playing, |id| {
+                c.external_url(&format!("/Users/{id}/Images/Primary"))
+            })
+        })
         .collect())
 }
 
@@ -214,11 +273,20 @@ fn episode_subtitle(item: &Value) -> Option<String> {
     if !item["SeriesName"].is_string() {
         return item["Taglines"][0].as_str().map(str::to_string);
     }
-    let name = opt_text(&item["Name"]).or_else(|| opt_text(&item["EpisodeTitle"])).unwrap_or_default();
-    match (item["ParentIndexNumber"].as_i64(), item["IndexNumber"].as_i64()) {
+    let name = opt_text(&item["Name"])
+        .or_else(|| opt_text(&item["EpisodeTitle"]))
+        .unwrap_or_default();
+    match (
+        item["ParentIndexNumber"].as_i64(),
+        item["IndexNumber"].as_i64(),
+    ) {
         (Some(s), Some(e)) => {
             let code = format!("S{s:02}E{e:02}");
-            Some(if name.is_empty() { code } else { format!("{code} – {name}") })
+            Some(if name.is_empty() {
+                code
+            } else {
+                format!("{code} – {name}")
+            })
         }
         _ => (!name.is_empty()).then_some(name),
     }
@@ -236,10 +304,19 @@ fn group_recent_episodes(items: &[Value]) -> HashMap<String, Vec<&Value>> {
         }
     }
     for eps in by_series.values_mut() {
-        let dated: Vec<(&Value, i64)> = eps.iter().filter_map(|e| Some((*e, date(&e["DateCreated"])?.timestamp_millis()))).collect();
-        let Some(newest) = dated.iter().map(|(_, t)| *t).max() else { continue };
+        let dated: Vec<(&Value, i64)> = eps
+            .iter()
+            .filter_map(|e| Some((*e, date(&e["DateCreated"])?.timestamp_millis())))
+            .collect();
+        let Some(newest) = dated.iter().map(|(_, t)| *t).max() else {
+            continue;
+        };
         let cutoff = newest - 24 * 60 * 60 * 1000;
-        *eps = dated.into_iter().filter(|(_, t)| *t >= cutoff).map(|(e, _)| e).collect();
+        *eps = dated
+            .into_iter()
+            .filter(|(_, t)| *t >= cutoff)
+            .map(|(e, _)| e)
+            .collect();
     }
     by_series
 }
@@ -279,9 +356,15 @@ fn collapse(items: &[Value], series: &HashMap<String, Value>) -> Vec<Value> {
 fn map_release(c: &Ctx, item: &Value) -> Option<MediaRelease> {
     let id = item["Id"].as_str()?;
     let is_episode = item["Type"] == "Episode";
-    let backdrop_id = if item["BackdropImageTags"].as_array().is_some_and(|a| !a.is_empty()) {
+    let backdrop_id = if item["BackdropImageTags"]
+        .as_array()
+        .is_some_and(|a| !a.is_empty())
+    {
         Some(id.to_string())
-    } else if item["ParentBackdropImageTags"].as_array().is_some_and(|a| !a.is_empty()) {
+    } else if item["ParentBackdropImageTags"]
+        .as_array()
+        .is_some_and(|a| !a.is_empty())
+    {
         opt_text(&item["ParentBackdropItemId"])
     } else {
         None
@@ -290,15 +373,28 @@ fn map_release(c: &Ctx, item: &Value) -> Option<MediaRelease> {
         id: id.into(),
         kind: release_type(item["Type"].as_str().unwrap_or("")).into(),
         title: release_title(item),
-        subtitle: if is_episode { episode_subtitle(item) } else { item["Taglines"][0].as_str().map(str::to_string) },
+        subtitle: if is_episode {
+            episode_subtitle(item)
+        } else {
+            item["Taglines"][0].as_str().map(str::to_string)
+        },
         description: opt_text(&item["Overview"]),
         release_date: date(&item["PremiereDate"]).or_else(|| date(&item["DateCreated"])),
-        poster: Some(c.external_url(&format!("/Items/{id}/Images/Primary?maxHeight=492&maxWidth=328&quality=90"))),
-        backdrop: backdrop_id.map(|b| c.external_url(&format!("/Items/{b}/Images/Backdrop/0?maxWidth=960&quality=70"))),
+        poster: Some(c.external_url(&format!(
+            "/Items/{id}/Images/Primary?maxHeight=492&maxWidth=328&quality=90"
+        ))),
+        backdrop: backdrop_id.map(|b| {
+            c.external_url(&format!(
+                "/Items/{b}/Images/Backdrop/0?maxWidth=960&quality=70"
+            ))
+        }),
         producer: opt_text(&item["Studios"][0]["Name"]),
         rating: rating(&item["CommunityRating"]),
         tags: strings(&item["Genres"]),
-        href: c.external_url(&format!("/web/index.html#!/details?id={id}&serverId={}", text(&item["ServerId"]))),
+        href: c.external_url(&format!(
+            "/web/index.html#!/details?id={id}&serverId={}",
+            text(&item["ServerId"])
+        )),
         length: None,
     })
 }
@@ -316,13 +412,19 @@ async fn user_route(c: &Ctx, user: &str, path: &str, query: &[(&str, String)]) -
 
 async fn releases(c: Ctx) -> R<Vec<MediaRelease>> {
     let users = call(&c, Method::GET, "/Users", &[]).await?;
-    let user = users[0]["Id"].as_str().ok_or_else(|| Error::Other("Jellyfin has no users.".into()))?.to_string();
+    let user = users[0]["Id"]
+        .as_str()
+        .ok_or_else(|| Error::Other("Jellyfin has no users.".into()))?
+        .to_string();
     let latest = user_route(
         &c,
         &user,
         "/Items/Latest",
         &[
-            ("fields", "CustomRating,Studios,Genres,ChildCount,DateCreated,Overview,Taglines".into()),
+            (
+                "fields",
+                "CustomRating,Studios,Genres,ChildCount,DateCreated,Overview,Taglines".into(),
+            ),
             ("limit", "100".into()),
             // Grouping uses the first library's type and can leave out items from others.
             ("groupItems", "false".into()),
@@ -330,7 +432,11 @@ async fn releases(c: Ctx) -> R<Vec<MediaRelease>> {
     )
     .await?;
     let items = expect_array(latest, "items")?;
-    let batches: Vec<String> = group_recent_episodes(&items).into_iter().filter(|(_, e)| e.len() > 1).map(|(id, _)| id).collect();
+    let batches: Vec<String> = group_recent_episodes(&items)
+        .into_iter()
+        .filter(|(_, e)| e.len() > 1)
+        .map(|(id, _)| id)
+        .collect();
     let paths: Vec<String> = batches.iter().map(|id| format!("/Items/{id}")).collect();
     let fetched = join_all(paths.iter().map(|p| user_route(&c, &user, p, &[]))).await;
     let series: HashMap<String, Value> = fetched
@@ -339,12 +445,17 @@ async fn releases(c: Ctx) -> R<Vec<MediaRelease>> {
         .filter(|s| s["Type"] == "Series")
         .filter_map(|s| Some((opt_text(&s["Id"])?, s)))
         .collect();
-    Ok(collapse(&items, &series).iter().filter_map(|i| map_release(&c, i)).collect())
+    Ok(collapse(&items, &series)
+        .iter()
+        .filter_map(|i| map_release(&c, i))
+        .collect())
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let (counts, sessions) =
-        tokio::try_join!(call(&c, Method::GET, "/Items/Counts", &[]), call(&c, Method::GET, "/Sessions", &[]))?;
+    let (counts, sessions) = tokio::try_join!(
+        call(&c, Method::GET, "/Items/Counts", &[]),
+        call(&c, Method::GET, "/Sessions", &[])
+    )?;
     Ok(counts_stats(&counts, &sessions, DEVICE_ID))
 }
 
@@ -387,11 +498,23 @@ pub(crate) mod tests {
 
     #[test]
     fn locations() {
-        assert_eq!(parse_location(&json!("192.168.1.5:5000")).as_deref(), Some("lan"));
-        assert_eq!(parse_location(&json!("::ffff:10.0.0.2")).as_deref(), Some("lan"));
-        assert_eq!(parse_location(&json!("[fe80::1]:8096")).as_deref(), Some("lan"));
+        assert_eq!(
+            parse_location(&json!("192.168.1.5:5000")).as_deref(),
+            Some("lan")
+        );
+        assert_eq!(
+            parse_location(&json!("::ffff:10.0.0.2")).as_deref(),
+            Some("lan")
+        );
+        assert_eq!(
+            parse_location(&json!("[fe80::1]:8096")).as_deref(),
+            Some("lan")
+        );
         assert_eq!(parse_location(&json!("8.8.8.8")).as_deref(), Some("wan"));
-        assert_eq!(parse_location(&json!("2001:db8::1")).as_deref(), Some("wan"));
+        assert_eq!(
+            parse_location(&json!("2001:db8::1")).as_deref(),
+            Some("wan")
+        );
         assert_eq!(parse_location(&json!("nonsense")), None);
     }
 
@@ -424,9 +547,22 @@ pub(crate) mod tests {
         // Idle sessions, Hearth's own and ones without a user are left out as asked.
         let idle = json!({ "Id": "x", "UserId": "u1" });
         assert!(map_session(&idle, DEVICE_ID, true, |_| String::new()).is_none());
-        assert!(map_session(&idle, DEVICE_ID, false, |_| String::new()).unwrap().currently_playing.is_none());
+        assert!(
+            map_session(&idle, DEVICE_ID, false, |_| String::new())
+                .unwrap()
+                .currently_playing
+                .is_none()
+        );
         assert!(map_session(&json!({ "Id": "x" }), DEVICE_ID, false, |_| String::new()).is_none());
-        assert!(map_session(&json!({ "Id": "x", "UserId": "u", "DeviceId": "hearth" }), DEVICE_ID, false, |_| String::new()).is_none());
+        assert!(
+            map_session(
+                &json!({ "Id": "x", "UserId": "u", "DeviceId": "hearth" }),
+                DEVICE_ID,
+                false,
+                |_| String::new()
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -445,17 +581,30 @@ pub(crate) mod tests {
         ];
         let groups = group_recent_episodes(&items);
         assert_eq!(groups["s1"].len(), 2);
-        let series = HashMap::from([("s1".to_string(), json!({ "Id": "s1", "Type": "Series", "Name": "Show" }))]);
+        let series = HashMap::from([(
+            "s1".to_string(),
+            json!({ "Id": "s1", "Type": "Series", "Name": "Show" }),
+        )]);
         let out = collapse(&items, &series);
-        assert_eq!(out.iter().map(|i| text(&i["Id"])).collect::<Vec<_>>(), ["m1", "s1", "e3"]);
+        assert_eq!(
+            out.iter().map(|i| text(&i["Id"])).collect::<Vec<_>>(),
+            ["m1", "s1", "e3"]
+        );
 
         let c = ctx("jellyfin", "http://jf:8096/");
         let film = map_release(&c, &out[0]).unwrap();
         assert_eq!(film.kind, "movie");
         assert_eq!(film.rating.as_deref(), Some("7.2"));
         assert_eq!(film.producer.as_deref(), Some("Studio"));
-        assert_eq!(film.href, "http://jf:8096/web/index.html#!/details?id=m1&serverId=s");
-        assert!(film.backdrop.unwrap().contains("/Items/m1/Images/Backdrop/0"));
+        assert_eq!(
+            film.href,
+            "http://jf:8096/web/index.html#!/details?id=m1&serverId=s"
+        );
+        assert!(
+            film.backdrop
+                .unwrap()
+                .contains("/Items/m1/Images/Backdrop/0")
+        );
         let ep = map_release(&c, &out[2]).unwrap();
         assert_eq!(ep.title, "Other");
         assert_eq!(ep.subtitle.as_deref(), Some("S02E05 – Solo"));
@@ -464,7 +613,11 @@ pub(crate) mod tests {
 
     #[test]
     fn counts() {
-        let s = counts_stats(&json!({ "MovieCount": 1200, "SeriesCount": 3 }), &json!([{ "NowPlayingItem": {} }, {}]), DEVICE_ID);
+        let s = counts_stats(
+            &json!({ "MovieCount": 1200, "SeriesCount": 3 }),
+            &json!([{ "NowPlayingItem": {} }, {}]),
+            DEVICE_ID,
+        );
         assert_eq!(s[0].value, "1");
         assert_eq!(s[1].value, "1,200");
     }

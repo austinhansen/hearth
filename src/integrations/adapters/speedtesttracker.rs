@@ -13,12 +13,16 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("speedtestTracker", |c| Box::pin(test(c)));
-    r.extra.insert(("speedtestTracker", "dashboard"), |c, _| Box::pin(dashboard(c)));
+    r.extra.insert(("speedtestTracker", "dashboard"), |c, _| {
+        Box::pin(dashboard(c))
+    });
     r.stats.insert("speedtestTracker", |c| Box::pin(stats(c)));
 }
 
 fn get(c: &Ctx, path: &str) -> R<reqwest::RequestBuilder> {
-    Ok(c.get(path).bearer_auth(c.secret("apiKey")?).header("Accept", "application/json"))
+    Ok(c.get(path)
+        .bearer_auth(c.secret("apiKey")?)
+        .header("Accept", "application/json"))
 }
 
 async fn test(c: Ctx) -> R<()> {
@@ -55,7 +59,10 @@ fn map_result(r: &Value) -> R<Value> {
 
 fn map_stats(v: &Value) -> R<Value> {
     let d = &v["data"];
-    if !d["ping"]["avg"].is_number() || !d["download"]["avg"].is_number() || !d["upload"]["avg"].is_number() {
+    if !d["ping"]["avg"].is_number()
+        || !d["download"]["avg"].is_number()
+        || !d["upload"]["avg"].is_number()
+    {
         return Err(Error::Parse("unexpected speed test stats".into()));
     }
     let band = |b: &Value| {
@@ -74,22 +81,44 @@ fn map_stats(v: &Value) -> R<Value> {
 }
 
 fn map_results(v: &Value) -> R<Vec<Value>> {
-    v["data"].as_array().ok_or_else(|| Error::Parse("expected a list of results".into()))?.iter().map(map_result).collect()
+    v["data"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected a list of results".into()))?
+        .iter()
+        .map(map_result)
+        .collect()
 }
 
 /// `SpeedtestTrackerDashboardData`: `{ latestResult, stats, recentResults }`.
 async fn dashboard(c: Ctx) -> R<Value> {
     let stats_req = get(&c, "/api/v1/stats")?;
-    let recent_req = get(&c, "/api/v1/results")?.query(&[("result_count", "30"), ("sort", "-created_at")]);
-    let (latest, stats, recent) = tokio::try_join!(latest(&c), c.json::<Value>(stats_req), c.json::<Value>(recent_req))?;
-    Ok(json!({ "latestResult": latest, "stats": map_stats(&stats)?, "recentResults": map_results(&recent)? }))
+    let recent_req =
+        get(&c, "/api/v1/results")?.query(&[("result_count", "30"), ("sort", "-created_at")]);
+    let (latest, stats, recent) = tokio::try_join!(
+        latest(&c),
+        c.json::<Value>(stats_req),
+        c.json::<Value>(recent_req)
+    )?;
+    Ok(
+        json!({ "latestResult": latest, "stats": map_stats(&stats)?, "recentResults": map_results(&recent)? }),
+    )
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let l = latest(&c).await?;
-    let rate = |k: &str| l[k].as_f64().map(|b| format!("{:.1} Mbps", b / 1_000_000.0)).unwrap_or_else(|| "–".into());
+    let rate = |k: &str| {
+        l[k].as_f64()
+            .map(|b| format!("{:.1} Mbps", b / 1_000_000.0))
+            .unwrap_or_else(|| "–".into())
+    };
     Ok(vec![
-        stat("Latency", l["ping"].as_f64().map(|p| format!("{} ms", thousands(p))).unwrap_or_else(|| "–".into())),
+        stat(
+            "Latency",
+            l["ping"]
+                .as_f64()
+                .map(|p| format!("{} ms", thousands(p)))
+                .unwrap_or_else(|| "–".into()),
+        ),
         stat("Download", rate("download_bits")),
         stat("Upload", rate("upload_bits")),
     ])

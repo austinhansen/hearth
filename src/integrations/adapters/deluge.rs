@@ -10,8 +10,10 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("deluge", |c| Box::pin(test(c)));
-    r.downloads.insert("deluge", |c, q| Box::pin(downloads(c, q)));
-    r.download_action.insert("deluge", |c, a| Box::pin(action(c, a)));
+    r.downloads
+        .insert("deluge", |c, q| Box::pin(downloads(c, q)));
+    r.download_action
+        .insert("deluge", |c, a| Box::pin(action(c, a)));
     r.stats.insert("deluge", |c| Box::pin(stats(c)));
 }
 
@@ -43,7 +45,10 @@ fn result(mut v: Value) -> R<Value> {
         if e["code"] == 1 {
             return Err(Error::Unauthorized);
         }
-        return Err(Error::Other(format!("Deluge refused the request: {}", text(&e["message"]))));
+        return Err(Error::Other(format!(
+            "Deluge refused the request: {}",
+            text(&e["message"])
+        )));
     }
     Ok(v["result"].take())
 }
@@ -75,7 +80,11 @@ impl Session {
     }
 
     async fn call(&self, method: &str, params: Value) -> R<Value> {
-        let req = self.c.post("/json").header("Cookie", &self.cookie).json(&json!({ "method": method, "params": params, "id": 2 }));
+        let req = self
+            .c
+            .post("/json")
+            .header("Cookie", &self.cookie)
+            .json(&json!({ "method": method, "params": params, "id": 2 }));
         result(self.c.json(req).await?)
     }
 
@@ -84,7 +93,11 @@ impl Session {
         let s = Self::login(c).await?;
         if s.call("web.connected", json!([])).await? != true {
             let hosts = s.call("web.get_hosts", json!([])).await?;
-            let host = hosts.get(0).and_then(|h| h.get(0)).and_then(Value::as_str).map(str::to_string);
+            let host = hosts
+                .get(0)
+                .and_then(|h| h.get(0))
+                .and_then(Value::as_str)
+                .map(str::to_string);
             let Some(host) = host else {
                 return Err(Error::Other("Deluge's Web UI isn't connected to a daemon. Add one in its connection manager.".into()));
             };
@@ -95,7 +108,10 @@ impl Session {
 
     async fn torrent_ids(&self) -> R<Vec<String>> {
         let ui = self.call("web.update_ui", json!([["name"], {}])).await?;
-        Ok(ui["torrents"].as_object().map(|t| t.keys().cloned().collect()).unwrap_or_default())
+        Ok(ui["torrents"]
+            .as_object()
+            .map(|t| t.keys().cloned().collect())
+            .unwrap_or_default())
     }
 }
 
@@ -115,10 +131,15 @@ fn state(s: &str) -> &'static str {
 fn map(ui: &Value, limit: usize, now_secs: f64) -> DownloadClientJobsAndStatus {
     let empty = serde_json::Map::new();
     let torrents = ui["torrents"].as_object().unwrap_or(&empty);
-    let paused = torrents.values().all(|t| state(t["state"].as_str().unwrap_or("")) == "paused");
+    let paused = torrents
+        .values()
+        .all(|t| state(t["state"].as_str().unwrap_or("")) == "paused");
     let status = DownloadClientStatus {
         paused,
-        rates: Rates { down: num(&ui["stats"]["download_rate"]).floor(), up: Some(num(&ui["stats"]["upload_rate"]).floor()) },
+        rates: Rates {
+            down: num(&ui["stats"]["download_rate"]).floor(),
+            up: Some(num(&ui["stats"]["upload_rate"]).floor()),
+        },
         types: vec!["torrent".into()],
     };
     let items = torrents
@@ -143,7 +164,10 @@ fn map(ui: &Value, limit: usize, now_secs: f64) -> DownloadClientJobsAndStatus {
                 added: Some(num(&t["time_added"]) * 1000.0),
                 state: state(t["state"].as_str().unwrap_or("")).into(),
                 progress: num(&t["progress"]) / 100.0,
-                category: t["label"].as_str().filter(|l| !l.is_empty()).map(|l| vec![l.to_string()]),
+                category: t["label"]
+                    .as_str()
+                    .filter(|l| !l.is_empty())
+                    .map(|l| vec![l.to_string()]),
                 ..Default::default()
             }
         })
@@ -161,11 +185,20 @@ async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> 
 async fn action(c: Ctx, a: DownloadAction) -> R<()> {
     let s = Session::open(c).await?;
     match a {
-        DownloadAction::PauseQueue => s.call("core.pause_torrent", json!([s.torrent_ids().await?])).await?,
-        DownloadAction::ResumeQueue => s.call("core.resume_torrent", json!([s.torrent_ids().await?])).await?,
+        DownloadAction::PauseQueue => {
+            s.call("core.pause_torrent", json!([s.torrent_ids().await?]))
+                .await?
+        }
+        DownloadAction::ResumeQueue => {
+            s.call("core.resume_torrent", json!([s.torrent_ids().await?]))
+                .await?
+        }
         DownloadAction::PauseItem { id } => s.call("core.pause_torrent", json!([[id]])).await?,
         DownloadAction::ResumeItem { id } => s.call("core.resume_torrent", json!([[id]])).await?,
-        DownloadAction::DeleteItem { id, from_disk } => s.call("core.remove_torrent", json!([id, from_disk])).await?,
+        DownloadAction::DeleteItem { id, from_disk } => {
+            s.call("core.remove_torrent", json!([id, from_disk]))
+                .await?
+        }
     };
     Ok(())
 }
@@ -197,19 +230,33 @@ mod tests {
         assert_eq!(d.status.rates.down, 1500.0);
         assert_eq!(d.status.rates.up, Some(300.0));
         let a = d.items.iter().find(|i| i.id == "abc").unwrap();
-        assert_eq!((a.state.as_str(), a.progress, a.time), ("leeching", 0.5, 30_000.0));
+        assert_eq!(
+            (a.state.as_str(), a.progress, a.time),
+            ("leeching", 0.5, 30_000.0)
+        );
         assert_eq!(a.down_speed, Some(1000.0));
         assert_eq!(a.category, Some(vec!["iso".to_string()]));
         let b = d.items.iter().find(|i| i.id == "def").unwrap();
-        assert_eq!((b.state.as_str(), b.time, b.down_speed, b.index), ("seeding", -100_000.0, None, 0));
+        assert_eq!(
+            (b.state.as_str(), b.time, b.down_speed, b.index),
+            ("seeding", -100_000.0, None, 0)
+        );
         assert_eq!(b.category, None);
         assert_eq!(map(&ui, 1, 0.0).items.len(), 1);
     }
 
     #[test]
     fn rpc_errors() {
-        assert!(matches!(result(json!({ "result": null, "error": { "code": 1, "message": "Not authenticated" } })), Err(Error::Unauthorized)));
-        assert_eq!(result(json!({ "result": true, "error": null })).unwrap(), json!(true));
+        assert!(matches!(
+            result(
+                json!({ "result": null, "error": { "code": 1, "message": "Not authenticated" } })
+            ),
+            Err(Error::Unauthorized)
+        ));
+        assert_eq!(
+            result(json!({ "result": true, "error": null })).unwrap(),
+            json!(true)
+        );
     }
 
     #[test]

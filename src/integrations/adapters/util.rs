@@ -33,9 +33,16 @@ pub fn date(v: &Value) -> Option<chrono::DateTime<chrono::Utc>> {
         .map(|d| d.with_timezone(&chrono::Utc))
         .ok()
         .or_else(|| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f").ok().map(|n| n.and_utc())
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f")
+                .ok()
+                .map(|n| n.and_utc())
         })
-        .or_else(|| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0)).map(|n| n.and_utc()))
+        .or_else(|| {
+            chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                .ok()
+                .and_then(|d| d.and_hms_opt(0, 0, 0))
+                .map(|n| n.and_utc())
+        })
 }
 
 pub fn unix(secs: f64) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -64,13 +71,18 @@ pub fn bytes(n: f64) -> String {
         v /= 1024.0;
         i += 1;
     }
-    if i == 0 || v >= 100.0 { format!("{v:.0} {}", units[i]) } else { format!("{v:.1} {}", units[i]) }
+    if i == 0 || v >= 100.0 {
+        format!("{v:.0} {}", units[i])
+    } else {
+        format!("{v:.1} {}", units[i])
+    }
 }
 
 /// GET a path with an `X-Api-Key` header (the *arr family, Overseerr, …) and parse JSON.
 pub async fn get_with_key(c: &Ctx, path: &str, query: &[(&str, String)]) -> R<Value> {
     let key = c.secret("apiKey")?;
-    c.json(c.get(path).header("X-Api-Key", key).query(query)).await
+    c.json(c.get(path).header("X-Api-Key", key).query(query))
+        .await
 }
 
 pub fn expect_array(v: Value, what: &str) -> R<Vec<Value>> {

@@ -69,8 +69,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let status = Arc::new(status::Status::default());
-    let interval: u64 = db::get_setting(&pool, "statusInterval").await?.unwrap_or(30);
-    status::spawn(pool.clone(), Duration::from_secs(interval.clamp(10, 3600)), status.clone(), client.clone());
+    let interval: u64 = db::get_setting(&pool, "statusInterval")
+        .await?
+        .unwrap_or(30);
+    status::spawn(
+        pool.clone(),
+        Duration::from_secs(interval.clamp(10, 3600)),
+        status.clone(),
+        client.clone(),
+    );
 
     // Touch the registries so a broken definition fails at startup, not on first use.
     let _ = (&*integrations::REGISTRY, &*widgets::REGISTRY);
@@ -91,7 +98,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if people::user_count(&pool).await? == 0 {
         eprintln!("hearth: no users yet; open the page to create the first administrator");
     }
-    axum::serve(listener, web::router(state)).with_graceful_shutdown(shutdown()).await?;
+    axum::serve(listener, web::router(state))
+        .with_graceful_shutdown(shutdown())
+        .await?;
     Ok(())
 }
 
@@ -101,7 +110,8 @@ async fn shutdown() {
     };
     #[cfg(unix)]
     let term = async {
-        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
             s.recv().await;
         }
     };

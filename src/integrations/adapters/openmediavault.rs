@@ -18,7 +18,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("openmediavault", |c| Box::pin(test(c)));
-    r.health_system.insert("openmediavault", |c| Box::pin(system_info(c)));
+    r.health_system
+        .insert("openmediavault", |c| Box::pin(system_info(c)));
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -39,9 +40,12 @@ impl Session {
 
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Default::default);
 
-const TOTP_REQUIRED: &str = "Add the Base32 TOTP secret, or use a separate OpenMediaVault admin account without TOTP.";
-const TOTP_INVALID: &str = "Use the Base32 shared secret from OpenMediaVault two-factor enrollment, not a 6-digit code.";
-const TOTP_FAILED: &str = "OpenMediaVault rejected the TOTP code. Check the secret and sync both servers' clocks.";
+const TOTP_REQUIRED: &str =
+    "Add the Base32 TOTP secret, or use a separate OpenMediaVault admin account without TOTP.";
+const TOTP_INVALID: &str =
+    "Use the Base32 shared secret from OpenMediaVault two-factor enrollment, not a 6-digit code.";
+const TOTP_FAILED: &str =
+    "OpenMediaVault rejected the TOTP code. Check the secret and sync both servers' clocks.";
 const TOTP_UNSUPPORTED: &str = "Hearth only supports OpenMediaVault TOTP challenges.";
 
 fn rpc(c: &Ctx, service: &str, method: &str, params: Value) -> RequestBuilder {
@@ -61,21 +65,33 @@ fn cookies(res: &Response) -> Vec<String> {
 
 /// The `response` object of an RPC answer, or an empty object.
 fn auth_response(v: &Value) -> Value {
-    if v["response"].is_object() { v["response"].clone() } else { json!({}) }
+    if v["response"].is_object() {
+        v["response"].clone()
+    } else {
+        json!({})
+    }
 }
 
 fn totp_code(c: &Ctx) -> R<String> {
-    let secret = c.secret("totpSecret").map_err(|_| Error::Other(TOTP_REQUIRED.into()))?;
-    totp::generate(secret, chrono::Utc::now().timestamp_millis() as u64).ok_or_else(|| Error::Other(TOTP_INVALID.into()))
+    let secret = c
+        .secret("totpSecret")
+        .map_err(|_| Error::Other(TOTP_REQUIRED.into()))?;
+    totp::generate(secret, chrono::Utc::now().timestamp_millis() as u64)
+        .ok_or_else(|| Error::Other(TOTP_INVALID.into()))
 }
 
 async fn login(c: &Ctx) -> R<Session> {
     if c.has_secret("totpSecret") {
         totp_code(c)?; // fail early on a malformed secret
     }
-    let res = rpc(c, "session", "login", json!({ "username": c.secret("username")?, "password": c.secret("password")? }))
-        .send()
-        .await?;
+    let res = rpc(
+        c,
+        "session",
+        "login",
+        json!({ "username": c.secret("username")?, "password": c.secret("password")? }),
+    )
+    .send()
+    .await?;
     if !res.status().is_success() {
         return Err(Error::from_status(res.status()));
     }
@@ -93,12 +109,18 @@ async fn login(c: &Ctx) -> R<Session> {
         if set.is_empty() {
             return Err(Error::Other(TOTP_FAILED.into()));
         }
-        let verified = rpc(c, "session", "verify", json!({ "code": code })).header("Cookie", set.join("; ")).send().await?;
+        let verified = rpc(c, "session", "verify", json!({ "code": code }))
+            .header("Cookie", set.join("; "))
+            .send()
+            .await?;
         if !verified.status().is_success() {
             return Err(Error::Other(TOTP_FAILED.into()));
         }
         let v: Value = verified.json().await.unwrap_or(Value::Null);
-        return match auth_response(&v)["sessionid"].as_str().filter(|s| !s.is_empty()) {
+        return match auth_response(&v)["sessionid"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+        {
             Some(id) => Ok(Session::Header(id.into())),
             None => Err(Error::Other(TOTP_FAILED.into())),
         };
@@ -121,13 +143,19 @@ fn session_from_login(data: &Value, set_cookies: &[String]) -> Option<Session> {
 async fn call(c: &Ctx, service: &str, method: &str, params: Value) -> R<Value> {
     let stored = SESSIONS.lock().unwrap().get(&c.integ.id).cloned();
     if let Some(s) = stored {
-        let res = s.apply(rpc(c, service, method, params.clone())).send().await?;
+        let res = s
+            .apply(rpc(c, service, method, params.clone()))
+            .send()
+            .await?;
         if res.status() != StatusCode::UNAUTHORIZED {
             return read(res).await;
         }
     }
     let s = login(c).await?;
-    SESSIONS.lock().unwrap().insert(c.integ.id.clone(), s.clone());
+    SESSIONS
+        .lock()
+        .unwrap()
+        .insert(c.integ.id.clone(), s.clone());
     read(s.apply(rpc(c, service, method, params)).send().await?).await
 }
 
@@ -146,14 +174,27 @@ async fn test(c: Ctx) -> R<()> {
 
 async fn system_info(c: Ctx) -> R<SystemHealthMonitoring> {
     let system = call(&c, "system", "getInformation", json!({})).await?;
-    let fs = call(&c, "filesystemmgmt", "enumerateMountedFilesystems", json!({ "includeroot": true })).await?;
+    let fs = call(
+        &c,
+        "filesystemmgmt",
+        "enumerateMountedFilesystems",
+        json!({ "includeroot": true }),
+    )
+    .await?;
     let smart = call(&c, "smart", "enumerateDevices", json!({})).await?;
     // The cputemp plugin is optional; without it there's simply no temperature.
-    let temp = call(&c, "cputemp", "get", json!({})).await.unwrap_or(Value::Null);
+    let temp = call(&c, "cputemp", "get", json!({}))
+        .await
+        .unwrap_or(Value::Null);
     map_system(&system, &fs, &smart, &temp)
 }
 
-fn map_system(system: &Value, fs: &Value, smart: &Value, temp: &Value) -> R<SystemHealthMonitoring> {
+fn map_system(
+    system: &Value,
+    fs: &Value,
+    smart: &Value,
+    temp: &Value,
+) -> R<SystemHealthMonitoring> {
     let s = &system["response"];
     if !s.is_object() || !s["version"].is_string() {
         return Err(Error::Parse("invalid system information response".into()));
@@ -190,12 +231,19 @@ fn map_system(system: &Value, fs: &Value, smart: &Value, temp: &Value) -> R<Syst
     let load = &s["loadAverage"];
     Ok(SystemHealthMonitoring {
         version: text(&s["version"]),
-        cpu_model_name: s["cpuModelName"].as_str().unwrap_or("Unknown CPU").to_string(),
+        cpu_model_name: s["cpuModelName"]
+            .as_str()
+            .unwrap_or("Unknown CPU")
+            .to_string(),
         cpu_utilization: num(&s["cpuUtilization"]),
         mem_used_in_bytes: num(&s["memUsed"]),
         mem_available_in_bytes: num(&s["memAvailable"]),
         uptime: num(&s["uptime"]),
-        load_average: Some(LoadAverage { one: num(&load["1min"]), five: num(&load["5min"]), fifteen: num(&load["15min"]) }),
+        load_average: Some(LoadAverage {
+            one: num(&load["1min"]),
+            five: num(&load["5min"]),
+            fifteen: num(&load["15min"]),
+        }),
         reboot_required: s["rebootRequired"].as_bool().unwrap_or(false),
         available_pkg_updates: num(&s["availablePkgUpdates"]) as u64,
         cpu_temp: temp["response"]["cputemp"].as_f64(),
@@ -240,7 +288,12 @@ mod totp {
         let counter = (timestamp_ms / 30_000).to_be_bytes();
         let digest = hmac_sha1(&key, &counter);
         let offset = (digest[19] & 0x0f) as usize;
-        let code = u32::from_be_bytes([digest[offset], digest[offset + 1], digest[offset + 2], digest[offset + 3]]) & 0x7fff_ffff;
+        let code = u32::from_be_bytes([
+            digest[offset],
+            digest[offset + 1],
+            digest[offset + 2],
+            digest[offset + 3],
+        ]) & 0x7fff_ffff;
         Some(format!("{:06}", code % 1_000_000))
     }
 
@@ -283,7 +336,12 @@ mod totp {
                     40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
                     _ => (b ^ c ^ d, 0xCA62C1D6),
                 };
-                let t = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(*wi);
+                let t = a
+                    .rotate_left(5)
+                    .wrapping_add(f)
+                    .wrapping_add(e)
+                    .wrapping_add(k)
+                    .wrapping_add(*wi);
                 e = d;
                 d = c;
                 c = b.rotate_left(30);
@@ -309,7 +367,10 @@ mod tests {
     #[test]
     fn totp_matches_rfc_6238() {
         let hex = |b: [u8; 20]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
-        assert_eq!(hex(totp::sha1(b"abc")), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(
+            hex(totp::sha1(b"abc")),
+            "a9993e364706816aba3e25717850c26c9cd0d89d"
+        );
         // RFC 6238 SHA-1 secret "12345678901234567890"; 8-digit codes 94287082 and 07081804.
         let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
         assert_eq!(totp::generate(secret, 59_000).unwrap(), "287082");
@@ -320,11 +381,19 @@ mod tests {
 
     #[test]
     fn session_from_login_body_or_cookies() {
-        assert_eq!(session_from_login(&json!({ "sessionid": "abc" }), &[]), Some(Session::Header("abc".into())));
-        let set = vec!["X-OPENMEDIAVAULT-SESSIONID=s1".to_string(), "X-OPENMEDIAVAULT-LOGIN=l1".to_string()];
+        assert_eq!(
+            session_from_login(&json!({ "sessionid": "abc" }), &[]),
+            Some(Session::Header("abc".into()))
+        );
+        let set = vec![
+            "X-OPENMEDIAVAULT-SESSIONID=s1".to_string(),
+            "X-OPENMEDIAVAULT-LOGIN=l1".to_string(),
+        ];
         assert_eq!(
             session_from_login(&json!({ "authenticated": true }), &set),
-            Some(Session::Cookie("X-OPENMEDIAVAULT-LOGIN=l1; X-OPENMEDIAVAULT-SESSIONID=s1".into()))
+            Some(Session::Cookie(
+                "X-OPENMEDIAVAULT-LOGIN=l1; X-OPENMEDIAVAULT-SESSIONID=s1".into()
+            ))
         );
         assert_eq!(session_from_login(&json!({}), &[]), None);
     }
@@ -358,7 +427,12 @@ mod tests {
         assert_eq!(h.smart[1].temperature, None);
         assert!(!h.smart[1].healthy);
         // Without the cputemp plugin there's no temperature.
-        assert_eq!(map_system(&system, &fs, &smart, &Value::Null).unwrap().cpu_temp, None);
+        assert_eq!(
+            map_system(&system, &fs, &smart, &Value::Null)
+                .unwrap()
+                .cpu_temp,
+            None
+        );
         assert!(map_system(&json!({}), &fs, &smart, &temp).is_err());
     }
 }

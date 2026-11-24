@@ -14,10 +14,17 @@ pub fn register(r: &mut Registry) {
             .integration_categories(&["dnsHole"])
             .size(2, 1)
             .refresh(30)
-            .opt(Opt::switch("showToggleAllButtons", "Show buttons for all at once", true)),
+            .opt(Opt::switch(
+                "showToggleAllButtons",
+                "Show buttons for all at once",
+                true,
+            )),
     );
-    r.data.insert("dnsHoleControls", |c| Box::pin(super::dnsholesummary::data(c)));
-    r.actions.insert("dnsHoleControls", |c, p| Box::pin(action(c, p)));
+    r.data.insert("dnsHoleControls", |c| {
+        Box::pin(super::dnsholesummary::data(c))
+    });
+    r.actions
+        .insert("dnsHoleControls", |c, p| Box::pin(action(c, p)));
 }
 
 async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
@@ -28,15 +35,23 @@ async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
     let toggle = if p["enable"].as_bool().unwrap_or(true) {
         DnsToggle::Enable
     } else {
-        DnsToggle::Disable { duration: p["duration"].as_u64().filter(|d| *d > 0) }
+        DnsToggle::Disable {
+            duration: p["duration"].as_u64().filter(|d| *d > 0),
+        }
     };
     let mut errors = Vec::new();
     for id in ids {
         let a = c.for_action(&id)?;
-        let Some(f) = REGISTRY.dns_toggle.get(a.kind.as_str()) else { continue };
+        let Some(f) = REGISTRY.dns_toggle.get(a.kind.as_str()) else {
+            continue;
+        };
         if let Err(e) = f(a.ctx.clone(), toggle.clone()).await {
             errors.push(format!("{}: {e}", a.name));
         }
     }
-    if errors.is_empty() { Ok(json!({ "ok": true })) } else { Err(errors.join(" ")) }
+    if errors.is_empty() {
+        Ok(json!({ "ok": true }))
+    } else {
+        Err(errors.join(" "))
+    }
 }

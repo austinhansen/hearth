@@ -9,13 +9,16 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("slskd", |c| Box::pin(test(c)));
-    r.downloads.insert("slskd", |c, q| Box::pin(downloads(c, q)));
-    r.download_action.insert("slskd", |_, _| Box::pin(async { Ok(()) }));
+    r.downloads
+        .insert("slskd", |c, q| Box::pin(downloads(c, q)));
+    r.download_action
+        .insert("slskd", |_, _| Box::pin(async { Ok(()) }));
     r.stats.insert("slskd", |c| Box::pin(stats(c)));
 }
 
 async fn get(c: &Ctx, path: &str) -> R<Value> {
-    c.json(c.get(path).header("X-API-Key", c.secret("apiKey")?)).await
+    c.json(c.get(path).header("X-API-Key", c.secret("apiKey")?))
+        .await
 }
 
 async fn test(c: Ctx) -> R<()> {
@@ -25,11 +28,18 @@ async fn test(c: Ctx) -> R<()> {
 /// slskd's transfer states, in its enum order
 /// (src/slskd/Core/Data/Migrations/Z04012025_TransferStateMigration.cs).
 fn download_state(csv: &str) -> &'static str {
-    let parts: Vec<&str> = csv.split(',').map(str::trim).filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = csv
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
     let has = |s: &str| parts.contains(&s);
     if has("InProgress") {
         "downloading"
-    } else if ["Errored", "Aborted", "TimedOut", "Rejected", "Cancelled"].iter().any(|s| has(s)) {
+    } else if ["Errored", "Aborted", "TimedOut", "Rejected", "Cancelled"]
+        .iter()
+        .any(|s| has(s))
+    {
         "failed"
     } else if has("Queued") || has("Initializing") {
         "processing"
@@ -90,7 +100,10 @@ fn map(users: &Value, limit: usize) -> DownloadClientJobsAndStatus {
         status: DownloadClientStatus {
             // slskd can't be paused, and only shares upload, which isn't a download.
             paused: false,
-            rates: Rates { down: files.iter().map(|f| num(&f["averageSpeed"])).sum(), up: Some(0.0) },
+            rates: Rates {
+                down: files.iter().map(|f| num(&f["averageSpeed"])).sum(),
+                up: Some(0.0),
+            },
             types: vec!["miscellaneous".into()],
         },
         items,

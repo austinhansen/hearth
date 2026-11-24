@@ -11,7 +11,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("tdarr", |c| Box::pin(test(c)));
-    r.transcoding.insert("tdarr", |c, input| Box::pin(transcoding(c, input)));
+    r.transcoding
+        .insert("tdarr", |c, input| Box::pin(transcoding(c, input)));
 }
 
 fn with_key(c: &Ctx, req: RequestBuilder) -> RequestBuilder {
@@ -22,7 +23,11 @@ fn with_key(c: &Ctx, req: RequestBuilder) -> RequestBuilder {
 }
 
 async fn test(c: Ctx) -> R<()> {
-    let req = with_key(&c, c.post("/api/v2/is-server-alive").header("accept", "application/json"));
+    let req = with_key(
+        &c,
+        c.post("/api/v2/is-server-alive")
+            .header("accept", "application/json"),
+    );
     c.json::<Value>(req).await.map(|_| ())
 }
 
@@ -30,13 +35,18 @@ async fn test(c: Ctx) -> R<()> {
 async fn transcoding(c: Ctx, input: Value) -> R<Value> {
     let offset = input["pageOffset"].as_u64().unwrap_or(0);
     let size = input["pageSize"].as_u64().unwrap_or(10).max(1);
-    let (queue, workers, statistics) = tokio::try_join!(queue(&c, offset, size), workers(&c), statistics(&c))?;
+    let (queue, workers, statistics) =
+        tokio::try_join!(queue(&c, offset, size), workers(&c), statistics(&c))?;
     Ok(json!({ "queue": queue, "workers": workers, "statistics": statistics }))
 }
 
 async fn statistics(c: &Ctx) -> R<Value> {
-    let req = with_key(c, c.post("/api/v2/stats/get-pies").header("accept", "application/json"))
-        .json(&json!({ "data": { "libraryId": "" } }));
+    let req = with_key(
+        c,
+        c.post("/api/v2/stats/get-pies")
+            .header("accept", "application/json"),
+    )
+    .json(&json!({ "data": { "libraryId": "" } }));
     map_statistics(&c.json::<Value>(req).await?)
 }
 
@@ -47,7 +57,8 @@ async fn workers(c: &Ctx) -> R<Value> {
 
 async fn status_table(c: &Ctx, table: &str, start: u64, size: u64) -> R<Value> {
     let body = json!({ "data": { "start": start, "pageSize": size, "filters": [], "sorts": [], "opts": { "table": table } } });
-    c.json(with_key(c, c.post("/api/v2/client/status-tables")).json(&body)).await
+    c.json(with_key(c, c.post("/api/v2/client/status-tables")).json(&body))
+        .await
 }
 
 async fn queue(c: &Ctx, offset: u64, size: u64) -> R<Value> {
@@ -59,12 +70,21 @@ async fn queue(c: &Ctx, offset: u64, size: u64) -> R<Value> {
 
 /// The count of a named pie segment (Tdarr leaves out empty ones).
 fn segment(list: &Value, name: &str) -> f64 {
-    list.as_array().into_iter().flatten().find(|s| s["name"] == name).map(|s| num(&s["value"])).unwrap_or(0.0)
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .find(|s| s["name"] == name)
+        .map(|s| num(&s["value"]))
+        .unwrap_or(0.0)
 }
 
 fn segments(v: &Value) -> Value {
     Value::Array(
-        v.as_array().into_iter().flatten().map(|s| json!({ "name": text(&s["name"]), "value": num(&s["value"]) })).collect(),
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| json!({ "name": text(&s["name"]), "value": num(&s["value"]) }))
+            .collect(),
     )
 }
 
@@ -107,7 +127,12 @@ fn map_workers(nodes: &Value) -> Value {
         .as_object()
         .into_iter()
         .flat_map(|o| o.values())
-        .flat_map(|n| n["workers"].as_object().into_iter().flat_map(|w| w.values()))
+        .flat_map(|n| {
+            n["workers"]
+                .as_object()
+                .into_iter()
+                .flat_map(|w| w.values())
+        })
         .map(|w| {
             json!({
                 "id": text(&w["_id"]),
@@ -203,8 +228,10 @@ mod tests {
 
     #[test]
     fn combines_queue_tables() {
-        let item = |id: &str| json!({ "_id": id, "HealthCheck": "Queued", "TranscodeDecisionMaker": "Queued", "file": "x.mkv",
-            "file_size": 1.5, "container": "mkv", "video_codec_name": "h264", "video_resolution": "720p" });
+        let item = |id: &str| {
+            json!({ "_id": id, "HealthCheck": "Queued", "TranscodeDecisionMaker": "Queued", "file": "x.mkv",
+            "file_size": 1.5, "container": "mkv", "video_codec_name": "h264", "video_resolution": "720p" })
+        };
         let t1 = json!({ "array": [item("a"), item("b")], "totalCount": 2 });
         let t4 = json!({ "array": [item("c"), item("d")], "totalCount": 7 });
         let q = map_queue(&t1, &t4, 0, 3);

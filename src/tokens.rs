@@ -22,7 +22,10 @@ pub struct Token {
 }
 
 fn hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 pub fn valid_name(name: &str) -> Result<String, String> {
@@ -37,14 +40,16 @@ pub fn valid_name(name: &str) -> Result<String, String> {
 pub async fn create(pool: &SqlitePool, user_id: &str, name: &str) -> DbResult<(String, String)> {
     let id = db::new_id();
     let token = format!("{PREFIX}{}", db::random_hex(24));
-    sqlx::query("INSERT INTO api_tokens (id, user_id, name, token_hash, created_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(&id)
-        .bind(user_id)
-        .bind(name)
-        .bind(hash(&token))
-        .bind(db::now())
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(user_id)
+    .bind(name)
+    .bind(hash(&token))
+    .bind(db::now())
+    .execute(pool)
+    .await?;
     Ok((id, token))
 }
 
@@ -57,7 +62,11 @@ pub async fn list(pool: &SqlitePool, user_id: &str) -> DbResult<Vec<Token>> {
 
 /// Revoke one of a user's tokens. False if they have no such token.
 pub async fn revoke(pool: &SqlitePool, user_id: &str, id: &str) -> DbResult<bool> {
-    let r = sqlx::query("DELETE FROM api_tokens WHERE id = ? AND user_id = ?").bind(id).bind(user_id).execute(pool).await?;
+    let r = sqlx::query("DELETE FROM api_tokens WHERE id = ? AND user_id = ?")
+        .bind(id)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
     Ok(r.rows_affected() > 0)
 }
 

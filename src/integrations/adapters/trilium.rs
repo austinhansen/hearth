@@ -7,21 +7,39 @@ use super::util::{bytes, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("trilium", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("trilium", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("trilium", |c| Box::pin(stats(c)));
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     // The declared auth: the ETAPI token as the raw Authorization header.
-    let v: Value = c.json(c.authed(reqwest::Method::GET, "/etapi/metrics")?.query(&[("format", "json")])).await?;
+    let v: Value = c
+        .json(
+            c.authed(reqwest::Method::GET, "/etapi/metrics")?
+                .query(&[("format", "json")]),
+        )
+        .await?;
     map_stats(&v)
 }
 
 fn map_stats(v: &Value) -> R<Vec<Stat>> {
-    let version = v["version"]["app"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Error::Parse("no version".into()))?;
-    let notes = v["database"]["activeNotes"].as_f64().ok_or_else(|| Error::Parse("no note count".into()))?;
-    let size = v["statistics"]["databaseSizeBytes"].as_f64().ok_or_else(|| Error::Parse("no database size".into()))?;
-    Ok(vec![stat("Version", version), stat("Notes", thousands(notes)), stat("Database size", bytes(size))])
+    let version = v["version"]["app"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Error::Parse("no version".into()))?;
+    let notes = v["database"]["activeNotes"]
+        .as_f64()
+        .ok_or_else(|| Error::Parse("no note count".into()))?;
+    let size = v["statistics"]["databaseSizeBytes"]
+        .as_f64()
+        .ok_or_else(|| Error::Parse("no database size".into()))?;
+    Ok(vec![
+        stat("Version", version),
+        stat("Notes", thousands(notes)),
+        stat("Database size", bytes(size)),
+    ])
 }
 
 #[cfg(test)]

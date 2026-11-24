@@ -21,7 +21,12 @@ async fn get(c: &Ctx, path: &str) -> R<Value> {
         c.secret("tokenId")?,
         c.secret("apiKey")?
     );
-    let v: Value = c.json(c.get(&format!("/api2/json{path}")).header("Authorization", token)).await?;
+    let v: Value = c
+        .json(
+            c.get(&format!("/api2/json{path}"))
+                .header("Authorization", token),
+        )
+        .await?;
     Ok(v["data"].clone())
 }
 
@@ -50,7 +55,11 @@ fn map_cluster(resources: &[Value]) -> Value {
 }
 
 fn opt_num(v: &Value) -> Value {
-    if v.is_number() { v.clone() } else { Value::Null }
+    if v.is_number() {
+        v.clone()
+    } else {
+        Value::Null
+    }
 }
 
 fn compute(r: &Value) -> Value {

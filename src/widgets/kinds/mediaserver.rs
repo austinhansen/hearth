@@ -28,7 +28,17 @@ pub fn register(r: &mut Registry) {
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    let q = CurrentSessionsInput { show_only_playing: c.opt_bool("showOnlyPlaying") };
+    let q = CurrentSessionsInput {
+        show_only_playing: c.opt_bool("showOnlyPlaying"),
+    };
     let key = format!("mediaSessions:{}", q.show_only_playing);
-    to_value(c.each(&REGISTRY.media_sessions, &key, Duration::from_secs(8), |f, ctx| f(ctx, q.clone())).await)
+    to_value(
+        c.each(
+            &REGISTRY.media_sessions,
+            &key,
+            Duration::from_secs(8),
+            |f, ctx| f(ctx, q.clone()),
+        )
+        .await,
+    )
 }

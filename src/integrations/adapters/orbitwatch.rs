@@ -26,7 +26,8 @@ async fn test(c: Ctx) -> R<()> {
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let (activity, week) = tokio::try_join!(get(&c, "/api/activity"), get(&c, "/api/stats?days=7"))?;
+    let (activity, week) =
+        tokio::try_join!(get(&c, "/api/activity"), get(&c, "/api/stats?days=7"))?;
     Ok(summarize(expect_array(activity, "activity")?, &week))
 }
 
@@ -41,7 +42,11 @@ pub fn summarize(activity: Vec<Value>, week: &Value) -> Vec<Stat> {
         stat("Books this week", thousands(num(&t["books"]))),
     ];
     if let Some(first) = activity.first() {
-        let who = first["display_name"].as_str().filter(|s| !s.is_empty()).or(first["username"].as_str()).unwrap_or("");
+        let who = first["display_name"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or(first["username"].as_str())
+            .unwrap_or("");
         out.push(stat("Latest", format!("{who}: {}", text(&first["title"]))));
     }
     out
@@ -60,7 +65,8 @@ mod tests {
             json!({ "kind": "read", "display_name": "", "username": "alex", "title": "Emma" }),
             json!({ "kind": "read", "username": "kit", "title": "Ulysses" }),
         ];
-        let week = json!({ "totals": { "seconds": 45000, "sessions": 30, "books": 6, "users": 3 } });
+        let week =
+            json!({ "totals": { "seconds": 45000, "sessions": 30, "books": 6, "users": 3 } });
         let s = summarize(activity, &week);
         let get = |l: &str| s.iter().find(|x| x.label == l).unwrap().value.clone();
         assert_eq!(get("Reading now"), "2");

@@ -9,13 +9,24 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("aria2", |c| Box::pin(test(c)));
-    r.downloads.insert("aria2", |c, q| Box::pin(downloads(c, q)));
-    r.download_action.insert("aria2", |c, a| Box::pin(action(c, a)));
+    r.downloads
+        .insert("aria2", |c, q| Box::pin(downloads(c, q)));
+    r.download_action
+        .insert("aria2", |c, a| Box::pin(action(c, a)));
     r.stats.insert("aria2", |c| Box::pin(stats(c)));
 }
 
-const KEYS: &[&str] =
-    &["bittorrent", "uploadLength", "uploadSpeed", "downloadSpeed", "totalLength", "completedLength", "files", "status", "gid"];
+const KEYS: &[&str] = &[
+    "bittorrent",
+    "uploadLength",
+    "uploadSpeed",
+    "downloadSpeed",
+    "totalLength",
+    "completedLength",
+    "files",
+    "status",
+    "gid",
+];
 
 async fn call(c: &Ctx, method: &str, params: Vec<Value>) -> R<Value> {
     let mut all = Vec::with_capacity(params.len() + 1);
@@ -23,15 +34,23 @@ async fn call(c: &Ctx, method: &str, params: Vec<Value>) -> R<Value> {
         all.push(json!(format!("token:{}", c.secret("apiKey")?)));
     }
     all.extend(params);
-    let id = format!("hearth-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0));
-    let body = json!({ "jsonrpc": "2.0", "id": id, "method": format!("aria2.{method}"), "params": all });
+    let id = format!(
+        "hearth-{}",
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    );
+    let body =
+        json!({ "jsonrpc": "2.0", "id": id, "method": format!("aria2.{method}"), "params": all });
     // aria2 answers errors (a wrong secret, say) with 400 and a JSON-RPC error body.
     let res = c.post("/jsonrpc").json(&body).send().await?;
     let status = res.status();
     let mut v: Value = res.json().await.map_err(|_| Error::from_status(status))?;
     if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
         let msg = text(&e["message"]);
-        return Err(if msg == "Unauthorized" { Error::Unauthorized } else { Error::Other(format!("aria2 refused the request: {msg}")) });
+        return Err(if msg == "Unauthorized" {
+            Error::Unauthorized
+        } else {
+            Error::Other(format!("aria2 refused the request: {msg}"))
+        });
     }
     if !status.is_success() {
         return Err(Error::from_status(status));
@@ -47,7 +66,11 @@ fn state(status: &str, torrent: bool, progress: f64) -> &'static str {
     match status {
         "active" if torrent => {
             // aria2 reports a finished torrent that's only seeding as "active" too.
-            if progress >= 1.0 { "seeding" } else { "leeching" }
+            if progress >= 1.0 {
+                "seeding"
+            } else {
+                "leeching"
+            }
         }
         "active" => "downloading",
         "waiting" => "queued",
@@ -59,7 +82,11 @@ fn state(status: &str, torrent: bool, progress: f64) -> &'static str {
 }
 
 fn eta(completed: f64, total: f64, speed: f64) -> f64 {
-    if speed == 0.0 || completed >= total { 0.0 } else { ((total - completed) / speed).floor() * 1000.0 }
+    if speed == 0.0 || completed >= total {
+        0.0
+    } else {
+        ((total - completed) / speed).floor() * 1000.0
+    }
 }
 
 /// A torrent's name may be a string or `{ "utf-8": "…" }`.
@@ -68,12 +95,25 @@ fn torrent_name(v: &Value) -> Option<String> {
 }
 
 fn basename(path: &str) -> String {
-    path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("").to_string()
+    path.trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .to_string()
 }
 
-fn map(active: &Value, waiting: &Value, stopped: &Value, global: &Value, limit: usize) -> DownloadClientJobsAndStatus {
-    let downloads: Vec<&Value> =
-        [active, waiting, stopped].into_iter().flat_map(|v| v.as_array().into_iter().flatten()).take(limit).collect();
+fn map(
+    active: &Value,
+    waiting: &Value,
+    stopped: &Value,
+    global: &Value,
+    limit: usize,
+) -> DownloadClientJobsAndStatus {
+    let downloads: Vec<&Value> = [active, waiting, stopped]
+        .into_iter()
+        .flat_map(|v| v.as_array().into_iter().flatten())
+        .take(limit)
+        .collect();
     let paused = downloads.iter().all(|d| d["status"] == "paused");
     let items = downloads
         .iter()
@@ -82,10 +122,13 @@ fn map(active: &Value, waiting: &Value, stopped: &Value, global: &Value, limit: 
             let (total, completed) = (num(&d["totalLength"]), num(&d["completedLength"]));
             let progress = if total > 0.0 { completed / total } else { 0.0 };
             let torrent = d["bittorrent"].is_object();
-            let name = torrent_name(&d["bittorrent"]["info"]["name"]).unwrap_or_else(|| match d["files"][0]["path"].as_str() {
-                Some(p) => basename(p),
-                None => "Unknown".into(),
-            });
+            let name =
+                torrent_name(&d["bittorrent"]["info"]["name"]).unwrap_or_else(
+                    || match d["files"][0]["path"].as_str() {
+                        Some(p) => basename(p),
+                        None => "Unknown".into(),
+                    },
+                );
             DownloadClientItem {
                 id: text(&d["gid"]),
                 index,
@@ -106,7 +149,10 @@ fn map(active: &Value, waiting: &Value, stopped: &Value, global: &Value, limit: 
     DownloadClientJobsAndStatus {
         status: DownloadClientStatus {
             paused,
-            rates: Rates { down: num(&global["downloadSpeed"]), up: Some(num(&global["uploadSpeed"])) },
+            rates: Rates {
+                down: num(&global["downloadSpeed"]),
+                up: Some(num(&global["uploadSpeed"])),
+            },
             types: vec!["torrent".into(), "miscellaneous".into()],
         },
         items,
@@ -135,7 +181,14 @@ async fn action(c: Ctx, a: DownloadAction) -> R<()> {
             // aria2 can't delete files, so like Homarr this picks remove vs forceRemove.
             let st = call(&c, "tellStatus", vec![json!(id), json!(["status"])]).await?;
             match st["status"].as_str().unwrap_or("") {
-                "active" | "waiting" | "paused" => call(&c, if from_disk { "remove" } else { "forceRemove" }, vec![json!(id)]).await?,
+                "active" | "waiting" | "paused" => {
+                    call(
+                        &c,
+                        if from_disk { "remove" } else { "forceRemove" },
+                        vec![json!(id)],
+                    )
+                    .await?
+                }
                 _ => call(&c, "removeDownloadResult", vec![json!(id)]).await?,
             }
         }

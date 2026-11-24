@@ -13,13 +13,21 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("anchor", |c| Box::pin(test(c)));
-    r.extra.insert(("anchor", "listNotes"), |c, a| Box::pin(list_notes(c, a)));
-    r.extra.insert(("anchor", "getNote"), |c, a| Box::pin(get_note(c, a)));
-    r.extra.insert(("anchor", "updateNote"), |c, a| Box::pin(update_note(c, a)));
+    r.extra
+        .insert(("anchor", "listNotes"), |c, a| Box::pin(list_notes(c, a)));
+    r.extra
+        .insert(("anchor", "getNote"), |c, a| Box::pin(get_note(c, a)));
+    r.extra
+        .insert(("anchor", "updateNote"), |c, a| Box::pin(update_note(c, a)));
 }
 
 async fn test(c: Ctx) -> R<()> {
-    let v: Value = c.json(c.authed(Method::GET, "/api/notes")?.query(&[("limit", "1")])).await?;
+    let v: Value = c
+        .json(
+            c.authed(Method::GET, "/api/notes")?
+                .query(&[("limit", "1")]),
+        )
+        .await?;
     parse_summaries(v).map(|_| ())
 }
 
@@ -31,13 +39,23 @@ fn check_summary(n: &Value) -> R<()> {
         && n["title"].is_string()
         && n["updatedAt"].is_string()
         && n["isPinned"].is_boolean()
-        && n["tagIds"].as_array().is_some_and(|t| t.iter().all(Value::is_string))
-        && n["permission"].as_str().is_some_and(|p| PERMISSIONS.contains(&p));
-    if ok { Ok(()) } else { Err(Error::Parse("a note is missing fields".into())) }
+        && n["tagIds"]
+            .as_array()
+            .is_some_and(|t| t.iter().all(Value::is_string))
+        && n["permission"]
+            .as_str()
+            .is_some_and(|p| PERMISSIONS.contains(&p));
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::Parse("a note is missing fields".into()))
+    }
 }
 
 fn parse_summaries(v: Value) -> R<Value> {
-    let list = v.as_array().ok_or_else(|| Error::Parse("expected a list of notes".into()))?;
+    let list = v
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected a list of notes".into()))?;
     list.iter().try_for_each(check_summary)?;
     Ok(v)
 }
@@ -48,13 +66,21 @@ fn parse_note(v: Value) -> R<Value> {
         && v["isArchived"].is_boolean()
         && v["userId"].is_string()
         && (v["content"].is_null() || v["content"].is_string());
-    if ok { Ok(v) } else { Err(Error::Parse("the note is missing fields".into())) }
+    if ok {
+        Ok(v)
+    } else {
+        Err(Error::Parse("the note is missing fields".into()))
+    }
 }
 
 /// Note ids go into the path; refuse anything that could change it.
 fn note_id(a: &Value) -> R<String> {
     let id = a["noteId"].as_str().map(str::trim).unwrap_or("");
-    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
         return Err(Error::Other("That note id isn't valid.".into()));
     }
     Ok(id.to_string())
@@ -69,12 +95,18 @@ async fn list_notes(c: Ctx, a: Value) -> R<Value> {
     }
     let limit = a["limit"].as_u64().unwrap_or(50).clamp(1, 200);
     q.push(("limit", limit.to_string()));
-    parse_summaries(c.json(c.authed(Method::GET, "/api/notes")?.query(&q)).await?)
+    parse_summaries(
+        c.json(c.authed(Method::GET, "/api/notes")?.query(&q))
+            .await?,
+    )
 }
 
 async fn get_note(c: Ctx, a: Value) -> R<Value> {
     let id = note_id(&a)?;
-    parse_note(c.json(c.authed(Method::GET, &format!("/api/notes/{id}"))?).await?)
+    parse_note(
+        c.json(c.authed(Method::GET, &format!("/api/notes/{id}"))?)
+            .await?,
+    )
 }
 
 /// Content is stored as a Quill delta in JSON. Plain text is wrapped into one, and empty
@@ -86,7 +118,11 @@ pub fn normalize_content(content: &str) -> String {
     if serde_json::from_str::<Value>(content).is_ok_and(|v| v["ops"].is_array()) {
         return content.to_string();
     }
-    let text = if content.ends_with('\n') { content.to_string() } else { format!("{content}\n") };
+    let text = if content.ends_with('\n') {
+        content.to_string()
+    } else {
+        format!("{content}\n")
+    };
     json!({ "ops": [{ "insert": text }] }).to_string()
 }
 
@@ -100,10 +136,19 @@ async fn update_note(c: Ctx, a: Value) -> R<Value> {
         body.insert("content".into(), normalize_content(content).into());
     }
     if body.is_empty() {
-        return Err(Error::Other("Change the title or the content first.".into()));
+        return Err(Error::Other(
+            "Change the title or the content first.".into(),
+        ));
     }
-    let res = send(c.authed(Method::PATCH, &format!("/api/notes/{id}"))?.json(&body)).await.map_err(|e| match e {
-        Error::Unauthorized => Error::Other("You don't have permission to edit this note in Anchor.".into()),
+    let res = send(
+        c.authed(Method::PATCH, &format!("/api/notes/{id}"))?
+            .json(&body),
+    )
+    .await
+    .map_err(|e| match e {
+        Error::Unauthorized => {
+            Error::Other("You don't have permission to edit this note in Anchor.".into())
+        }
         Error::NotFound => Error::Other("Anchor can't find that note.".into()),
         e => e,
     })?;
@@ -137,8 +182,14 @@ mod tests {
 
     #[test]
     fn normalizes_content() {
-        assert_eq!(super::normalize_content("  "), r#"{"ops":[{"insert":"\n"}]}"#);
-        assert_eq!(super::normalize_content("hi"), r#"{"ops":[{"insert":"hi\n"}]}"#);
+        assert_eq!(
+            super::normalize_content("  "),
+            r#"{"ops":[{"insert":"\n"}]}"#
+        );
+        assert_eq!(
+            super::normalize_content("hi"),
+            r#"{"ops":[{"insert":"hi\n"}]}"#
+        );
         let delta = r#"{"ops":[{"insert":"x\n","attributes":{"bold":true}}]}"#;
         assert_eq!(super::normalize_content(delta), delta);
     }
@@ -146,6 +197,9 @@ mod tests {
     #[test]
     fn rejects_path_tricks_in_ids() {
         assert!(super::note_id(&json!({ "noteId": "../admin" })).is_err());
-        assert_eq!(super::note_id(&json!({ "noteId": " abc-1 " })).unwrap(), "abc-1");
+        assert_eq!(
+            super::note_id(&json!({ "noteId": " abc-1 " })).unwrap(),
+            "abc-1"
+        );
     }
 }

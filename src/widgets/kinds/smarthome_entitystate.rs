@@ -24,8 +24,10 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::text("entityUnit", "Entity unit", ""))
             .opt(Opt::switch("clickable", "Clickable", false)),
     );
-    r.data.insert("smartHome-entityState", |c| Box::pin(data(c)));
-    r.actions.insert("smartHome-entityState", |c, p| Box::pin(action(c, p)));
+    r.data
+        .insert("smartHome-entityState", |c| Box::pin(data(c)));
+    r.actions
+        .insert("smartHome-entityState", |c, p| Box::pin(action(c, p)));
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
@@ -36,14 +38,22 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     if !valid_entity_id(&id) {
         return Err("Expected an entity ID such as light.living_room.".into());
     }
-    let sel = Selection { entity_ids: vec![id], ..Default::default() };
+    let sel = Selection {
+        entity_ids: vec![id],
+        ..Default::default()
+    };
     Ok(json!({ "results": snapshots(&c, &sel, Duration::from_secs(5)).await }))
 }
 
 async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
     if p["op"] == "catalog" {
-        let a = c.integrations.first().ok_or("Choose an integration in this item's settings.")?;
-        return extra(&a.ctx, "catalog", Value::Null).await.map_err(|e| e.to_string());
+        let a = c
+            .integrations
+            .first()
+            .ok_or("Choose an integration in this item's settings.")?;
+        return extra(&a.ctx, "catalog", Value::Null)
+            .await
+            .map_err(|e| e.to_string());
     }
     if !c.opt_bool("clickable") {
         return Err("This widget isn't clickable. Turn on Clickable in its settings.".into());
@@ -53,6 +63,12 @@ async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
     if id.starts_with("lock.") {
         return Err("Locks can't be toggled from this widget.".into());
     }
-    run_action(&c, p["integrationId"].as_str(), &id, json!({ "type": "toggle" })).await?;
+    run_action(
+        &c,
+        p["integrationId"].as_str(),
+        &id,
+        json!({ "type": "toggle" }),
+    )
+    .await?;
     Ok(json!({ "ok": true }))
 }

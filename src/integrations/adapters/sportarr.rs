@@ -12,10 +12,15 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("sportarr", |c| Box::pin(arr_test(c)));
-    r.version.insert("sportarr", |c| Box::pin(arr_version(c, "/api/v3/system/status")));
-    r.calendar.insert("sportarr", |c, q| Box::pin(calendar(c, q)));
-    r.organizer_missing.insert("sportarr", |c, n| Box::pin(missing(c, n)));
-    r.organizer_queue.insert("sportarr", |c, n| Box::pin(queue(c, n)));
+    r.version.insert("sportarr", |c| {
+        Box::pin(arr_version(c, "/api/v3/system/status"))
+    });
+    r.calendar
+        .insert("sportarr", |c, q| Box::pin(calendar(c, q)));
+    r.organizer_missing
+        .insert("sportarr", |c, n| Box::pin(missing(c, n)));
+    r.organizer_queue
+        .insert("sportarr", |c, n| Box::pin(queue(c, n)));
     r.stats.insert("sportarr", |c| Box::pin(stats(c)));
 }
 
@@ -29,7 +34,11 @@ fn league_path(series: &Value) -> String {
 
 /// A link to the league, or to `fallback` for events without one.
 fn link(c: &Context, series: &Value, fallback: &str) -> String {
-    if series["titleSlug"].is_string() { c.external_url(&league_path(series)) } else { c.external_url(fallback) }
+    if series["titleSlug"].is_string() {
+        c.external_url(&league_path(series))
+    } else {
+        c.external_url(fallback)
+    }
 }
 
 fn calendar_events(c: &Context, events: &[Value]) -> Vec<CalendarEvent> {
@@ -37,11 +46,18 @@ fn calendar_events(c: &Context, events: &[Value]) -> Vec<CalendarEvent> {
         .iter()
         .filter_map(|e| {
             let series = &e["series"];
-            let mut images: Vec<&Value> = e["images"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+            let mut images: Vec<&Value> = e["images"]
+                .as_array()
+                .map(|a| a.iter().collect())
+                .unwrap_or_default();
             images.extend(series["images"].as_array().into_iter().flatten());
             let mut links = vec![CalendarLink {
                 name: "Sportarr".into(),
-                href: if series.is_object() { c.external_url(&league_path(series)) } else { c.external_url("/calendar") },
+                href: if series.is_object() {
+                    c.external_url(&league_path(series))
+                } else {
+                    c.external_url("/calendar")
+                },
                 color: None,
                 logo: None,
             }];
@@ -54,7 +70,10 @@ fn calendar_events(c: &Context, events: &[Value]) -> Vec<CalendarEvent> {
                 // Seasons are years ("S2026/E43" overflows the badge), so only the event number.
                 image: best_image(&images).map(|src| CalendarImage {
                     src,
-                    badge: Some(CalendarImageBadge { content: format!("E{}", num(&e["episodeNumber"])), color: "red".into() }),
+                    badge: Some(CalendarImageBadge {
+                        content: format!("E{}", num(&e["episodeNumber"])),
+                        color: "red".into(),
+                    }),
                 }),
                 indicator_color: "blue".into(),
                 links,
@@ -101,7 +120,10 @@ fn missing_items(c: &Context, v: &Value) -> MediaList<MissingMediaItem> {
             }
         })
         .collect();
-    MediaList { items, total_count: num(&v["totalRecords"]) as u64 }
+    MediaList {
+        items,
+        total_count: num(&v["totalRecords"]) as u64,
+    }
 }
 
 async fn missing(c: Ctx, page_size: usize) -> R<MediaList<MissingMediaItem>> {
@@ -134,7 +156,11 @@ fn queue_items(c: &Context, v: &Value) -> MediaList<QueuedMediaItem> {
                 kind: "episode".into(),
                 status: text(&q["status"]),
                 time_left: opt_text(&q["timeleft"]),
-                percent_complete: if size > 0.0 { ((size - left) / size * 100.0).round() } else { 0.0 },
+                percent_complete: if size > 0.0 {
+                    ((size - left) / size * 100.0).round()
+                } else {
+                    0.0
+                },
                 season_number: q["episode"]["seasonNumber"].as_i64().map(|n| n as i32),
                 episode_number: q["episode"]["episodeNumber"].as_i64().map(|n| n as i32),
                 series_title: opt_text(&s["title"]),
@@ -144,7 +170,10 @@ fn queue_items(c: &Context, v: &Value) -> MediaList<QueuedMediaItem> {
             }
         })
         .collect();
-    MediaList { items, total_count: num(&v["totalRecords"]) as u64 }
+    MediaList {
+        items,
+        total_count: num(&v["totalRecords"]) as u64,
+    }
 }
 
 async fn queue(c: Ctx, page_size: usize) -> R<MediaList<QueuedMediaItem>> {
@@ -168,11 +197,20 @@ fn library_stats(leagues: &[Value], missing: f64, queued: f64) -> Vec<Stat> {
     vec![
         stat("Leagues", thousands(leagues.len() as f64)),
         stat("Monitored", thousands(monitored as f64)),
-        stat("Downloaded events", thousands(leagues.iter().map(|l| st(l, "episodeFileCount")).sum())),
-        stat("Storage", bytes(leagues.iter().map(|l| st(l, "sizeOnDisk")).sum())),
+        stat(
+            "Downloaded events",
+            thousands(leagues.iter().map(|l| st(l, "episodeFileCount")).sum()),
+        ),
+        stat(
+            "Storage",
+            bytes(leagues.iter().map(|l| st(l, "sizeOnDisk")).sum()),
+        ),
         stat("Missing", thousands(missing)),
         stat("Queued", thousands(queued)),
-        stat("Events", thousands(leagues.iter().map(|l| st(l, "totalEpisodeCount")).sum())),
+        stat(
+            "Events",
+            thousands(leagues.iter().map(|l| st(l, "totalEpisodeCount")).sum()),
+        ),
     ]
 }
 
@@ -183,7 +221,11 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
         get_with_key(&c, "/api/v3/wanted/missing", &one),
         get_with_key(&c, "/api/v3/queue", &one),
     )?;
-    Ok(library_stats(&expect_array(series, "leagues")?, num(&missing["totalRecords"]), num(&queue["totalRecords"])))
+    Ok(library_stats(
+        &expect_array(series, "leagues")?,
+        num(&missing["totalRecords"]),
+        num(&queue["totalRecords"]),
+    ))
 }
 
 #[cfg(test)]
@@ -206,7 +248,10 @@ mod tests {
         ];
         let e = calendar_events(&ctx(), &events);
         assert_eq!(e.len(), 2);
-        assert_eq!(e[0].image.as_ref().unwrap().badge.as_ref().unwrap().content, "E43");
+        assert_eq!(
+            e[0].image.as_ref().unwrap().badge.as_ref().unwrap().content,
+            "E43"
+        );
         assert_eq!(e[0].links[0].name, "Sportarr");
         assert_eq!(e[0].links[0].href, "https://arr.example/leagues/5");
         assert_eq!(e[1].links[0].href, "https://arr.example/calendar");
@@ -215,20 +260,28 @@ mod tests {
 
     #[test]
     fn missing_and_queue_links() {
-        let m = missing_items(&ctx(), &json!({ "totalRecords": 2, "records": [
-            { "id": 1, "title": "A", "seasonNumber": 2026, "episodeNumber": 1, "series": { "id": 9, "title": "NBA", "titleSlug": "nba", "images": [] } },
-            { "id": 2, "title": "B", "seasonNumber": 0, "episodeNumber": 2, "series": null }
-        ]}));
+        let m = missing_items(
+            &ctx(),
+            &json!({ "totalRecords": 2, "records": [
+                { "id": 1, "title": "A", "seasonNumber": 2026, "episodeNumber": 1, "series": { "id": 9, "title": "NBA", "titleSlug": "nba", "images": [] } },
+                { "id": 2, "title": "B", "seasonNumber": 0, "episodeNumber": 2, "series": null }
+            ]}),
+        );
         assert_eq!(m.items[0].link, "https://arr.example/leagues/9");
         assert_eq!(m.items[1].link, "https://arr.example/activity");
-        let q = queue_items(&ctx(), &json!({ "totalRecords": 1, "records": [{ "id": 1, "title": "x", "status": "queued", "size": 0 }] }));
+        let q = queue_items(
+            &ctx(),
+            &json!({ "totalRecords": 1, "records": [{ "id": 1, "title": "x", "status": "queued", "size": 0 }] }),
+        );
         assert_eq!(q.items[0].link, "https://arr.example/activity");
         assert_eq!(q.items[0].percent_complete, 0.0);
     }
 
     #[test]
     fn library() {
-        let l = vec![json!({ "monitored": true, "statistics": { "totalEpisodeCount": 10, "episodeFileCount": 4, "sizeOnDisk": 2048 } })];
+        let l = vec![
+            json!({ "monitored": true, "statistics": { "totalEpisodeCount": 10, "episodeFileCount": 4, "sizeOnDisk": 2048 } }),
+        ];
         let s = library_stats(&l, 6.0, 0.0);
         let v: Vec<_> = s.iter().map(|s| s.value.as_str()).collect();
         assert_eq!(v, ["1", "1", "4", "2.0 KB", "6", "0", "10"]);

@@ -9,7 +9,11 @@ pub fn register(r: &mut Registry) {
             .size(2, 1)
             .opt(Opt::text("title", "What it counts down to", ""))
             .opt(Opt::date_time("target", "Date and time"))
-            .opt(Opt::switch("showProgress", "Show progress since it was set", true))
+            .opt(Opt::switch(
+                "showProgress",
+                "Show progress since it was set",
+                true,
+            ))
             .opt(Opt::switch("showSeconds", "Show seconds", false)),
     );
 }

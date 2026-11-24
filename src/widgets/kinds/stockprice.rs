@@ -42,38 +42,66 @@ pub fn register(r: &mut Registry) {
             .refresh(600)
             .opt(Opt::text("stock", "Stock symbol", "AAPL"))
             .opt(Opt::select("timeRange", "Time range", "1mo", RANGES))
-            .opt(Opt::select("timeInterval", "Time interval", "1d", INTERVALS))
-            .opt(
-                Opt::switch("showDetails", "Show details", true)
-                    .help("Show the name, change and time range. Turn off for just the symbol and price."),
-            ),
+            .opt(Opt::select(
+                "timeInterval",
+                "Time interval",
+                "1d",
+                INTERVALS,
+            ))
+            .opt(Opt::switch("showDetails", "Show details", true).help(
+                "Show the name, change and time range. Turn off for just the symbol and price.",
+            )),
     );
     r.data.insert("stockPrice", |c| Box::pin(data(c)));
 }
 
 /// Ticker symbols: letters, digits and . - ^ = (indices like ^GSPC, currencies like EURUSD=X).
 fn valid_symbol(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'^' | b'='))
+    !s.is_empty()
+        && s.len() <= 32
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'^' | b'='))
 }
 
 pub fn chart_url(symbol: &str, range: &str, interval: &str) -> String {
     let symbol = symbol.replace('^', "%5E").replace('=', "%3D");
-    format!("https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={range}&interval={interval}")
+    format!(
+        "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={range}&interval={interval}"
+    )
 }
 
 /// Homarr's mapping: closing prices without gaps, the previous close (or the first price, or 1).
 pub fn parse(v: &Value) -> Result<Value, String> {
-    if let Some(desc) = v["error"]["description"].as_str().or_else(|| v["chart"]["error"]["description"].as_str()) {
+    if let Some(desc) = v["error"]["description"]
+        .as_str()
+        .or_else(|| v["chart"]["error"]["description"].as_str())
+    {
         return Err(desc.to_string());
     }
-    let results = v["chart"]["result"].as_array().ok_or("Yahoo Finance sent something unexpected.")?;
+    let results = v["chart"]["result"]
+        .as_array()
+        .ok_or("Yahoo Finance sent something unexpected.")?;
     let [first] = results.as_slice() else {
-        return Err(if results.is_empty() { "Yahoo Finance knows no such symbol.".into() } else { "Yahoo Finance sent several results.".into() });
+        return Err(if results.is_empty() {
+            "Yahoo Finance knows no such symbol.".into()
+        } else {
+            "Yahoo Finance sent several results.".into()
+        });
     };
-    let prices: Vec<f64> = first["indicators"]["quote"][0]["close"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
+    let prices: Vec<f64> = first["indicators"]["quote"][0]["close"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_f64)
+        .collect();
     let meta = &first["meta"];
-    let symbol = meta["symbol"].as_str().ok_or("Yahoo Finance sent no symbol.")?;
-    let previous = meta["previousClose"].as_f64().or_else(|| prices.first().copied()).unwrap_or(1.0);
+    let symbol = meta["symbol"]
+        .as_str()
+        .ok_or("Yahoo Finance sent no symbol.")?;
+    let previous = meta["previousClose"]
+        .as_f64()
+        .or_else(|| prices.first().copied())
+        .unwrap_or(1.0);
     Ok(json!({
         "priceHistory": prices,
         "previousClose": previous,
@@ -89,9 +117,16 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     }
     let pick = |key: &str, list: &[(&str, &str)], fallback: &'static str| -> String {
         let v = c.opt_str(key);
-        if list.iter().any(|(k, _)| *k == v) { v.to_string() } else { fallback.to_string() }
+        if list.iter().any(|(k, _)| *k == v) {
+            v.to_string()
+        } else {
+            fallback.to_string()
+        }
     };
-    let (range, interval) = (pick("timeRange", RANGES, "1mo"), pick("timeInterval", INTERVALS, "1d"));
+    let (range, interval) = (
+        pick("timeRange", RANGES, "1mo"),
+        pick("timeInterval", INTERVALS, "1d"),
+    );
     let url = chart_url(&symbol, &range, &interval);
     let client = c.st.client.clone();
     let key = format!("stock:{symbol}:{range}:{interval}");
@@ -126,8 +161,15 @@ mod tests {
         let v = json!({ "chart": { "result": [{ "meta": { "symbol": "X", "shortName": "X" }, "indicators": { "quote": [{ "close": [5.0, 6.0] }] } }] } });
         assert_eq!(super::parse(&v).unwrap()["previousClose"], 5.0);
         let err = json!({ "chart": { "result": null, "error": { "code": "Not Found", "description": "No data found, symbol may be delisted" } } });
-        assert_eq!(super::parse(&err).unwrap_err(), "No data found, symbol may be delisted");
-        assert!(super::valid_symbol("^GSPC") && super::valid_symbol("EURUSD=X") && !super::valid_symbol("A/B"));
+        assert_eq!(
+            super::parse(&err).unwrap_err(),
+            "No data found, symbol may be delisted"
+        );
+        assert!(
+            super::valid_symbol("^GSPC")
+                && super::valid_symbol("EURUSD=X")
+                && !super::valid_symbol("A/B")
+        );
         assert!(super::chart_url("^GSPC", "1d", "5m").contains("/%5EGSPC?range=1d&interval=5m"));
     }
 }

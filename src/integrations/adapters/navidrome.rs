@@ -12,8 +12,10 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("navidrome", |c| Box::pin(test(c)));
-    r.media_sessions.insert("navidrome", |c, q| Box::pin(sessions(c, q)));
-    r.extra.insert(("navidrome", "audioStats"), |c, _| Box::pin(dashboard(c)));
+    r.media_sessions
+        .insert("navidrome", |c, q| Box::pin(sessions(c, q)));
+    r.extra
+        .insert(("navidrome", "audioStats"), |c, _| Box::pin(dashboard(c)));
     r.stats.insert("navidrome", |c| Box::pin(stats(c)));
 }
 
@@ -24,7 +26,10 @@ const EMPTY_LIBRARY: &str = "Library not found or empty";
 /// Subsonic answers 200 with `status: "failed"`; turn that into an error. Codes 40 and 41 are
 /// wrong credentials. An empty library is fine where `tolerate_empty` is set.
 fn check(v: Value, tolerate_empty: bool) -> R<Value> {
-    let body = v.get("subsonic-response").cloned().ok_or_else(|| Error::Parse("not a Subsonic response".into()))?;
+    let body = v
+        .get("subsonic-response")
+        .cloned()
+        .ok_or_else(|| Error::Parse("not a Subsonic response".into()))?;
     if body["status"] != "failed" {
         return Ok(body);
     }
@@ -34,11 +39,20 @@ fn check(v: Value, tolerate_empty: bool) -> R<Value> {
     }
     match body["error"]["code"].as_i64() {
         Some(40 | 41) => Err(Error::Unauthorized),
-        _ => Err(Error::Other(if message.is_empty() { "The Subsonic request failed.".into() } else { message })),
+        _ => Err(Error::Other(if message.is_empty() {
+            "The Subsonic request failed.".into()
+        } else {
+            message
+        })),
     }
 }
 
-async fn subsonic(c: &Ctx, path: &str, params: &[(&str, String)], tolerate_empty: bool) -> R<Value> {
+async fn subsonic(
+    c: &Ctx,
+    path: &str,
+    params: &[(&str, String)],
+    tolerate_empty: bool,
+) -> R<Value> {
     let mut q: Vec<(&str, String)> = vec![
         ("u", c.secret("username")?.to_string()),
         ("p", c.secret("password")?.to_string()),
@@ -60,7 +74,9 @@ fn as_list(v: &Value) -> Vec<&Value> {
 }
 
 async fn test(c: Ctx) -> R<()> {
-    subsonic(&c, "/rest/ping.view", &[], false).await.map(|_| ())
+    subsonic(&c, "/rest/ping.view", &[], false)
+        .await
+        .map(|_| ())
 }
 
 fn map_now_playing(body: &Value) -> Vec<StreamSession> {
@@ -71,11 +87,18 @@ fn map_now_playing(body: &Value) -> Vec<StreamSession> {
             StreamSession {
                 session_id: format!("{user}-{player}"),
                 session_name: player,
-                user: SessionUser { user_id: user.clone(), username: user, profile_picture_url: None },
+                user: SessionUser {
+                    user_id: user.clone(),
+                    username: user,
+                    profile_picture_url: None,
+                },
                 currently_playing: Some(NowPlaying {
                     kind: "audio".into(),
                     name: text(&e["title"]),
-                    season_name: e["artist"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
+                    season_name: e["artist"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string),
                     album_name: Some(text(&e["album"])),
                     ..Default::default()
                 }),
@@ -85,11 +108,16 @@ fn map_now_playing(body: &Value) -> Vec<StreamSession> {
 }
 
 async fn sessions(c: Ctx, _q: CurrentSessionsInput) -> R<Vec<StreamSession>> {
-    Ok(map_now_playing(&subsonic(&c, "/rest/getNowPlaying.view", &[], true).await?))
+    Ok(map_now_playing(
+        &subsonic(&c, "/rest/getNowPlaying.view", &[], true).await?,
+    ))
 }
 
 fn artist_count(body: &Value) -> usize {
-    as_list(&body["artists"]["index"]).into_iter().map(|i| as_list(&i["artist"]).len()).sum()
+    as_list(&body["artists"]["index"])
+        .into_iter()
+        .map(|i| as_list(&i["artist"]).len())
+        .sum()
 }
 
 async fn dashboard(c: Ctx) -> R<Value> {
@@ -109,7 +137,9 @@ async fn dashboard(c: Ctx) -> R<Value> {
             break;
         }
     }
-    Ok(json!({ "artistCount": artist_count(&artists), "albumCount": albums, "songCount": songs as u64 }))
+    Ok(
+        json!({ "artistCount": artist_count(&artists), "albumCount": albums, "songCount": songs as u64 }),
+    )
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {

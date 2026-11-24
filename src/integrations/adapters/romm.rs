@@ -8,7 +8,9 @@ use super::util::{bytes, num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("romm", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("romm", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("romm", |c| Box::pin(stats(c)));
 }
 
@@ -21,8 +23,12 @@ fn map(v: &Value) -> R<Vec<Stat>> {
         return Err(Error::Parse("expected ROM counts".into()));
     }
     // Older RomM versions call the total FILESIZE, newer ones TOTAL_FILESIZE_BYTES.
-    let size = v.get("FILESIZE").filter(|s| s.is_number()).or_else(|| v.get("TOTAL_FILESIZE_BYTES").filter(|s| s.is_number()));
-    let size = size.ok_or_else(|| Error::Parse("expected FILESIZE or TOTAL_FILESIZE_BYTES".into()))?;
+    let size = v
+        .get("FILESIZE")
+        .filter(|s| s.is_number())
+        .or_else(|| v.get("TOTAL_FILESIZE_BYTES").filter(|s| s.is_number()));
+    let size =
+        size.ok_or_else(|| Error::Parse("expected FILESIZE or TOTAL_FILESIZE_BYTES".into()))?;
     Ok(vec![
         stat("Platforms", thousands(num(&v["PLATFORMS"]))),
         stat("ROMs", thousands(num(&v["ROMS"]))),

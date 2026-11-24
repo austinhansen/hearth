@@ -8,15 +8,22 @@ use crate::db::{self, DbResult, clip};
 use crate::permissions;
 
 pub async fn user_count(pool: &SqlitePool) -> DbResult<i64> {
-    sqlx::query_scalar("SELECT COUNT(*) FROM users").fetch_one(pool).await
+    sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(pool)
+        .await
 }
 
 pub async fn users(pool: &SqlitePool) -> DbResult<Vec<User>> {
-    sqlx::query_as("SELECT id, name, email, home_board_id FROM users ORDER BY name COLLATE NOCASE").fetch_all(pool).await
+    sqlx::query_as("SELECT id, name, email, home_board_id FROM users ORDER BY name COLLATE NOCASE")
+        .fetch_all(pool)
+        .await
 }
 
 pub async fn user(pool: &SqlitePool, id: &str) -> DbResult<Option<User>> {
-    sqlx::query_as("SELECT id, name, email, home_board_id FROM users WHERE id = ?").bind(id).fetch_optional(pool).await
+    sqlx::query_as("SELECT id, name, email, home_board_id FROM users WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
 }
 
 /// The user and password hash for a login attempt.
@@ -27,7 +34,17 @@ pub async fn for_login(pool: &SqlitePool, name: &str) -> DbResult<Option<(User, 
     .bind(name.trim())
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(|(id, name, email, home_board_id, hash)| (User { id, name, email, home_board_id }, hash)))
+    Ok(row.map(|(id, name, email, home_board_id, hash)| {
+        (
+            User {
+                id,
+                name,
+                email,
+                home_board_id,
+            },
+            hash,
+        )
+    }))
 }
 
 pub fn valid_username(name: &str) -> Result<String, String> {
@@ -51,20 +68,32 @@ pub fn valid_password(p: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn create_user(pool: &SqlitePool, name: &str, email: Option<&str>, password: &str) -> DbResult<String> {
+pub async fn create_user(
+    pool: &SqlitePool,
+    name: &str,
+    email: Option<&str>,
+    password: &str,
+) -> DbResult<String> {
     let id = db::new_id();
-    sqlx::query("INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(&id)
-        .bind(name)
-        .bind(email.filter(|e| !e.is_empty()))
-        .bind(auth::hash_password(password))
-        .bind(db::now())
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(name)
+    .bind(email.filter(|e| !e.is_empty()))
+    .bind(auth::hash_password(password))
+    .bind(db::now())
+    .execute(pool)
+    .await?;
     Ok(id)
 }
 
-pub async fn update_user(pool: &SqlitePool, id: &str, name: &str, email: Option<&str>) -> DbResult<()> {
+pub async fn update_user(
+    pool: &SqlitePool,
+    id: &str,
+    name: &str,
+    email: Option<&str>,
+) -> DbResult<()> {
     sqlx::query("UPDATE users SET name = ?, email = ? WHERE id = ?")
         .bind(name)
         .bind(email.filter(|e| !e.is_empty()))
@@ -82,16 +111,28 @@ pub async fn set_password(pool: &SqlitePool, id: &str, password: &str) -> DbResu
         .execute(&mut *tx)
         .await?;
     // Changing a password signs out every other session.
-    sqlx::query("DELETE FROM sessions WHERE user_id = ?").bind(id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await
 }
 
 pub async fn set_home_board(pool: &SqlitePool, id: &str, board: Option<&str>) -> DbResult<()> {
-    sqlx::query("UPDATE users SET home_board_id = ? WHERE id = ?").bind(board).bind(id).execute(pool).await.map(|_| ())
+    sqlx::query("UPDATE users SET home_board_id = ? WHERE id = ?")
+        .bind(board)
+        .bind(id)
+        .execute(pool)
+        .await
+        .map(|_| ())
 }
 
 pub async fn delete_user(pool: &SqlitePool, id: &str) -> DbResult<()> {
-    sqlx::query("DELETE FROM users WHERE id = ?").bind(id).execute(pool).await.map(|_| ())
+    sqlx::query("DELETE FROM users WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await
+        .map(|_| ())
 }
 
 /// Users who are administrators through some group.
@@ -130,17 +171,28 @@ pub async fn groups(pool: &SqlitePool) -> DbResult<Vec<Group>> {
 }
 
 pub async fn group(pool: &SqlitePool, id: &str) -> DbResult<Option<GroupDetail>> {
-    let Some(group) = sqlx::query_as::<_, Group>("SELECT id, name, position FROM groups WHERE id = ?")
-        .bind(id)
-        .fetch_optional(pool)
-        .await?
+    let Some(group) =
+        sqlx::query_as::<_, Group>("SELECT id, name, position FROM groups WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?
     else {
         return Ok(None);
     };
-    let members = sqlx::query_scalar("SELECT user_id FROM group_members WHERE group_id = ?").bind(id).fetch_all(pool).await?;
+    let members = sqlx::query_scalar("SELECT user_id FROM group_members WHERE group_id = ?")
+        .bind(id)
+        .fetch_all(pool)
+        .await?;
     let permissions =
-        sqlx::query_scalar("SELECT permission FROM group_permissions WHERE group_id = ?").bind(id).fetch_all(pool).await?;
-    Ok(Some(GroupDetail { group, members, permissions }))
+        sqlx::query_scalar("SELECT permission FROM group_permissions WHERE group_id = ?")
+            .bind(id)
+            .fetch_all(pool)
+            .await?;
+    Ok(Some(GroupDetail {
+        group,
+        members,
+        permissions,
+    }))
 }
 
 #[derive(Deserialize, Default)]
@@ -177,7 +229,10 @@ pub async fn save_group(pool: &SqlitePool, id: Option<&str>, g: &GroupInput) -> 
     .bind(&g.name)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("DELETE FROM group_permissions WHERE group_id = ?").bind(&id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM group_permissions WHERE group_id = ?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
     for p in &g.permissions {
         sqlx::query("INSERT INTO group_permissions (group_id, permission) VALUES (?, ?)")
             .bind(&id)
@@ -186,7 +241,10 @@ pub async fn save_group(pool: &SqlitePool, id: Option<&str>, g: &GroupInput) -> 
             .await?;
     }
     // Everyone is everyone: that group has no explicit members.
-    sqlx::query("DELETE FROM group_members WHERE group_id = ?").bind(&id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM group_members WHERE group_id = ?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
     if id != EVERYONE {
         for u in &g.members {
             sqlx::query("INSERT OR IGNORE INTO group_members (group_id, user_id) SELECT ?, id FROM users WHERE id = ?")
@@ -201,7 +259,12 @@ pub async fn save_group(pool: &SqlitePool, id: Option<&str>, g: &GroupInput) -> 
 }
 
 pub async fn delete_group(pool: &SqlitePool, id: &str) -> DbResult<()> {
-    sqlx::query("DELETE FROM groups WHERE id = ? AND id <> ?").bind(id).bind(EVERYONE).execute(pool).await.map(|_| ())
+    sqlx::query("DELETE FROM groups WHERE id = ? AND id <> ?")
+        .bind(id)
+        .bind(EVERYONE)
+        .execute(pool)
+        .await
+        .map(|_| ())
 }
 
 pub async fn add_member(pool: &SqlitePool, group: &str, user: &str) -> DbResult<()> {
@@ -228,7 +291,11 @@ pub async fn create_first_admin(pool: &SqlitePool, name: &str, password: &str) -
     let gid = save_group(
         pool,
         None,
-        &GroupInput { name: "admins".into(), members: vec![uid.clone()], permissions: vec!["admin".into()] },
+        &GroupInput {
+            name: "admins".into(),
+            members: vec![uid.clone()],
+            permissions: vec!["admin".into()],
+        },
     )
     .await?;
     let _ = gid;

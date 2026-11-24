@@ -7,12 +7,18 @@ use super::util::{num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("tubearchivist", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("tubearchivist", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("tubearchivist", |c| Box::pin(stats(c)));
 }
 
 async fn get(c: &Ctx, path: &str) -> R<Value> {
-    c.json(c.get(path).header("Authorization", format!("Token {}", c.secret("apiKey")?))).await
+    c.json(
+        c.get(path)
+            .header("Authorization", format!("Token {}", c.secret("apiKey")?)),
+    )
+    .await
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
@@ -48,7 +54,13 @@ mod tests {
 
     #[test]
     fn maps() {
-        let s = map(&json!({ "pending": null }), &json!({ "doc_count": 1203 }), &json!({ "doc_count": 4 }), &json!({ "doc_count": 0 })).unwrap();
+        let s = map(
+            &json!({ "pending": null }),
+            &json!({ "doc_count": 1203 }),
+            &json!({ "doc_count": 4 }),
+            &json!({ "doc_count": 0 }),
+        )
+        .unwrap();
         assert_eq!(s[0].value, "0");
         assert_eq!(s[1].value, "1,203");
     }

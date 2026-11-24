@@ -20,28 +20,71 @@ pub fn register(r: &mut Registry) {
             .max_integrations(1)
             .size(4, 2)
             .refresh(60)
-            .opt(Opt::text("websiteId", "Website", "").help("The website's ID, name or domain in Umami. Leave it empty to see the list."))
+            .opt(
+                Opt::text("websiteId", "Website", "").help(
+                    "The website's ID, name or domain in Umami. Leave it empty to see the list.",
+                ),
+            )
             .opt(
                 Opt::select(
                     "timeFrame",
                     "Time frame",
                     "24h",
-                    &[("today", "Today"), ("24h", "Last 24 hours"), ("7d", "Last 7 days"), ("30d", "Last 30 days"), ("month", "This month"), ("lastMonth", "Last month")],
+                    &[
+                        ("today", "Today"),
+                        ("24h", "Last 24 hours"),
+                        ("7d", "Last 7 days"),
+                        ("30d", "Last 30 days"),
+                        ("month", "This month"),
+                        ("lastMonth", "Last month"),
+                    ],
                 )
                 .help("The time period to show visitor data for."),
             )
             .opt(
-                Opt::select("viewMode", "View", "chart", &[("chart", "Chart"), ("events", "Events chart"), ("topPages", "Top pages"), ("topReferrers", "Top referrers")])
-                    .help("What to show in the widget body."),
+                Opt::select(
+                    "viewMode",
+                    "View",
+                    "chart",
+                    &[
+                        ("chart", "Chart"),
+                        ("events", "Events chart"),
+                        ("topPages", "Top pages"),
+                        ("topReferrers", "Top referrers"),
+                    ],
+                )
+                .help("What to show in the widget body."),
             )
-            .opt(Opt::select("chartType", "Chart type", "bar", &[("bar", "Bar chart"), ("sparkline", "Sparkline")]).help("How the chart is drawn."))
             .opt(
-                Opt::select("chartStyle", "Chart style", "grouped", &[("grouped", "Side by side"), ("overlay", "Overlay (subset)")])
-                    .help("How an event sits beside visitors in the bar chart."),
+                Opt::select(
+                    "chartType",
+                    "Chart type",
+                    "bar",
+                    &[("bar", "Bar chart"), ("sparkline", "Sparkline")],
+                )
+                .help("How the chart is drawn."),
             )
-            .opt(Opt::text("eventName", "Event", "").help("In the chart view: also count this event."))
-            .opt(Opt::multi_text("eventNames", "Events").help("In the events chart view: the events to chart."))
-            .opt(Opt::number("topCount", "Items to show", 5.0, 1.0, 500.0).help("How many top pages or referrers to list (at most 500).")),
+            .opt(
+                Opt::select(
+                    "chartStyle",
+                    "Chart style",
+                    "grouped",
+                    &[("grouped", "Side by side"), ("overlay", "Overlay (subset)")],
+                )
+                .help("How an event sits beside visitors in the bar chart."),
+            )
+            .opt(
+                Opt::text("eventName", "Event", "")
+                    .help("In the chart view: also count this event."),
+            )
+            .opt(
+                Opt::multi_text("eventNames", "Events")
+                    .help("In the events chart view: the events to chart."),
+            )
+            .opt(
+                Opt::number("topCount", "Items to show", 5.0, 1.0, 500.0)
+                    .help("How many top pages or referrers to list (at most 500)."),
+            ),
     );
     r.data.insert("umami", |c| Box::pin(data(c)));
 }
@@ -56,5 +99,8 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         "topCount": c.opt_f64("topCount"),
     });
     let key = format!("umami:{args}");
-    to_value(super::thingport_librarystats::extra(&c, "widget", args, &key, Duration::from_secs(60)).await)
+    to_value(
+        super::thingport_librarystats::extra(&c, "widget", args, &key, Duration::from_secs(60))
+            .await,
+    )
 }

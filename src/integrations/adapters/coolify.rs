@@ -20,7 +20,9 @@ const PROJECT_DETAIL_TIMEOUT: Duration = Duration::from_secs(5);
 pub fn register(r: &mut Registry) {
     r.test.insert("coolify", |c| Box::pin(test(c)));
     r.version.insert("coolify", |c| Box::pin(version(c)));
-    r.extra.insert(("coolify", "instanceInfo"), |c, _| Box::pin(instance_info(c)));
+    r.extra.insert(("coolify", "instanceInfo"), |c, _| {
+        Box::pin(instance_info(c))
+    });
     r.stats.insert("coolify", |c| Box::pin(stats(c)));
 }
 
@@ -38,11 +40,16 @@ async fn test(c: Ctx) -> R<()> {
 }
 
 async fn version_text(c: &Ctx) -> R<String> {
-    Ok(c.text(auth(c, c.get("/api/v1/version"))?).await?.trim().to_string())
+    Ok(c.text(auth(c, c.get("/api/v1/version"))?)
+        .await?
+        .trim()
+        .to_string())
 }
 
 async fn version(c: Ctx) -> R<ServiceVersion> {
-    Ok(ServiceVersion { version: version_text(&c).await? })
+    Ok(ServiceVersion {
+        version: version_text(&c).await?,
+    })
 }
 
 /// Projects with their environments, four at a time. A project whose details fail keeps
@@ -82,7 +89,9 @@ struct EnvContext {
 }
 
 fn add_context(resource: &mut Value, envs: &HashMap<i64, EnvContext>) {
-    let ctx = resource["environment_id"].as_i64().and_then(|id| envs.get(&id));
+    let ctx = resource["environment_id"]
+        .as_i64()
+        .and_then(|id| envs.get(&id));
     if let (Some(ctx), Some(o)) = (ctx, resource.as_object_mut()) {
         o.insert("projectName".into(), ctx.project_name.clone());
         o.insert("projectUuid".into(), ctx.project_uuid.clone());
@@ -110,7 +119,11 @@ pub fn build_instance_info(
                         project_name: p["name"].clone(),
                         project_uuid: p["uuid"].clone(),
                         environment_name: e["name"].clone(),
-                        environment_uuid: if e["uuid"].is_string() { e["uuid"].clone() } else { Value::Null },
+                        environment_uuid: if e["uuid"].is_string() {
+                            e["uuid"].clone()
+                        } else {
+                            Value::Null
+                        },
                     },
                 );
             }
@@ -163,7 +176,11 @@ async fn instance_info(c: Ctx) -> R<Value> {
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let info = instance_info(c).await?;
     let n = |k: &str| thousands(info[k].as_array().map_or(0, Vec::len) as f64);
-    Ok(vec![stat("Applications", n("applications")), stat("Services", n("services")), stat("Servers", n("servers"))])
+    Ok(vec![
+        stat("Applications", n("applications")),
+        stat("Services", n("services")),
+        stat("Servers", n("servers")),
+    ])
 }
 
 #[cfg(test)]
@@ -187,7 +204,8 @@ mod tests {
             "uuid": "service-uuid-1", "name": "postgres", "status": "running:healthy", "environment_id": 1,
             "applications": [{ "uuid": "a", "name": "db" }, { "uuid": "b", "name": "web", "fqdn": "https://pg.example.com" }]
         })];
-        let servers = vec![json!({ "uuid": "server-uuid-1", "name": "Server 1", "is_reachable": true })];
+        let servers =
+            vec![json!({ "uuid": "server-uuid-1", "name": "Server 1", "is_reachable": true })];
         let info = build_instance_info("4.0.0".into(), apps, services, Some(projects), servers);
         assert_eq!(info["version"], "4.0.0");
         assert_eq!(info["applications"][0]["projectName"], "My Project");

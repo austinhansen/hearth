@@ -12,15 +12,21 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("prowlarr", |c| Box::pin(arr_test(c)));
-    r.version.insert("prowlarr", |c| Box::pin(arr_version(c, "/api/v1/system/status")));
+    r.version.insert("prowlarr", |c| {
+        Box::pin(arr_version(c, "/api/v1/system/status"))
+    });
     r.indexers.insert("prowlarr", |c| Box::pin(indexers(c)));
-    r.indexers_test_all.insert("prowlarr", |c| Box::pin(test_all(c)));
+    r.indexers_test_all
+        .insert("prowlarr", |c| Box::pin(test_all(c)));
     r.stats.insert("prowlarr", |c| Box::pin(stats(c)));
 }
 
 /// Indexers with a status entry are failing (Prowlarr lists only those it has disabled for a while).
 fn map(indexers: &[Value], statuses: &[Value]) -> Vec<Indexer> {
-    let failing: HashSet<i64> = statuses.iter().map(|s| num(&s["indexerId"]) as i64).collect();
+    let failing: HashSet<i64> = statuses
+        .iter()
+        .map(|s| num(&s["indexerId"]) as i64)
+        .collect();
     indexers
         .iter()
         .map(|i| {
@@ -37,13 +43,20 @@ fn map(indexers: &[Value], statuses: &[Value]) -> Vec<Indexer> {
 }
 
 async fn indexers(c: Ctx) -> R<Vec<Indexer>> {
-    let (list, status) =
-        tokio::try_join!(get_with_key(&c, "/api/v1/indexer", &[]), get_with_key(&c, "/api/v1/indexerstatus", &[]))?;
-    Ok(map(&expect_array(list, "indexers")?, &expect_array(status, "indexer statuses")?))
+    let (list, status) = tokio::try_join!(
+        get_with_key(&c, "/api/v1/indexer", &[]),
+        get_with_key(&c, "/api/v1/indexerstatus", &[])
+    )?;
+    Ok(map(
+        &expect_array(list, "indexers")?,
+        &expect_array(status, "indexer statuses")?,
+    ))
 }
 
 async fn test_all(c: Ctx) -> R<()> {
-    let req = c.request(Method::POST, "/api/v1/indexer/testall").header("X-Api-Key", c.secret("apiKey")?);
+    let req = c
+        .request(Method::POST, "/api/v1/indexer/testall")
+        .header("X-Api-Key", c.secret("apiKey")?);
     c.ok(req).await
 }
 
@@ -67,7 +80,10 @@ mod tests {
         let status = vec![json!({ "indexerId": 2, "disabledTill": "2026-01-01T00:00:00Z" })];
         let i = map(&list, &status);
         assert_eq!(i.len(), 3);
-        assert_eq!((i[0].id.as_str(), i[0].url.as_str(), i[0].status), ("1", "https://good.example/", Some(true)));
+        assert_eq!(
+            (i[0].id.as_str(), i[0].url.as_str(), i[0].status),
+            ("1", "https://good.example/", Some(true))
+        );
         assert_eq!((i[1].url.as_str(), i[1].status), ("", Some(false)));
         assert!(!i[2].enabled);
     }

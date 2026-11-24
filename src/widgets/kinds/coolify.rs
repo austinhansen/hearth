@@ -8,7 +8,9 @@ use futures::future::join_all;
 use serde_json::Value;
 
 use crate::integrations::{self, REGISTRY};
-use crate::widgets::{IntegrationRef, Opt, PerIntegration, Registry, WidgetCtx, WidgetDef, to_value};
+use crate::widgets::{
+    IntegrationRef, Opt, PerIntegration, Registry, WidgetCtx, WidgetDef, to_value,
+};
 
 pub fn register(r: &mut Registry) {
     r.add(
@@ -26,18 +28,43 @@ pub fn register(r: &mut Registry) {
 
 /// Run an integration's `extra` capability `name` on every attached integration at once,
 /// cached for `ttl`, in the same per-integration shape as `WidgetCtx::each`.
-pub async fn each_extra(c: &WidgetCtx, name: &'static str, args: Value, ttl: Duration) -> Vec<PerIntegration<Value>> {
+pub async fn each_extra(
+    c: &WidgetCtx,
+    name: &'static str,
+    args: Value,
+    ttl: Duration,
+) -> Vec<PerIntegration<Value>> {
     let futs = c.integrations.iter().map(|a| {
-        let r = IntegrationRef { id: a.id.clone(), name: a.name.clone(), kind: a.kind.clone(), interact: a.interact };
-        let fut = REGISTRY.extra.get(&(a.kind.as_str(), name)).map(|f| f(a.ctx.clone(), args.clone()));
+        let r = IntegrationRef {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            kind: a.kind.clone(),
+            interact: a.interact,
+        };
+        let fut = REGISTRY
+            .extra
+            .get(&(a.kind.as_str(), name))
+            .map(|f| f(a.ctx.clone(), args.clone()));
         let key = format!("{}:extra:{name}:{args}", a.id);
         async move {
             let Some(fut) = fut else {
-                return PerIntegration { integration: r, data: None, error: Some("This integration can't show this widget.".into()) };
+                return PerIntegration {
+                    integration: r,
+                    data: None,
+                    error: Some("This integration can't show this widget.".into()),
+                };
             };
             match integrations::cached(key, ttl, fut).await {
-                Ok(d) => PerIntegration { integration: r, data: Some(d), error: None },
-                Err(e) => PerIntegration { integration: r, data: None, error: Some(e.to_string()) },
+                Ok(d) => PerIntegration {
+                    integration: r,
+                    data: Some(d),
+                    error: None,
+                },
+                Err(e) => PerIntegration {
+                    integration: r,
+                    data: None,
+                    error: Some(e.to_string()),
+                },
             }
         }
     });

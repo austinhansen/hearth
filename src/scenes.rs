@@ -351,8 +351,15 @@ pub fn is_group(group: &str) -> bool {
 
 /// The scenes a random background picks from: one section, or all of them.
 fn pool(group: &str) -> Vec<&'static Scene> {
-    let all: Vec<_> = SCENES.iter().filter(|s| group.is_empty() || s.group == group).collect();
-    if all.is_empty() { SCENES.iter().collect() } else { all }
+    let all: Vec<_> = SCENES
+        .iter()
+        .filter(|s| group.is_empty() || s.group == group)
+        .collect();
+    if all.is_empty() {
+        SCENES.iter().collect()
+    } else {
+        all
+    }
 }
 
 /// The pool's order for one round, shuffled from the round number.
@@ -374,7 +381,9 @@ pub fn pick(group: &str, minutes: u32, now_ms: u64) -> &'static Scene {
     let pool = pool(group);
     let n = pool.len();
     if minutes == 0 {
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |d| d.as_nanos() as u64);
         return pool[(Rng::new(seed).next() * n as f64) as usize % n];
     }
     let slot = now_ms / (u64::from(minutes) * 60_000);
@@ -394,7 +403,9 @@ pub fn next_change(minutes: u32, now_ms: u64) -> Option<u64> {
 }
 
 pub fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 static RENDERED: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| {
@@ -451,7 +462,10 @@ fn svg_open(class: &str) -> String {
 fn vgrad(id: &str, stops: &[(f64, &str, f64)]) -> String {
     let mut s = format!("<linearGradient id=\"{id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">");
     for (o, c, a) in stops {
-        let _ = write!(s, "<stop offset=\"{o}\" stop-color=\"{c}\" stop-opacity=\"{a}\"/>");
+        let _ = write!(
+            s,
+            "<stop offset=\"{o}\" stop-color=\"{c}\" stop-opacity=\"{a}\"/>"
+        );
     }
     s.push_str("</linearGradient>");
     s
@@ -460,7 +474,10 @@ fn vgrad(id: &str, stops: &[(f64, &str, f64)]) -> String {
 fn rgrad(id: &str, stops: &[(f64, &str, f64)]) -> String {
     let mut s = format!("<radialGradient id=\"{id}\">");
     for (o, c, a) in stops {
-        let _ = write!(s, "<stop offset=\"{o}\" stop-color=\"{c}\" stop-opacity=\"{a}\"/>");
+        let _ = write!(
+            s,
+            "<stop offset=\"{o}\" stop-color=\"{c}\" stop-opacity=\"{a}\"/>"
+        );
     }
     s.push_str("</radialGradient>");
     s
@@ -511,7 +528,9 @@ fn fill_below(points: &[(f64, f64)]) -> String {
 }
 
 fn height_at(points: &[(f64, f64)], x: f64) -> f64 {
-    let i = points.partition_point(|p| p.0 < x).clamp(1, points.len() - 1);
+    let i = points
+        .partition_point(|p| p.0 < x)
+        .clamp(1, points.len() - 1);
     let (x0, y0) = points[i - 1];
     let (x1, y1) = points[i];
     y0 + (y1 - y0) * ((x - x0) / (x1 - x0)).clamp(0.0, 1.0)
@@ -528,14 +547,33 @@ fn pine(d: &mut String, rng: &mut Rng, x: f64, ground: f64, h: f64) {
         let f = t as f64 / tiers as f64;
         let y = top + h * 0.9 * f;
         let half = w * 0.5 * f;
-        let _ = write!(d, "L{:.1},{:.1}L{:.1},{:.1}", x + half, y, x + half * 0.45, y - h * 0.04);
+        let _ = write!(
+            d,
+            "L{:.1},{:.1}L{:.1},{:.1}",
+            x + half,
+            y,
+            x + half * 0.45,
+            y - h * 0.04
+        );
     }
-    let _ = write!(d, "L{:.1},{ground:.1}L{:.1},{ground:.1}", x + w * 0.06, x - w * 0.06);
+    let _ = write!(
+        d,
+        "L{:.1},{ground:.1}L{:.1},{ground:.1}",
+        x + w * 0.06,
+        x - w * 0.06
+    );
     for t in (1..=tiers).rev() {
         let f = t as f64 / tiers as f64;
         let y = top + h * 0.9 * f;
         let half = w * 0.5 * f;
-        let _ = write!(d, "L{:.1},{:.1}L{:.1},{:.1}", x - half * 0.45, y - h * 0.04, x - half, y);
+        let _ = write!(
+            d,
+            "L{:.1},{:.1}L{:.1},{:.1}",
+            x - half * 0.45,
+            y - h * 0.04,
+            x - half,
+            y
+        );
     }
     d.push('Z');
 }
@@ -558,9 +596,16 @@ fn stars(rng: &mut Rng, count: usize, max_y: f64) -> String {
     for _ in 0..count {
         let x = rng.range(0.0, W);
         let y = rng.range(0.0, max_y) * rng.range(0.4, 1.0); // denser near the top
-        let r = if rng.next() > 0.93 { rng.range(1.2, 1.9) } else { rng.range(0.35, 1.0) };
+        let r = if rng.next() > 0.93 {
+            rng.range(1.2, 1.9)
+        } else {
+            rng.range(0.35, 1.0)
+        };
         let o = rng.range(0.25, 0.95);
-        let _ = write!(s, "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"{r:.2}\" opacity=\"{o:.2}\"/>");
+        let _ = write!(
+            s,
+            "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"{r:.2}\" opacity=\"{o:.2}\"/>"
+        );
     }
     s.push_str("</g>");
     s
@@ -568,7 +613,10 @@ fn stars(rng: &mut Rng, count: usize, max_y: f64) -> String {
 
 /// A smooth rolling line (sum of sines), for waves and dunes.
 fn rolling(rng: &mut Rng, base: f64, waves: &[(f64, f64)]) -> Vec<(f64, f64)> {
-    let phases: Vec<f64> = waves.iter().map(|_| rng.range(0.0, std::f64::consts::TAU)).collect();
+    let phases: Vec<f64> = waves
+        .iter()
+        .map(|_| rng.range(0.0, std::f64::consts::TAU))
+        .collect();
     (0..=160)
         .map(|i| {
             let x = -20.0 + (W + 40.0) * i as f64 / 160.0;
@@ -609,12 +657,36 @@ fn dusk() -> String {
             (0.86, "#f8c99a", 1.0),
         ],
     ));
-    s.push_str(&rgrad("dk-sun", &[(0.0, "#fff4dc", 1.0), (0.7, "#ffd9a8", 1.0), (1.0, "#ffc38f", 1.0)]));
-    s.push_str(&rgrad("dk-glow", &[(0.0, "#ffcf9c", 0.75), (0.35, "#ff9d84", 0.32), (1.0, "#ff8a7a", 0.0)]));
-    s.push_str(&vgrad("dk-mist", &[(0.0, "#f6b89a", 0.0), (0.6, "#f2a998", 0.28), (1.0, "#f2a998", 0.0)]));
+    s.push_str(&rgrad(
+        "dk-sun",
+        &[
+            (0.0, "#fff4dc", 1.0),
+            (0.7, "#ffd9a8", 1.0),
+            (1.0, "#ffc38f", 1.0),
+        ],
+    ));
+    s.push_str(&rgrad(
+        "dk-glow",
+        &[
+            (0.0, "#ffcf9c", 0.75),
+            (0.35, "#ff9d84", 0.32),
+            (1.0, "#ff8a7a", 0.0),
+        ],
+    ));
+    s.push_str(&vgrad(
+        "dk-mist",
+        &[
+            (0.0, "#f6b89a", 0.0),
+            (0.6, "#f2a998", 0.28),
+            (1.0, "#f2a998", 0.0),
+        ],
+    ));
     s.push_str(&blur("dk-soft", 6.0));
     s.push_str("</defs>");
-    let _ = write!(s, "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#dk-sky)\"/>");
+    let _ = write!(
+        s,
+        "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#dk-sky)\"/>"
+    );
     s.push_str(&stars(&mut rng, 60, 300.0).replace("<g ", "<g opacity=\".55\" "));
     s.push_str("<circle cx=\"1060\" cy=\"640\" r=\"520\" fill=\"url(#dk-glow)\"/>");
     s.push_str("<circle cx=\"1060\" cy=\"618\" r=\"92\" fill=\"url(#dk-sun)\"/>");
@@ -644,7 +716,11 @@ fn dusk() -> String {
     ];
     for (i, (base, amp, rough, color, op)) in layers.into_iter().enumerate() {
         let pts = ridge_points(&mut rng, base, amp, rough, 7);
-        let _ = write!(s, "<path d=\"{}\" fill=\"{color}\" opacity=\"{op}\"/>", fill_below(&pts));
+        let _ = write!(
+            s,
+            "<path d=\"{}\" fill=\"{color}\" opacity=\"{op}\"/>",
+            fill_below(&pts)
+        );
         if i < 3 {
             let _ = write!(
                 s,
@@ -664,10 +740,18 @@ fn aurora() -> String {
     sky.push_str("<defs>");
     sky.push_str(&vgrad(
         "au-sky",
-        &[(0.0, "#02060f", 1.0), (0.45, "#081829", 1.0), (0.72, "#0e2c40", 1.0), (1.0, "#123a4c", 1.0)],
+        &[
+            (0.0, "#02060f", 1.0),
+            (0.45, "#081829", 1.0),
+            (0.72, "#0e2c40", 1.0),
+            (1.0, "#123a4c", 1.0),
+        ],
     ));
     sky.push_str("</defs>");
-    let _ = write!(sky, "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#au-sky)\"/>");
+    let _ = write!(
+        sky,
+        "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#au-sky)\"/>"
+    );
     sky.push_str(&stars(&mut rng, 170, 640.0));
     sky.push_str("</svg>");
 
@@ -676,11 +760,22 @@ fn aurora() -> String {
     curtains.push_str("<defs>");
     curtains.push_str(&vgrad(
         "au-c1",
-        &[(0.0, "#8a6cff", 0.0), (0.35, "#7d66ff", 0.35), (0.7, "#45e3a6", 0.75), (0.92, "#c4ffe6", 0.9), (1.0, "#c4ffe6", 0.0)],
+        &[
+            (0.0, "#8a6cff", 0.0),
+            (0.35, "#7d66ff", 0.35),
+            (0.7, "#45e3a6", 0.75),
+            (0.92, "#c4ffe6", 0.9),
+            (1.0, "#c4ffe6", 0.0),
+        ],
     ));
     curtains.push_str(&vgrad(
         "au-c2",
-        &[(0.0, "#3fd6c8", 0.0), (0.5, "#33d69c", 0.55), (0.9, "#a8ffd0", 0.8), (1.0, "#a8ffd0", 0.0)],
+        &[
+            (0.0, "#3fd6c8", 0.0),
+            (0.5, "#33d69c", 0.55),
+            (0.9, "#a8ffd0", 0.8),
+            (1.0, "#a8ffd0", 0.0),
+        ],
     ));
     curtains.push_str(&blur("au-soft", 16.0));
     curtains.push_str("</defs><g filter=\"url(#au-soft)\">");
@@ -689,17 +784,29 @@ fn aurora() -> String {
         ("au-c2", 400.0, 260.0, 70.0, 0.65),
         ("au-c1", 540.0, 220.0, 60.0, 0.45),
     ] {
-        let hem_line = rolling(&mut rng, hem, &[(sway, 1700.0), (sway * 0.35, 520.0), (14.0, 140.0)]);
+        let hem_line = rolling(
+            &mut rng,
+            hem,
+            &[(sway, 1700.0), (sway * 0.35, 520.0), (14.0, 140.0)],
+        );
         // the top edge follows the hem, raised and with its own ragged rays
         let mut d = String::new();
         for (i, (x, y)) in hem_line.iter().enumerate() {
-            let _ = write!(d, "{}{x:.1},{:.1}", if i == 0 { 'M' } else { 'L' }, y - height - rng.range(0.0, 60.0));
+            let _ = write!(
+                d,
+                "{}{x:.1},{:.1}",
+                if i == 0 { 'M' } else { 'L' },
+                y - height - rng.range(0.0, 60.0)
+            );
         }
         for (x, y) in hem_line.iter().rev() {
             let _ = write!(d, "L{x:.1},{y:.1}");
         }
         d.push('Z');
-        let _ = write!(curtains, "<path d=\"{d}\" fill=\"url(#{grad})\" opacity=\"{op}\"/>");
+        let _ = write!(
+            curtains,
+            "<path d=\"{d}\" fill=\"url(#{grad})\" opacity=\"{op}\"/>"
+        );
     }
     curtains.push_str("</g></svg>");
     // the same curtains, flipped and dimmed, as a reflection in the lake
@@ -711,13 +818,31 @@ fn aurora() -> String {
 
     let mut land = svg_open("layer");
     land.push_str("<defs>");
-    land.push_str(&vgrad("au-lake", &[(0.0, "#0b2433", 0.0), (0.3, "#06151f", 0.45), (1.0, "#02080d", 0.95)]));
+    land.push_str(&vgrad(
+        "au-lake",
+        &[
+            (0.0, "#0b2433", 0.0),
+            (0.3, "#06151f", 0.45),
+            (1.0, "#02080d", 0.95),
+        ],
+    ));
     land.push_str("</defs>");
     let far = ridge_points(&mut rng, 690.0, 70.0, 0.55, 7);
     let _ = write!(land, "<path d=\"{}\" fill=\"#0a1b29\"/>", fill_below(&far));
-    let _ = write!(land, "<path d=\"{}\" fill=\"#061019\"/>", forest(&mut rng, 760.0, 26.0, (30.0, 70.0), 15.0));
-    let _ = write!(land, "<rect y=\"800\" width=\"{W}\" height=\"200\" fill=\"url(#au-lake)\"/>");
-    let _ = write!(land, "<path d=\"{}\" fill=\"#02070c\"/>", forest(&mut rng, 900.0, 34.0, (60.0, 140.0), 22.0));
+    let _ = write!(
+        land,
+        "<path d=\"{}\" fill=\"#061019\"/>",
+        forest(&mut rng, 760.0, 26.0, (30.0, 70.0), 15.0)
+    );
+    let _ = write!(
+        land,
+        "<rect y=\"800\" width=\"{W}\" height=\"200\" fill=\"url(#au-lake)\"/>"
+    );
+    let _ = write!(
+        land,
+        "<path d=\"{}\" fill=\"#02070c\"/>",
+        forest(&mut rng, 900.0, 34.0, (60.0, 140.0), 22.0)
+    );
     land.push_str("</svg>");
 
     format!(
@@ -733,28 +858,67 @@ fn tide() -> String {
     s.push_str("<defs>");
     s.push_str(&vgrad(
         "td-sky",
-        &[(0.0, "#061426", 1.0), (0.3, "#0f2d4a", 1.0), (0.52, "#2b5c7a", 1.0), (0.58, "#5d8ca4", 1.0)],
+        &[
+            (0.0, "#061426", 1.0),
+            (0.3, "#0f2d4a", 1.0),
+            (0.52, "#2b5c7a", 1.0),
+            (0.58, "#5d8ca4", 1.0),
+        ],
     ));
-    s.push_str(&rgrad("td-halo", &[(0.0, "#f6eedb", 0.55), (0.3, "#cfe2ea", 0.18), (1.0, "#cfe2ea", 0.0)]));
-    s.push_str(&vgrad("td-path", &[(0.0, "#f3ead3", 0.7), (1.0, "#f3ead3", 0.0)]));
+    s.push_str(&rgrad(
+        "td-halo",
+        &[
+            (0.0, "#f6eedb", 0.55),
+            (0.3, "#cfe2ea", 0.18),
+            (1.0, "#cfe2ea", 0.0),
+        ],
+    ));
+    s.push_str(&vgrad(
+        "td-path",
+        &[(0.0, "#f3ead3", 0.7), (1.0, "#f3ead3", 0.0)],
+    ));
     s.push_str(&blur("td-soft", 3.0));
     s.push_str("</defs>");
-    let _ = write!(s, "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#td-sky)\"/>");
+    let _ = write!(
+        s,
+        "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#td-sky)\"/>"
+    );
     s.push_str(&stars(&mut rng, 90, 420.0));
     s.push_str("<circle cx=\"1180\" cy=\"250\" r=\"260\" fill=\"url(#td-halo)\"/>");
     s.push_str("<circle cx=\"1180\" cy=\"250\" r=\"44\" fill=\"#f5eedc\"/>");
     // a far headland
     let head = ridge_points(&mut rng, 572.0, 30.0, 0.5, 6);
-    let head: Vec<_> = head.into_iter().map(|(x, y)| (x, if x < 520.0 { y - (520.0 - x) * 0.08 } else { 590.0 })).collect();
+    let head: Vec<_> = head
+        .into_iter()
+        .map(|(x, y)| {
+            (
+                x,
+                if x < 520.0 {
+                    y - (520.0 - x) * 0.08
+                } else {
+                    590.0
+                },
+            )
+        })
+        .collect();
     let _ = write!(s, "<path d=\"{}\" fill=\"#173a52\"/>", fill_below(&head));
-    let _ = write!(s, "<rect y=\"584\" width=\"{W}\" height=\"416\" fill=\"#1d4a66\"/>");
+    let _ = write!(
+        s,
+        "<rect y=\"584\" width=\"{W}\" height=\"416\" fill=\"#1d4a66\"/>"
+    );
     // the moon's path on the water
     s.push_str("<g filter=\"url(#td-soft)\" fill=\"url(#td-path)\">");
     let mut y = 592.0;
     while y < 900.0 {
         let w = rng.range(20.0, 70.0) * (1.0 + (y - 590.0) / 160.0);
         let x = 1180.0 + rng.range(-30.0, 30.0) * (y - 560.0) / 120.0;
-        let _ = write!(s, "<rect x=\"{:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{:.1}\" rx=\"2\" opacity=\"{:.2}\"/>", x - w / 2.0, rng.range(1.5, 3.5), (1.0 - (y - 590.0) / 340.0).max(0.1));
+        let _ = write!(
+            s,
+            "<rect x=\"{:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{:.1}\" rx=\"2\" opacity=\"{:.2}\"/>",
+            x - w / 2.0,
+            rng.range(1.5, 3.5),
+            (1.0 - (y - 590.0) / 340.0).max(0.1)
+        );
         y += rng.range(5.0, 12.0);
     }
     s.push_str("</g>");
@@ -766,7 +930,11 @@ fn tide() -> String {
         (940.0, "#061a2b", 28.0),
     ];
     for (base, color, amp) in swells {
-        let pts = rolling(&mut rng, base, &[(amp, 900.0), (amp * 0.5, 260.0), (amp * 0.15, 70.0)]);
+        let pts = rolling(
+            &mut rng,
+            base,
+            &[(amp, 900.0), (amp * 0.5, 260.0), (amp * 0.15, 70.0)],
+        );
         let _ = write!(s, "<path d=\"{}\" fill=\"{color}\"/>", fill_below(&pts));
         let crest: Vec<_> = pts.iter().map(|(x, y)| (*x, y + 1.0)).collect();
         let _ = write!(
@@ -787,18 +955,45 @@ fn grove() -> String {
     s.push_str("<defs>");
     s.push_str(&vgrad(
         "gr-sky",
-        &[(0.0, "#10241f", 1.0), (0.35, "#2a4a3f", 1.0), (0.62, "#6f8f7a", 1.0), (0.8, "#94ae95", 1.0)],
+        &[
+            (0.0, "#10241f", 1.0),
+            (0.35, "#2a4a3f", 1.0),
+            (0.62, "#6f8f7a", 1.0),
+            (0.8, "#94ae95", 1.0),
+        ],
     ));
-    s.push_str(&rgrad("gr-sun", &[(0.0, "#fbefc4", 0.85), (0.25, "#f2df9c", 0.35), (1.0, "#e6d38c", 0.0)]));
-    s.push_str(&vgrad("gr-mist", &[(0.0, "#c9dac4", 0.0), (0.55, "#c9dac4", 0.38), (1.0, "#c9dac4", 0.0)]));
+    s.push_str(&rgrad(
+        "gr-sun",
+        &[
+            (0.0, "#fbefc4", 0.85),
+            (0.25, "#f2df9c", 0.35),
+            (1.0, "#e6d38c", 0.0),
+        ],
+    ));
+    s.push_str(&vgrad(
+        "gr-mist",
+        &[
+            (0.0, "#c9dac4", 0.0),
+            (0.55, "#c9dac4", 0.38),
+            (1.0, "#c9dac4", 0.0),
+        ],
+    ));
     s.push_str("</defs>");
-    let _ = write!(s, "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#gr-sky)\"/>");
+    let _ = write!(
+        s,
+        "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#gr-sky)\"/>"
+    );
     s.push_str("<circle cx=\"380\" cy=\"330\" r=\"420\" fill=\"url(#gr-sun)\"/>");
     // sunbeams through the canopy
     s.push_str("<g fill=\"#f6e7b0\" opacity=\".07\">");
     for i in 0..6 {
         let a = 380.0 + i as f64 * 120.0;
-        let _ = write!(s, "<path d=\"M380,330L{:.0},{H}L{:.0},{H}Z\"/>", a, a + 60.0);
+        let _ = write!(
+            s,
+            "<path d=\"M380,330L{:.0},{H}L{:.0},{H}Z\"/>",
+            a,
+            a + 60.0
+        );
     }
     s.push_str("</g>");
     let ranks = [
@@ -809,7 +1004,11 @@ fn grove() -> String {
         (910.0, "#0c1c17", (140.0, 280.0), 52.0),
     ];
     for (i, (base, color, h, spacing)) in ranks.into_iter().enumerate() {
-        let _ = write!(s, "<path d=\"{}\" fill=\"{color}\"/>", forest(&mut rng, base, 28.0, h, spacing));
+        let _ = write!(
+            s,
+            "<path d=\"{}\" fill=\"{color}\"/>",
+            forest(&mut rng, base, 28.0, h, spacing)
+        );
         if i < 4 {
             let _ = write!(
                 s,
@@ -842,12 +1041,20 @@ fn ember() -> String {
         "<mask id=\"em-crescent\"><rect width=\"1600\" height=\"1000\" fill=\"#fff\"/>\
          <circle cx=\"1262\" cy=\"182\" r=\"58\" fill=\"#000\"/></mask>",
     );
-    s.push_str(&rgrad("em-moonglow", &[(0.0, "#ffd9b0", 0.35), (1.0, "#ffd9b0", 0.0)]));
+    s.push_str(&rgrad(
+        "em-moonglow",
+        &[(0.0, "#ffd9b0", 0.35), (1.0, "#ffd9b0", 0.0)],
+    ));
     s.push_str("</defs>");
-    let _ = write!(s, "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#em-sky)\"/>");
+    let _ = write!(
+        s,
+        "<rect width=\"{W}\" height=\"{H}\" fill=\"url(#em-sky)\"/>"
+    );
     s.push_str(&stars(&mut rng, 110, 480.0));
     s.push_str("<circle cx=\"1240\" cy=\"200\" r=\"180\" fill=\"url(#em-moonglow)\"/>");
-    s.push_str("<circle cx=\"1240\" cy=\"200\" r=\"60\" fill=\"#ffe7c8\" mask=\"url(#em-crescent)\"/>");
+    s.push_str(
+        "<circle cx=\"1240\" cy=\"200\" r=\"60\" fill=\"#ffe7c8\" mask=\"url(#em-crescent)\"/>",
+    );
     let dunes = [
         (790.0, "#5a1a22", 30.0, 1500.0),
         (830.0, "#3e121b", 44.0, 1100.0),
@@ -905,7 +1112,11 @@ mod tests {
         for scene in SCENES.iter().filter(|s| s.image.is_some()) {
             let image = scene.image.unwrap();
             assert!(wallpapers.join(image).is_file(), "{} is missing", scene.id);
-            assert!(markup(scene.id).contains(image), "{} has no image markup", scene.id);
+            assert!(
+                markup(scene.id).contains(image),
+                "{} has no image markup",
+                scene.id
+            );
         }
     }
 
@@ -921,12 +1132,22 @@ mod tests {
         let hour = 60 * 60_000;
         for group in ["", "Vector", "Paintings"] {
             let n = pool(group).len();
-            let picks: Vec<&str> = (0..n as u64 * 6).map(|slot| pick(group, 60, slot * hour + 5).id).collect();
+            let picks: Vec<&str> = (0..n as u64 * 6)
+                .map(|slot| pick(group, 60, slot * hour + 5).id)
+                .collect();
             assert!(picks.windows(2).all(|w| w[0] != w[1]), "{group:?} repeats");
             for round in picks.chunks(n) {
-                assert_eq!(round.iter().collect::<std::collections::HashSet<_>>().len(), n, "{group:?} skips a scene");
+                assert_eq!(
+                    round.iter().collect::<std::collections::HashSet<_>>().len(),
+                    n,
+                    "{group:?} skips a scene"
+                );
             }
-            assert!(picks.iter().all(|id| group.is_empty() || get(id).unwrap().group == group));
+            assert!(
+                picks
+                    .iter()
+                    .all(|id| group.is_empty() || get(id).unwrap().group == group)
+            );
         }
         // The same slot gives the same scene; the change comes at the slot's end.
         assert_eq!(pick("", 15, 1_000).id, pick("", 15, 899_999).id);

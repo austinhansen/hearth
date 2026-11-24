@@ -21,13 +21,19 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::text("displayName", "Display name", ""))
             .opt(Opt::text("automationId", "Automation ID", "").help("For example automation.morning. While editing, the widget lists the automations you can pick.")),
     );
-    r.data.insert("smartHome-executeAutomation", |c| Box::pin(data(c)));
-    r.actions.insert("smartHome-executeAutomation", |c, p| Box::pin(action(c, p)));
+    r.data
+        .insert("smartHome-executeAutomation", |c| Box::pin(data(c)));
+    r.actions
+        .insert("smartHome-executeAutomation", |c, p| Box::pin(action(c, p)));
 }
 
 /// No service call: just whether this viewer may run the automation.
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    let list: Vec<Value> = c.integrations.iter().map(|a| json!({ "id": a.id, "name": a.name, "interact": a.interact })).collect();
+    let list: Vec<Value> = c
+        .integrations
+        .iter()
+        .map(|a| json!({ "id": a.id, "name": a.name, "interact": a.interact }))
+        .collect();
     Ok(json!({ "integrations": list }))
 }
 
@@ -38,14 +44,25 @@ pub fn valid_automation_id(id: &str) -> bool {
 
 async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
     if p["op"] == "catalog" {
-        let a = c.integrations.first().ok_or("Choose an integration in this item's settings.")?;
-        return extra(&a.ctx, "catalog", Value::Null).await.map_err(|e| e.to_string());
+        let a = c
+            .integrations
+            .first()
+            .ok_or("Choose an integration in this item's settings.")?;
+        return extra(&a.ctx, "catalog", Value::Null)
+            .await
+            .map_err(|e| e.to_string());
     }
     let id = c.opt_str("automationId").trim().to_string();
     if !valid_automation_id(&id) {
         return Err("Expected an automation ID such as automation.morning.".into());
     }
-    run_action(&c, p["integrationId"].as_str(), &id, json!({ "type": "trigger" })).await?;
+    run_action(
+        &c,
+        p["integrationId"].as_str(),
+        &id,
+        json!({ "type": "trigger" }),
+    )
+    .await?;
     Ok(json!({ "ok": true }))
 }
 

@@ -18,8 +18,16 @@ pub fn register(r: &mut Registry) {
             .refresh(300)
             .opt(Opt::switch("showTitle", "Show title", true))
             .opt(Opt::switch("showRing", "Show update ring", true))
-            .opt(Opt::select("layout", "Layout", "horizontal", &[("horizontal", "Horizontal"), ("vertical", "Vertical")]))
-            .opt(Opt::switch("showUpdateList", "Show container update list", false).help("Lists each watched container that has an image update.")),
+            .opt(Opt::select(
+                "layout",
+                "Layout",
+                "horizontal",
+                &[("horizontal", "Horizontal"), ("vertical", "Vertical")],
+            ))
+            .opt(
+                Opt::switch("showUpdateList", "Show container update list", false)
+                    .help("Lists each watched container that has an image update."),
+            ),
     );
     r.data.insert("wud", |c| Box::pin(data(c)));
 }

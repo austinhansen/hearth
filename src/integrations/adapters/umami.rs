@@ -18,9 +18,13 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("umami", |c| Box::pin(test(c)));
     r.stats.insert("umami", |c| Box::pin(stats(c)));
-    r.extra.insert(("umami", "websites"), |c, _| Box::pin(async move { Ok(json!(websites(&c, &auth(&c).await?).await?)) }));
-    r.extra.insert(("umami", "widget"), |c, a| Box::pin(widget(c, a)));
-    r.extra.insert(("umami", "eventNames"), |c, a| Box::pin(event_names(c, a)));
+    r.extra.insert(("umami", "websites"), |c, _| {
+        Box::pin(async move { Ok(json!(websites(&c, &auth(&c).await?).await?)) })
+    });
+    r.extra
+        .insert(("umami", "widget"), |c, a| Box::pin(widget(c, a)));
+    r.extra
+        .insert(("umami", "eventNames"), |c, a| Box::pin(event_names(c, a)));
 }
 
 // Umami event type for custom events (1 = page view, 2 = custom event).
@@ -39,10 +43,15 @@ async fn auth(c: &Ctx) -> R<HeaderMap> {
     } else {
         let body = json!({ "username": c.secret("username")?, "password": c.secret("password")? });
         let v: Value = c.json(c.post("/auth/login").json(&body)).await?;
-        let token = v["token"].as_str().ok_or_else(|| Error::Parse("no token in the login answer".into()))?;
+        let token = v["token"]
+            .as_str()
+            .ok_or_else(|| Error::Parse("no token in the login answer".into()))?;
         ("authorization", format!("Bearer {token}"))
     };
-    h.insert(HeaderName::from_static(name), HeaderValue::from_str(&value).map_err(|_| Error::Unauthorized)?);
+    h.insert(
+        HeaderName::from_static(name),
+        HeaderValue::from_str(&value).map_err(|_| Error::Unauthorized)?,
+    );
     Ok(h)
 }
 
@@ -87,7 +96,12 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
 /// current period. Uses the server's local time zone, as Homarr does.
 pub fn time_range<Tz: TimeZone>(frame: &str, now: DateTime<Tz>) -> (i64, i64, &'static str) {
     let tz = now.timezone();
-    let day_start = |d: chrono::NaiveDate| tz.from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap()).earliest().map(|t| t.timestamp_millis()).unwrap_or(0);
+    let day_start = |d: chrono::NaiveDate| {
+        tz.from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap())
+            .earliest()
+            .map(|t| t.timestamp_millis())
+            .unwrap_or(0)
+    };
     let today = now.date_naive();
     let end_of_today = day_start(today + Duration::days(1)) - 1;
     match frame {
@@ -96,25 +110,43 @@ pub fn time_range<Tz: TimeZone>(frame: &str, now: DateTime<Tz>) -> (i64, i64, &'
         "30d" => (day_start(today - Duration::days(30)), end_of_today, "day"),
         "month" | "lastMonth" => {
             let first = today.with_day0(0).unwrap();
-            let (start, end) = if frame == "month" { (first, first + Months::new(1)) } else { (first - Months::new(1), first) };
+            let (start, end) = if frame == "month" {
+                (first, first + Months::new(1))
+            } else {
+                (first - Months::new(1), first)
+            };
             (day_start(start), day_start(end) - 1, "day")
         }
         _ => {
-            let hour = now.with_minute(0).and_then(|t| t.with_second(0)).and_then(|t| t.with_nanosecond(0)).unwrap();
-            ((hour.clone() - Duration::hours(24)).timestamp_millis(), (hour + Duration::hours(1)).timestamp_millis() - 1, "hour")
+            let hour = now
+                .with_minute(0)
+                .and_then(|t| t.with_second(0))
+                .and_then(|t| t.with_nanosecond(0))
+                .unwrap();
+            (
+                (hour.clone() - Duration::hours(24)).timestamp_millis(),
+                (hour + Duration::hours(1)).timestamp_millis() - 1,
+                "hour",
+            )
         }
     }
 }
 
-
 /// Self-hosted Umami sends "YYYY-MM-DD HH:MM:SS" (UTC); Umami Cloud sends ISO 8601.
 pub fn parse_date(s: &str) -> Option<i64> {
     if s.contains('T') {
-        DateTime::parse_from_rfc3339(s).map(|d| d.timestamp_millis()).ok().or_else(|| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f").ok().map(|n| n.and_utc().timestamp_millis())
-        })
+        DateTime::parse_from_rfc3339(s)
+            .map(|d| d.timestamp_millis())
+            .ok()
+            .or_else(|| {
+                chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f")
+                    .ok()
+                    .map(|n| n.and_utc().timestamp_millis())
+            })
     } else {
-        chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").ok().map(|n| n.and_utc().timestamp_millis())
+        chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
+            .ok()
+            .map(|n| n.and_utc().timestamp_millis())
     }
 }
 
@@ -140,8 +172,19 @@ pub fn map_metrics(v: &Value) -> Vec<Value> {
 }
 
 /// Metrics never fail the widget: an error reads as no data, as in Homarr.
-async fn metrics(c: &Ctx, h: &HeaderMap, site: &str, range: (i64, i64), kind: &str, limit: Option<usize>) -> Vec<Value> {
-    let mut q = vec![("startAt", range.0.to_string()), ("endAt", range.1.to_string()), ("type", kind.to_string())];
+async fn metrics(
+    c: &Ctx,
+    h: &HeaderMap,
+    site: &str,
+    range: (i64, i64),
+    kind: &str,
+    limit: Option<usize>,
+) -> Vec<Value> {
+    let mut q = vec![
+        ("startAt", range.0.to_string()),
+        ("endAt", range.1.to_string()),
+        ("type", kind.to_string()),
+    ];
     if let Some(l) = limit {
         q.push(("limit", l.to_string()));
     }
@@ -156,12 +199,25 @@ async fn event_names(c: Ctx, args: Value) -> R<Value> {
     let site = args["websiteId"].as_str().unwrap_or_default().to_string();
     let h = auth(&c).await?;
     let now = Utc::now().timestamp_millis();
-    let m = metrics(&c, &h, &site, (now - 30 * 86_400_000, now), "event", Some(EVENT_NAME_LIMIT)).await;
+    let m = metrics(
+        &c,
+        &h,
+        &site,
+        (now - 30 * 86_400_000, now),
+        "event",
+        Some(EVENT_NAME_LIMIT),
+    )
+    .await;
     Ok(json!(names_from_metrics(&m)))
 }
 
 pub fn names_from_metrics(m: &[Value]) -> Vec<String> {
-    let mut names: Vec<String> = m.iter().filter_map(|x| x["x"].as_str()).filter(|s| !s.is_empty()).map(String::from).collect();
+    let mut names: Vec<String> = m
+        .iter()
+        .filter_map(|x| x["x"].as_str())
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect();
     names.sort();
     names.dedup();
     names
@@ -178,7 +234,11 @@ pub fn classify_events(v: &Value) -> EventPage {
     let rows = data_array(v);
     match rows.first() {
         None => EventPage::Records(rows),
-        Some(f) if f.get("x").is_some() && f.get("y").is_some() => EventPage::Buckets(rows.iter().map(|p| json!({ "x": text(&p["x"]), "y": num(&p["y"]) })).collect()),
+        Some(f) if f.get("x").is_some() && f.get("y").is_some() => EventPage::Buckets(
+            rows.iter()
+                .map(|p| json!({ "x": text(&p["x"]), "y": num(&p["y"]) }))
+                .collect(),
+        ),
         Some(f) if f.get("createdAt").is_some() => EventPage::Records(rows),
         _ => EventPage::Unknown,
     }
@@ -186,7 +246,9 @@ pub fn classify_events(v: &Value) -> EventPage {
 
 pub fn count_records(rows: &[Value], event: &str, unit: &str, buckets: &mut BTreeMap<String, f64>) {
     for r in rows {
-        if r["eventType"].as_i64() != Some(CUSTOM_EVENT_TYPE) || r["eventName"].as_str() != Some(event) {
+        if r["eventType"].as_i64() != Some(CUSTOM_EVENT_TYPE)
+            || r["eventName"].as_str() != Some(event)
+        {
             continue;
         }
         if let Some(b) = r["createdAt"].as_str().and_then(|s| bucket(s, unit)) {
@@ -196,7 +258,14 @@ pub fn count_records(rows: &[Value], event: &str, unit: &str, buckets: &mut BTre
 }
 
 /// An event's count per bucket, paging through raw records when the instance doesn't aggregate.
-async fn event_series(c: &Ctx, h: &HeaderMap, site: &str, range: (i64, i64), unit: &str, event: &str) -> Option<Vec<Value>> {
+async fn event_series(
+    c: &Ctx,
+    h: &HeaderMap,
+    site: &str,
+    range: (i64, i64),
+    unit: &str,
+    event: &str,
+) -> Option<Vec<Value>> {
     let mut buckets = BTreeMap::new();
     let mut previous_first: Option<String> = None;
     for page in 1.. {
@@ -210,16 +279,26 @@ async fn event_series(c: &Ctx, h: &HeaderMap, site: &str, range: (i64, i64), uni
             ("page", page.to_string()),
             ("pageSize", EVENT_PAGE_SIZE.to_string()),
         ];
-        let v = get(c, h, &format!("/websites/{site}/events"), &q).await.ok()?;
+        let v = get(c, h, &format!("/websites/{site}/events"), &q)
+            .await
+            .ok()?;
         match classify_events(&v) {
-            EventPage::Buckets(points) => return if points.is_empty() { None } else { Some(points) },
+            EventPage::Buckets(points) => {
+                return if points.is_empty() {
+                    None
+                } else {
+                    Some(points)
+                };
+            }
             EventPage::Unknown => return None,
             EventPage::Records(rows) => {
                 if rows.is_empty() || page > EVENT_PAGE_MAX {
                     break;
                 }
                 let first = rows[0]["id"].as_str().map(String::from).or_else(|| {
-                    rows[0]["createdAt"].as_str().map(|t| format!("{}@{t}", text(&rows[0]["sessionId"])))
+                    rows[0]["createdAt"]
+                        .as_str()
+                        .map(|t| format!("{}@{t}", text(&rows[0]["sessionId"])))
                 });
                 // Some instances ignore paging and send the first page again.
                 if page > 1 && first.is_some() && first == previous_first {
@@ -236,16 +315,30 @@ async fn event_series(c: &Ctx, h: &HeaderMap, site: &str, range: (i64, i64), uni
     if buckets.is_empty() {
         return None;
     }
-    Some(buckets.into_iter().map(|(x, y)| json!({ "x": x, "y": y })).collect())
+    Some(
+        buckets
+            .into_iter()
+            .map(|(x, y)| json!({ "x": x, "y": y }))
+            .collect(),
+    )
 }
 
 // --- the widget's data -----------------------------------------------------------------------
 
 /// The stats header and chart: totals and per-bucket visitors (and one event's counts).
-pub fn visitor_stats(website: &Value, frame: &str, stats: &Value, pageviews: &Value, event: Option<(&str, &[Value], Option<&[Value]>)>) -> Value {
+pub fn visitor_stats(
+    website: &Value,
+    frame: &str,
+    stats: &Value,
+    pageviews: &Value,
+    event: Option<(&str, &[Value], Option<&[Value]>)>,
+) -> Value {
     let visits = num(&stats["visits"]);
-    let event_counts: Option<BTreeMap<i64, f64>> =
-        event.and_then(|(_, _, s)| s).map(|s| s.iter().filter_map(|p| Some((parse_date(p["x"].as_str()?)?, num(&p["y"])))).collect());
+    let event_counts: Option<BTreeMap<i64, f64>> = event.and_then(|(_, _, s)| s).map(|s| {
+        s.iter()
+            .filter_map(|p| Some((parse_date(p["x"].as_str()?)?, num(&p["y"]))))
+            .collect()
+    });
     let has_series = event.is_some_and(|(_, _, s)| s.is_some());
     let points: Vec<Value> = pageviews["sessions"]
         .as_array()
@@ -255,13 +348,20 @@ pub fn visitor_stats(website: &Value, frame: &str, stats: &Value, pageviews: &Va
             let x = text(&p["x"]);
             let mut o = json!({ "timestamp": x, "visitors": num(&p["y"]) });
             if has_series {
-                let n = parse_date(&x).and_then(|t| event_counts.as_ref()?.get(&t).copied()).unwrap_or(0.0);
+                let n = parse_date(&x)
+                    .and_then(|t| event_counts.as_ref()?.get(&t).copied())
+                    .unwrap_or(0.0);
                 o["events"] = json!(n);
             }
             o
         })
         .collect();
-    let event_count = event.map(|(name, m, _)| m.iter().find(|i| i["x"] == name).map(|i| num(&i["y"])).unwrap_or(0.0));
+    let event_count = event.map(|(name, m, _)| {
+        m.iter()
+            .find(|i| i["x"] == name)
+            .map(|i| num(&i["y"]))
+            .unwrap_or(0.0)
+    });
     json!({
         "domain": website["domain"],
         "websiteName": website["name"],
@@ -282,7 +382,9 @@ pub fn find_website<'a>(sites: &'a [Value], wanted: &str) -> Option<&'a Value> {
     let w = wanted.trim();
     sites.iter().find(|s| s["id"] == w).or_else(|| {
         let l = w.to_lowercase();
-        sites.iter().find(|s| text(&s["name"]).to_lowercase() == l || text(&s["domain"]).to_lowercase() == l)
+        sites.iter().find(|s| {
+            text(&s["name"]).to_lowercase() == l || text(&s["domain"]).to_lowercase() == l
+        })
     })
 }
 
@@ -297,11 +399,25 @@ async fn widget(c: Ctx, args: Value) -> R<Value> {
         return Ok(json!({ "websites": sites, "unknownWebsite": !wanted.trim().is_empty() }));
     };
     let id = text(&site["id"]);
-    let frame = args["timeFrame"].as_str().filter(|f| TIME_FRAMES.contains(f)).unwrap_or("24h");
+    let frame = args["timeFrame"]
+        .as_str()
+        .filter(|f| TIME_FRAMES.contains(f))
+        .unwrap_or("24h");
     let view = args["viewMode"].as_str().unwrap_or("chart");
-    let event = args["eventName"].as_str().map(str::trim).filter(|s| !s.is_empty() && view == "chart");
+    let event = args["eventName"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && view == "chart");
     let event_list: Vec<String> = if view == "events" {
-        let mut v: Vec<String> = args["eventNames"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
+        let mut v: Vec<String> = args["eventNames"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
         v.sort();
         v.dedup();
         v
@@ -314,8 +430,16 @@ async fn widget(c: Ctx, args: Value) -> R<Value> {
     let range = (start, end);
 
     let range_q = [("startAt", start.to_string()), ("endAt", end.to_string())];
-    let pv_q = [("startAt", start.to_string()), ("endAt", end.to_string()), ("unit", unit.to_string()), ("timezone", "UTC".to_string())];
-    let (stats_path, pageviews_path) = (format!("/websites/{id}/stats"), format!("/websites/{id}/pageviews"));
+    let pv_q = [
+        ("startAt", start.to_string()),
+        ("endAt", end.to_string()),
+        ("unit", unit.to_string()),
+        ("timezone", "UTC".to_string()),
+    ];
+    let (stats_path, pageviews_path) = (
+        format!("/websites/{id}/stats"),
+        format!("/websites/{id}/pageviews"),
+    );
     let (stats, pageviews, event_metrics, event_one, active, pages, referrers) = tokio::join!(
         get(&c, &h, &stats_path, &range_q),
         get(&c, &h, &pageviews_path, &pv_q),
@@ -331,23 +455,47 @@ async fn widget(c: Ctx, args: Value) -> R<Value> {
                 None => None,
             }
         },
-        async { get(&c, &h, &format!("/websites/{id}/active"), &[]).await.map(|v| num(&v["visitors"])).unwrap_or(0.0) },
         async {
-            if tops || view == "topPages" { Some(metrics(&c, &h, &id, range, "path", Some(top)).await) } else { None }
+            get(&c, &h, &format!("/websites/{id}/active"), &[])
+                .await
+                .map(|v| num(&v["visitors"]))
+                .unwrap_or(0.0)
         },
         async {
-            if tops || view == "topReferrers" { Some(metrics(&c, &h, &id, range, "referrer", Some(top)).await) } else { None }
+            if tops || view == "topPages" {
+                Some(metrics(&c, &h, &id, range, "path", Some(top)).await)
+            } else {
+                None
+            }
+        },
+        async {
+            if tops || view == "topReferrers" {
+                Some(metrics(&c, &h, &id, range, "referrer", Some(top)).await)
+            } else {
+                None
+            }
         },
     );
     let (stats, pageviews) = (stats?, pageviews?);
     let mut series = Vec::new();
     for chunk in event_list.chunks(EVENT_SERIES_CONCURRENCY) {
-        let got = join_all(chunk.iter().map(|e| event_series(&c, &h, &id, range, unit, e))).await;
+        let got = join_all(
+            chunk
+                .iter()
+                .map(|e| event_series(&c, &h, &id, range, unit, e)),
+        )
+        .await;
         for (e, points) in chunk.iter().zip(got) {
             series.push(json!({ "eventName": e, "dataPoints": points.unwrap_or_default() }));
         }
     }
-    let event_arg = event.map(|e| (e, event_metrics.as_deref().unwrap_or(&[]), event_one.as_deref()));
+    let event_arg = event.map(|e| {
+        (
+            e,
+            event_metrics.as_deref().unwrap_or(&[]),
+            event_one.as_deref(),
+        )
+    });
     Ok(json!({
         "visitorStats": visitor_stats(&site, frame, &stats, &pageviews, event_arg),
         "activeVisitors": active,
@@ -364,9 +512,19 @@ mod tests {
 
     #[test]
     fn websites_in_both_envelopes() {
-        let self_hosted = json!([{ "id": "a", "name": "Blog", "domain": "blog.example.com", "extra": 1 }]);
+        let self_hosted =
+            json!([{ "id": "a", "name": "Blog", "domain": "blog.example.com", "extra": 1 }]);
         let cloud = json!({ "data": [{ "id": "a", "name": "Blog", "domain": "blog.example.com" }], "count": 1 });
-        assert_eq!(data_array(&self_hosted).iter().map(map_website).collect::<Vec<_>>(), data_array(&cloud).iter().map(map_website).collect::<Vec<_>>());
+        assert_eq!(
+            data_array(&self_hosted)
+                .iter()
+                .map(map_website)
+                .collect::<Vec<_>>(),
+            data_array(&cloud)
+                .iter()
+                .map(map_website)
+                .collect::<Vec<_>>()
+        );
         let sites = vec![map_website(&self_hosted[0])];
         assert!(find_website(&sites, "a").is_some());
         assert!(find_website(&sites, " blog.EXAMPLE.com").is_some());
@@ -376,9 +534,13 @@ mod tests {
     #[test]
     fn event_names_sorted_without_blanks() {
         // From Homarr's umami-integration.spec.ts.
-        let m = map_metrics(&json!([{ "x": "signup", "y": 12 }, { "x": "purchase", "y": 3 }, { "x": "signup", "y": 1 }]));
+        let m = map_metrics(
+            &json!([{ "x": "signup", "y": 12 }, { "x": "purchase", "y": 3 }, { "x": "signup", "y": 1 }]),
+        );
         assert_eq!(names_from_metrics(&m), vec!["purchase", "signup"]);
-        let m = map_metrics(&json!([{ "x": "beta", "y": 1 }, { "x": null, "y": 5 }, { "x": "alpha", "y": 2 }]));
+        let m = map_metrics(
+            &json!([{ "x": "beta", "y": 1 }, { "x": null, "y": 5 }, { "x": "alpha", "y": 2 }]),
+        );
         assert_eq!(names_from_metrics(&m), vec!["alpha", "beta"]);
         assert_eq!(m[1]["x"], "");
     }
@@ -387,7 +549,9 @@ mod tests {
     fn counts_raw_event_records_per_hour() {
         let raw = |i: usize, name: &str, hour: u32| json!({ "id": format!("event-{i}"), "sessionId": format!("s{i}"), "eventType": 2, "eventName": name, "createdAt": format!("2026-08-09T{hour:02}:30:00.000Z") });
         let page = json!({ "data": [raw(1, "signup", 10), raw(2, "signup", 10), raw(3, "signup", 11), raw(4, "other", 11)] });
-        let EventPage::Records(rows) = classify_events(&page) else { panic!("expected records") };
+        let EventPage::Records(rows) = classify_events(&page) else {
+            panic!("expected records")
+        };
         let mut b = BTreeMap::new();
         count_records(&rows, "signup", "hour", &mut b);
         assert_eq!(b.get("2026-08-09 10:00:00"), Some(&2.0));
@@ -398,8 +562,14 @@ mod tests {
 
     #[test]
     fn dates_from_both_hostings_join() {
-        assert_eq!(parse_date("2026-08-09 10:00:00"), parse_date("2026-08-09T10:00:00Z"));
-        assert_eq!(bucket("2026-08-09T10:59:00Z", "day").unwrap(), "2026-08-09 00:00:00");
+        assert_eq!(
+            parse_date("2026-08-09 10:00:00"),
+            parse_date("2026-08-09T10:00:00Z")
+        );
+        assert_eq!(
+            bucket("2026-08-09T10:59:00Z", "day").unwrap(),
+            "2026-08-09 00:00:00"
+        );
     }
 
     #[test]
@@ -409,7 +579,13 @@ mod tests {
         let pv = json!({ "pageviews": [], "sessions": [{ "x": "2026-08-09 10:00:00", "y": 3 }, { "x": "2026-08-09 11:00:00", "y": 4 }] });
         let metrics = vec![json!({ "x": "signup", "y": 7 })];
         let series = vec![json!({ "x": "2026-08-09T10:00:00Z", "y": 2 })];
-        let v = visitor_stats(&site, "24h", &stats, &pv, Some(("signup", &metrics, Some(&series))));
+        let v = visitor_stats(
+            &site,
+            "24h",
+            &stats,
+            &pv,
+            Some(("signup", &metrics, Some(&series))),
+        );
         assert_eq!(v["bounceRate"], 40.0);
         assert_eq!(v["avgDuration"], 40.0);
         assert_eq!(v["eventCount"], 7.0);
@@ -423,11 +599,27 @@ mod tests {
     fn ranges_match_umami_presets() {
         let tz = FixedOffset::east_opt(0).unwrap();
         let now = tz.with_ymd_and_hms(2026, 3, 15, 13, 20, 0).unwrap();
-        let ms = |y, m, d, h| tz.with_ymd_and_hms(y, m, d, h, 0, 0).unwrap().timestamp_millis();
-        assert_eq!(time_range("24h", now), (ms(2026, 3, 14, 13), ms(2026, 3, 15, 14) - 1, "hour"));
-        assert_eq!(time_range("today", now), (ms(2026, 3, 15, 0), ms(2026, 3, 16, 0) - 1, "hour"));
+        let ms = |y, m, d, h| {
+            tz.with_ymd_and_hms(y, m, d, h, 0, 0)
+                .unwrap()
+                .timestamp_millis()
+        };
+        assert_eq!(
+            time_range("24h", now),
+            (ms(2026, 3, 14, 13), ms(2026, 3, 15, 14) - 1, "hour")
+        );
+        assert_eq!(
+            time_range("today", now),
+            (ms(2026, 3, 15, 0), ms(2026, 3, 16, 0) - 1, "hour")
+        );
         assert_eq!(time_range("7d", now).0, ms(2026, 3, 8, 0));
-        assert_eq!(time_range("month", now), (ms(2026, 3, 1, 0), ms(2026, 4, 1, 0) - 1, "day"));
-        assert_eq!(time_range("lastMonth", now), (ms(2026, 2, 1, 0), ms(2026, 3, 1, 0) - 1, "day"));
+        assert_eq!(
+            time_range("month", now),
+            (ms(2026, 3, 1, 0), ms(2026, 4, 1, 0) - 1, "day")
+        );
+        assert_eq!(
+            time_range("lastMonth", now),
+            (ms(2026, 2, 1, 0), ms(2026, 3, 1, 0) - 1, "day")
+        );
     }
 }

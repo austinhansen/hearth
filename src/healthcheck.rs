@@ -20,8 +20,8 @@ pub fn run() -> Result<(), String> {
         .unwrap_or_else(|| "0.0.0.0:7575".into());
     let addr = target(&bind)?;
 
-    let mut stream =
-        TcpStream::connect_timeout(&addr, TIMEOUT).map_err(|e| format!("{addr} didn't answer: {e}"))?;
+    let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT)
+        .map_err(|e| format!("{addr} didn't answer: {e}"))?;
     stream.set_read_timeout(Some(TIMEOUT)).ok();
     stream.set_write_timeout(Some(TIMEOUT)).ok();
     stream
@@ -66,9 +66,18 @@ mod tests {
 
     #[test]
     fn asks_the_loopback_address() {
-        assert_eq!(target("0.0.0.0:7575").unwrap().to_string(), "127.0.0.1:7575");
+        assert_eq!(
+            target("0.0.0.0:7575").unwrap().to_string(),
+            "127.0.0.1:7575"
+        );
         assert_eq!(target("[::]:8080").unwrap().to_string(), "[::1]:8080");
-        assert_eq!(target("127.0.0.1:7577").unwrap().to_string(), "127.0.0.1:7577");
-        assert_eq!(target("192.168.1.5:80").unwrap().to_string(), "192.168.1.5:80");
+        assert_eq!(
+            target("127.0.0.1:7577").unwrap().to_string(),
+            "127.0.0.1:7577"
+        );
+        assert_eq!(
+            target("192.168.1.5:80").unwrap().to_string(),
+            "192.168.1.5:80"
+        );
     }
 }

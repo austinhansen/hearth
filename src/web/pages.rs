@@ -38,11 +38,19 @@ pub fn layout(title: String, a: &Appearance) -> Layout {
         scenes::RANDOM => scenes::pick(&a.shuffle_group, a.shuffle_minutes, scenes::now_ms()),
         id => scenes::get(id).unwrap_or(&SCENES[0]),
     };
-    let accent = if a.accent.is_empty() { scene.accent.to_string() } else { a.accent.clone() };
+    let accent = if a.accent.is_empty() {
+        scene.accent.to_string()
+    } else {
+        a.accent.clone()
+    };
     Layout {
         v: assets::VERSION.as_str(),
         title,
-        favicon: if a.favicon_image_url.is_empty() { "/favicon.svg".into() } else { a.favicon_image_url.clone() },
+        favicon: if a.favicon_image_url.is_empty() {
+            "/favicon.svg".into()
+        } else {
+            a.favicon_image_url.clone()
+        },
         scene,
         scene_markup: scenes::markup(scene.id),
         // Escaped for use inside CSS `url("…")`.
@@ -76,20 +84,31 @@ fn render(t: &impl Template) -> Response {
         Ok(html) => Html(html).into_response(),
         Err(e) => {
             eprintln!("hearth: template error: {e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, "Hearth couldn't draw this page.").into_response()
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Hearth couldn't draw this page.",
+            )
+                .into_response()
         }
     }
 }
 
 /// JSON for a `<script type="application/json">`: `</` can't end the script early.
 fn embed<T: Serialize>(t: &T) -> String {
-    serde_json::to_string(t).unwrap_or_else(|_| "null".into()).replace("</", "<\\/")
+    serde_json::to_string(t)
+        .unwrap_or_else(|_| "null".into())
+        .replace("</", "<\\/")
 }
 
 /// The appearance pages outside a board use: the home board's.
 async fn home_appearance(st: &AppState) -> Appearance {
     match load_server_settings(&st.pool).await.home_board_id {
-        Some(id) => boards::by_id(&st.pool, &id).await.ok().flatten().map(|b| b.appearance()).unwrap_or_default(),
+        Some(id) => boards::by_id(&st.pool, &id)
+            .await
+            .ok()
+            .flatten()
+            .map(|b| b.appearance())
+            .unwrap_or_default(),
         None => Appearance::default(),
     }
 }
@@ -122,8 +141,21 @@ pub async fn home(State(st): Shared, viewer: Viewer) -> Response {
     let all = boards::list(&st.pool).await.unwrap_or_default();
     candidates.extend(all.iter().map(|b| b.id.clone()));
     for id in candidates {
-        let Some(b) = all.iter().find(|b| b.id == id) else { continue };
-        if auth::board_access(&st.pool, &viewer, &b.id, b.is_public, b.creator_id.as_deref()).await.ok().flatten().is_some() {
+        let Some(b) = all.iter().find(|b| b.id == id) else {
+            continue;
+        };
+        if auth::board_access(
+            &st.pool,
+            &viewer,
+            &b.id,
+            b.is_public,
+            b.creator_id.as_deref(),
+        )
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+        {
             return Redirect::to(&format!("/boards/{}", b.name)).into_response();
         }
     }
@@ -145,7 +177,9 @@ pub async fn init(State(st): Shared) -> Response {
     if people::user_count(&st.pool).await.unwrap_or(1) > 0 {
         return Redirect::to("/").into_response();
     }
-    render(&InitPage { l: layout("Welcome to Hearth".into(), &Appearance::default()) })
+    render(&InitPage {
+        l: layout("Welcome to Hearth".into(), &Appearance::default()),
+    })
 }
 
 #[derive(Template)]
@@ -159,7 +193,10 @@ pub async fn login(State(st): Shared, viewer: Viewer) -> Response {
     if viewer.signed_in() {
         return Redirect::to("/").into_response();
     }
-    render(&LoginPage { l: layout("Log in".into(), &home_appearance(&st).await), error: false })
+    render(&LoginPage {
+        l: layout("Log in".into(), &home_appearance(&st).await),
+        error: false,
+    })
 }
 
 #[derive(Deserialize)]
@@ -180,22 +217,37 @@ pub async fn do_login(State(st): Shared, Form(f): Form<LoginForm>) -> Response {
     };
     let Some((user, _)) = found.filter(|_| ok) else {
         tokio::time::sleep(std::time::Duration::from_millis(600)).await;
-        let mut res = render(&LoginPage { l: layout("Log in".into(), &home_appearance(&st).await), error: true });
+        let mut res = render(&LoginPage {
+            l: layout("Log in".into(), &home_appearance(&st).await),
+            error: true,
+        });
         *res.status_mut() = StatusCode::UNAUTHORIZED;
         return res;
     };
     match auth::create_session(&st.pool, &user.id).await {
-        Ok(token) => ([(header::SET_COOKIE, auth::set_cookie(&token))], Redirect::to("/")).into_response(),
+        Ok(token) => (
+            [(header::SET_COOKIE, auth::set_cookie(&token))],
+            Redirect::to("/"),
+        )
+            .into_response(),
         Err(e) => {
             eprintln!("hearth: can't start a session: {e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, "Hearth couldn't log you in.").into_response()
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Hearth couldn't log you in.",
+            )
+                .into_response()
         }
     }
 }
 
 pub async fn logout(State(st): Shared, headers: HeaderMap) -> Response {
     auth::end_session(&st.pool, &headers).await;
-    ([(header::SET_COOKIE, auth::clear_cookie())], Redirect::to("/")).into_response()
+    (
+        [(header::SET_COOKIE, auth::clear_cookie())],
+        Redirect::to("/"),
+    )
+        .into_response()
 }
 
 // --- boards --------------------------------------------------------------------------------
@@ -207,9 +259,22 @@ pub struct BoardPage {
     pub data: String,
 }
 
-pub async fn board_with_access(st: &AppState, viewer: &Viewer, name: &str) -> Option<(BoardRow, Access)> {
+pub async fn board_with_access(
+    st: &AppState,
+    viewer: &Viewer,
+    name: &str,
+) -> Option<(BoardRow, Access)> {
     let b = boards::by_name(&st.pool, name).await.ok().flatten()?;
-    let a = auth::board_access(&st.pool, viewer, &b.id, b.is_public, b.creator_id.as_deref()).await.ok().flatten()?;
+    let a = auth::board_access(
+        &st.pool,
+        viewer,
+        &b.id,
+        b.is_public,
+        b.creator_id.as_deref(),
+    )
+    .await
+    .ok()
+    .flatten()?;
     Some((b, a))
 }
 
@@ -226,7 +291,12 @@ fn integration_defs() -> Value {
     Value::Object(
         integrations::defs::DEFS
             .iter()
-            .map(|d| (d.kind.to_string(), json!({ "name": d.name, "icon": d.icon })))
+            .map(|d| {
+                (
+                    d.kind.to_string(),
+                    json!({ "name": d.name, "icon": d.icon }),
+                )
+            })
             .collect(),
     )
 }
@@ -243,17 +313,37 @@ pub async fn board(State(st): Shared, viewer: Viewer, Path(name): Path<String>) 
         Ok(d) => d,
         Err(e) => {
             eprintln!("hearth: can't read board {}: {e}", b.name);
-            return (StatusCode::INTERNAL_SERVER_ERROR, "Hearth couldn't read this board.").into_response();
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Hearth couldn't read this board.",
+            )
+                .into_response();
         }
     };
-    let title = if a.page_title.is_empty() { b.name.clone() } else { a.page_title.clone() };
-    let meta = if a.meta_title.is_empty() { title } else { a.meta_title.clone() };
-    render(&BoardPage { l: layout(meta, &a), data: embed(&data) })
+    let title = if a.page_title.is_empty() {
+        b.name.clone()
+    } else {
+        a.page_title.clone()
+    };
+    let meta = if a.meta_title.is_empty() {
+        title
+    } else {
+        a.meta_title.clone()
+    };
+    render(&BoardPage {
+        l: layout(meta, &a),
+        data: embed(&data),
+    })
 }
 
 /// Everything about a board this viewer may know: the board page's data, and what
 /// `GET /api/boards/{id}` answers.
-pub async fn board_data(st: &AppState, viewer: &Viewer, b: &BoardRow, access: Access) -> Result<Value, sqlx::Error> {
+pub async fn board_data(
+    st: &AppState,
+    viewer: &Viewer,
+    b: &BoardRow,
+    access: Access,
+) -> Result<Value, sqlx::Error> {
     let viewer = viewer.clone();
     let a = b.appearance();
     let content = boards::content(&st.pool, &b.id).await?;
@@ -265,7 +355,11 @@ pub async fn board_data(st: &AppState, viewer: &Viewer, b: &BoardRow, access: Ac
             .iter()
             .flat_map(|i| {
                 let one = i.options["appId"].as_str().map(str::to_string);
-                let many = i.options["items"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string));
+                let many = i.options["items"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str().map(str::to_string));
                 one.into_iter().chain(many)
             })
             .collect();
@@ -276,11 +370,20 @@ pub async fn board_data(st: &AppState, viewer: &Viewer, b: &BoardRow, access: Ac
     // who can't use them; editors also get every integration they may attach.
     let all_integrations = store::list(&st.pool).await.unwrap_or_default();
     let usable: Vec<String> = if can_modify {
-        usable_integrations(st, &viewer).await.unwrap_or_default().into_iter().map(|i| i.id).collect()
+        usable_integrations(st, &viewer)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|i| i.id)
+            .collect()
     } else {
         Vec::new()
     };
-    let used: std::collections::HashSet<&String> = content.items.iter().flat_map(|i| i.integration_ids.iter()).collect();
+    let used: std::collections::HashSet<&String> = content
+        .items
+        .iter()
+        .flat_map(|i| i.integration_ids.iter())
+        .collect();
     let integrations: Vec<Value> = all_integrations
         .iter()
         .filter(|i| used.contains(&i.id) || usable.contains(&i.id))
@@ -314,7 +417,11 @@ pub struct ManagePage {
     pub data: String,
 }
 
-pub async fn board_settings(State(st): Shared, viewer: Viewer, Path(name): Path<String>) -> Response {
+pub async fn board_settings(
+    State(st): Shared,
+    viewer: Viewer,
+    Path(name): Path<String>,
+) -> Response {
     let Some((b, access)) = board_with_access(&st, &viewer, &name).await else {
         return not_found().await;
     };
@@ -330,7 +437,10 @@ pub async fn board_settings(State(st): Shared, viewer: Viewer, Path(name): Path<
         "groups": if access == Access::Full { serde_json::to_value(people::groups(&st.pool).await.unwrap_or_default()).unwrap_or_default() } else { json!([]) },
         "viewer": viewer_json(&viewer),
     });
-    render(&ManagePage { l: layout(format!("{} settings", b.name), &a), data: embed(&data) })
+    render(&ManagePage {
+        l: layout(format!("{} settings", b.name), &a),
+        data: embed(&data),
+    })
 }
 
 // --- manage --------------------------------------------------------------------------------
@@ -345,10 +455,20 @@ pub async fn manage(State(st): Shared, viewer: Viewer, section: Option<Path<Stri
     let sub = parts.next().unwrap_or("").to_string();
     let mut data = manage_data(&st, &viewer).await;
     let d = data.as_object_mut().unwrap();
-    d.insert("page".into(), json!(if page.is_empty() { "overview" } else { page.as_str() }));
+    d.insert(
+        "page".into(),
+        json!(if page.is_empty() {
+            "overview"
+        } else {
+            page.as_str()
+        }),
+    );
     d.insert("sub".into(), json!(sub));
     let a = home_appearance(&st).await;
-    render(&ManagePage { l: layout("Manage".into(), &a), data: embed(&data) })
+    render(&ManagePage {
+        l: layout("Manage".into(), &a),
+        data: embed(&data),
+    })
 }
 
 /// The Manage area's data for this viewer: boards, apps, integrations (and the kinds that can
@@ -363,17 +483,29 @@ pub async fn manage_data(st: &AppState, viewer: &Viewer) -> Value {
     // Boards the viewer can see, with their access.
     let mut visible_boards = Vec::new();
     for b in boards::list(pool).await.unwrap_or_default() {
-        if let Some(a) = auth::board_access(pool, &viewer, &b.id, b.is_public, b.creator_id.as_deref()).await.ok().flatten() {
+        if let Some(a) =
+            auth::board_access(pool, &viewer, &b.id, b.is_public, b.creator_id.as_deref())
+                .await
+                .ok()
+                .flatten()
+        {
             visible_boards.push(json!({ "id": b.id, "name": b.name, "isPublic": b.is_public, "access": access_name(a), "appearance": b.appearance() }));
         }
     }
     let settings = load_server_settings(pool).await;
     d.insert("boards".into(), json!(visible_boards));
     d.insert("homeBoardId".into(), json!(settings.home_board_id));
-    d.insert("apps".into(), json!(catalog::apps(pool).await.unwrap_or_default()));
+    d.insert(
+        "apps".into(),
+        json!(catalog::apps(pool).await.unwrap_or_default()),
+    );
     let mut integ = Vec::new();
     for i in store::list(pool).await.unwrap_or_default() {
-        if let Some(a) = auth::integration_access(pool, &viewer, &i.id).await.ok().flatten() {
+        if let Some(a) = auth::integration_access(pool, &viewer, &i.id)
+            .await
+            .ok()
+            .flatten()
+        {
             integ.push(json!({ "id": i.id, "name": i.name, "kind": i.kind, "url": i.url, "appId": i.app_id, "access": access_name(a) }));
         }
     }
@@ -390,10 +522,21 @@ pub async fn manage_data(st: &AppState, viewer: &Viewer) -> Value {
         "secretKinds".into(),
         json!(integrations::defs::DEFS.iter().flat_map(|d| d.secrets.iter().flat_map(|s| s.iter())).chain(integrations::defs::DEFS.iter().flat_map(|d| d.optional_secrets.iter())).map(|k| (k.to_string(), json!({ "label": integrations::secret_label(k), "public": integrations::secret_is_public(k), "multiline": integrations::secret_is_multiline(k) }))).collect::<serde_json::Map<_, _>>()),
     );
-    d.insert("searchEngines".into(), json!(catalog::search_engines(pool).await.unwrap_or_default()));
+    d.insert(
+        "searchEngines".into(),
+        json!(catalog::search_engines(pool).await.unwrap_or_default()),
+    );
     d.insert("serverSettings".into(), json!(settings));
     d.insert("widgetCount".into(), json!(widgets::REGISTRY.defs.len()));
-    d.insert("searchableKinds".into(), json!(integrations::REGISTRY.media_search.keys().collect::<Vec<_>>()));
+    d.insert(
+        "searchableKinds".into(),
+        json!(
+            integrations::REGISTRY
+                .media_search
+                .keys()
+                .collect::<Vec<_>>()
+        ),
+    );
     if viewer.is_admin() {
         let users = people::users(pool).await.unwrap_or_default();
         let mut groups = Vec::new();
@@ -454,12 +597,26 @@ pub async fn profile(State(st): Shared, viewer: Viewer) -> Response {
     }
     let mut boards_json = Vec::new();
     for b in boards::list(&st.pool).await.unwrap_or_default() {
-        if auth::board_access(&st.pool, &viewer, &b.id, b.is_public, b.creator_id.as_deref()).await.ok().flatten().is_some() {
+        if auth::board_access(
+            &st.pool,
+            &viewer,
+            &b.id,
+            b.is_public,
+            b.creator_id.as_deref(),
+        )
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+        {
             boards_json.push(json!({ "id": b.id, "name": b.name }));
         }
     }
     let data = json!({ "page": "profile", "viewer": viewer_json(&viewer), "user": viewer.user, "boards": boards_json });
-    render(&ManagePage { l: layout("Your profile".into(), &home_appearance(&st).await), data: embed(&data) })
+    render(&ManagePage {
+        l: layout("Your profile".into(), &home_appearance(&st).await),
+        data: embed(&data),
+    })
 }
 
 pub async fn not_found() -> Response {

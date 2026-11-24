@@ -16,12 +16,16 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn register(r: &mut Registry) {
     r.test.insert("llamacpp", |c| Box::pin(test(c)));
-    r.extra.insert(("llamacpp", "stats"), |c, _| Box::pin(stats_json(c)));
+    r.extra
+        .insert(("llamacpp", "stats"), |c, _| Box::pin(stats_json(c)));
     r.stats.insert("llamacpp", |c| Box::pin(stats(c)));
 }
 
 fn parse_health(v: &Value) -> R<String> {
-    v["status"].as_str().map(str::to_string).ok_or_else(|| Error::Parse("Invalid llama.cpp /health response".into()))
+    v["status"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| Error::Parse("Invalid llama.cpp /health response".into()))
 }
 
 async fn health(c: &Ctx) -> R<String> {
@@ -46,8 +50,13 @@ pub fn parse_metrics(text: &str) -> Vec<(String, f64)> {
                 Some(_) => return None,
                 None => head,
             };
-            let valid = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == ':')
-                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':');
+            let valid = name
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == ':')
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':');
             let v: f64 = value.parse().ok()?;
             (valid && v.is_finite()).then(|| (name.to_string(), v))
         })
@@ -68,7 +77,11 @@ fn avg(tokens: Option<f64>, secs: Option<f64>) -> Option<f64> {
 pub fn map_model(m: &Value) -> Value {
     let id = text(&m["id"]);
     let file = id.rsplit('/').next().unwrap_or(&id);
-    let name = if file.to_lowercase().ends_with(".gguf") { &file[..file.len() - 5] } else { file };
+    let name = if file.to_lowercase().ends_with(".gguf") {
+        &file[..file.len() - 5]
+    } else {
+        file
+    };
     json!({
         "id": id,
         "name": name,
@@ -83,7 +96,9 @@ pub fn map_model(m: &Value) -> Value {
 pub fn context_usage(slots: Option<&Vec<Value>>) -> Value {
     let mut best: Option<(f64, f64)> = None;
     for s in slots.into_iter().flatten() {
-        let (Some(ctx), Some(used)) = (s["n_ctx"].as_f64(), s["n_prompt_tokens"].as_f64()) else { continue };
+        let (Some(ctx), Some(used)) = (s["n_ctx"].as_f64(), s["n_prompt_tokens"].as_f64()) else {
+            continue;
+        };
         if ctx > 0.0 && used >= 0.0 && best.is_none_or(|(u, _)| used > u) {
             best = Some((used, ctx));
         }
@@ -98,7 +113,9 @@ pub fn context_usage(slots: Option<&Vec<Value>>) -> Value {
 }
 
 pub fn slots_summary(slots: Option<&Vec<Value>>) -> Value {
-    let Some(slots) = slots.filter(|s| !s.is_empty()) else { return Value::Null };
+    let Some(slots) = slots.filter(|s| !s.is_empty()) else {
+        return Value::Null;
+    };
     let (mut total, mut processing, mut decoding) = (0, 0, 0);
     let mut speculative: Option<bool> = None;
     for s in slots.iter().filter(|s| s.is_object()) {
@@ -127,12 +144,22 @@ fn per_request(slots: Option<&Vec<Value>>) -> (Option<f64>, Option<f64>) {
         .into_iter()
         .flatten()
         .find(|s| s["is_processing"] == true)
-        .map(|s| (s["id_task"].as_f64(), s["next_token"][0]["n_decoded"].as_f64()))
+        .map(|s| {
+            (
+                s["id_task"].as_f64(),
+                s["next_token"][0]["n_decoded"].as_f64(),
+            )
+        })
         .unwrap_or((None, None))
 }
 
 /// Homarr's `LlamacppStats`.
-pub fn map_stats(health: &str, model: Value, metrics: &[(String, f64)], slots: Option<&Vec<Value>>) -> Value {
+pub fn map_stats(
+    health: &str,
+    model: Value,
+    metrics: &[(String, f64)],
+    slots: Option<&Vec<Value>>,
+) -> Value {
     let m = |n: &str| metric(metrics, &format!("llamacpp:{n}"));
     let (prompt, cached) = (m("prompt_tokens_total"), m("prompt_tokens_cached_total"));
     let hit_rate = match (prompt, cached) {
@@ -165,13 +192,32 @@ pub fn map_stats(health: &str, model: Value, metrics: &[(String, f64)], slots: O
 }
 
 async fn stats_json(c: Ctx) -> R<Value> {
-    let (health, models) = tokio::try_join!(health(&c), c.json::<Value>(c.get("/v1/models").timeout(TIMEOUT)))?;
-    let models = models["data"].as_array().ok_or_else(|| Error::Parse("Invalid llama.cpp /v1/models response".into()))?;
+    let (health, models) = tokio::try_join!(
+        health(&c),
+        c.json::<Value>(c.get("/v1/models").timeout(TIMEOUT))
+    )?;
+    let models = models["data"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("Invalid llama.cpp /v1/models response".into()))?;
     let first = models.first();
-    let model_q: Vec<(&str, String)> = first.map(|m| vec![("model", text(&m["id"]))]).unwrap_or_default();
+    let model_q: Vec<(&str, String)> = first
+        .map(|m| vec![("model", text(&m["id"]))])
+        .unwrap_or_default();
     let (metrics, slots) = tokio::join!(
-        async { c.get("/metrics").query(&model_q).timeout(TIMEOUT).send().await },
-        async { c.get("/slots").query(&model_q).timeout(TIMEOUT).send().await },
+        async {
+            c.get("/metrics")
+                .query(&model_q)
+                .timeout(TIMEOUT)
+                .send()
+                .await
+        },
+        async {
+            c.get("/slots")
+                .query(&model_q)
+                .timeout(TIMEOUT)
+                .send()
+                .await
+        },
     );
     // /metrics answers 501 unless llama-server runs with --metrics; that's fine.
     let metrics = match metrics? {
@@ -179,15 +225,29 @@ async fn stats_json(c: Ctx) -> R<Value> {
         _ => Vec::new(),
     };
     let slots: Option<Vec<Value>> = match slots {
-        Ok(r) if r.status().is_success() => r.json::<Value>().await.ok().and_then(|v| v.as_array().cloned()),
+        Ok(r) if r.status().is_success() => r
+            .json::<Value>()
+            .await
+            .ok()
+            .and_then(|v| v.as_array().cloned()),
         _ => None,
     };
-    Ok(map_stats(&health, first.map(map_model).unwrap_or(Value::Null), &metrics, slots.as_ref()))
+    Ok(map_stats(
+        &health,
+        first.map(map_model).unwrap_or(Value::Null),
+        &metrics,
+        slots.as_ref(),
+    ))
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     let s = stats_json(c).await?;
-    let n = |k: &str| s["metrics"][k].as_f64().map(thousands).unwrap_or_else(|| "–".into());
+    let n = |k: &str| {
+        s["metrics"][k]
+            .as_f64()
+            .map(thousands)
+            .unwrap_or_else(|| "–".into())
+    };
     Ok(vec![
         stat("Health", text(&s["health"])),
         stat("Tokens generated", n("tokensGenerated")),
@@ -238,8 +298,14 @@ broken line here\n";
         }]);
         let s = map_stats("ok", model, &parse_metrics(METRICS), slots.as_array());
         assert_eq!(s["health"], "ok");
-        assert_eq!(s["contextUsage"], json!({ "usedTokens": 101076.0, "contextSize": 131072.0, "percent": 77.1 }));
-        assert_eq!(s["slots"], json!({ "total": 1, "processing": 1, "decoding": 1, "speculative": false }));
+        assert_eq!(
+            s["contextUsage"],
+            json!({ "usedTokens": 101076.0, "contextSize": 131072.0, "percent": 77.1 })
+        );
+        assert_eq!(
+            s["slots"],
+            json!({ "total": 1, "processing": 1, "decoding": 1, "speculative": false })
+        );
         let m = &s["metrics"];
         assert_eq!(m["promptCacheHitRate"], 15.0);
         assert_eq!(m["generationSpeedTps"], 32.8472);

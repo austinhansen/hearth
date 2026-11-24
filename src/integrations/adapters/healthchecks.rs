@@ -7,17 +7,26 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("healthchecks", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("healthchecks", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("healthchecks", |c| Box::pin(stats(c)));
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let v: Value = c.json(c.get("/api/v3/checks/").header("X-Api-Key", c.secret("apiKey")?)).await?;
+    let v: Value = c
+        .json(
+            c.get("/api/v3/checks/")
+                .header("X-Api-Key", c.secret("apiKey")?),
+        )
+        .await?;
     map(&v)
 }
 
 fn map(v: &Value) -> R<Vec<Stat>> {
-    let checks = v["checks"].as_array().ok_or_else(|| Error::Parse("expected a list of checks".into()))?;
+    let checks = v["checks"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected a list of checks".into()))?;
     let count = |s: &str| thousands(checks.iter().filter(|c| c["status"] == s).count() as f64);
     Ok(vec![
         stat("Up checks", count("up")),

@@ -18,7 +18,10 @@ pub struct Stat {
 }
 
 pub fn stat(label: impl Into<String>, value: impl ToString) -> Stat {
-    Stat { label: label.into(), value: value.to_string() }
+    Stat {
+        label: label.into(),
+        value: value.to_string(),
+    }
 }
 
 // --- calendar ------------------------------------------------------------------------------
@@ -156,7 +159,9 @@ pub struct DnsHoleSummary {
 pub enum DnsToggle {
     Enable,
     /// Seconds; none means until re-enabled.
-    Disable { duration: Option<u64> },
+    Disable {
+        duration: Option<u64>,
+    },
 }
 
 // --- media server --------------------------------------------------------------------------
@@ -265,10 +270,18 @@ pub struct MediaRequestStats {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum MediaRequestAction {
-    Approve { id: i64 },
-    Decline { id: i64 },
+    Approve {
+        id: i64,
+    },
+    Decline {
+        id: i64,
+    },
     /// Request a movie or show found through search; `seasons` for shows.
-    Request { media_type: String, id: i64, seasons: Option<Vec<u32>> },
+    Request {
+        media_type: String,
+        id: i64,
+        seasons: Option<Vec<u32>>,
+    },
 }
 
 /// One hit from an integration's media search (Overseerr and friends).

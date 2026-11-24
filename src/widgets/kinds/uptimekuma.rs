@@ -8,7 +8,9 @@ use futures::future::join_all;
 use serde_json::{Value, json};
 
 use crate::integrations::{self, REGISTRY};
-use crate::widgets::{IntegrationRef, Opt, PerIntegration, Registry, WidgetCtx, WidgetDef, to_value};
+use crate::widgets::{
+    IntegrationRef, Opt, PerIntegration, Registry, WidgetCtx, WidgetDef, to_value,
+};
 
 pub fn register(r: &mut Registry) {
     r.add(
@@ -51,27 +53,53 @@ pub fn register(r: &mut Registry) {
 
 /// Homarr's slug rule: lowercase letters, digits and dashes (blank means the integration's own).
 fn valid_slug(s: &str) -> bool {
-    s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+    s.chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let slug = c.opt_str("statusPageSlug").trim().to_lowercase();
     if !slug.is_empty() && !valid_slug(&slug) {
-        return Err("The status page slug can only have lowercase letters, digits, dashes and underscores.".into());
+        return Err(
+            "The status page slug can only have lowercase letters, digits, dashes and underscores."
+                .into(),
+        );
     }
-    let args = if slug.is_empty() { json!({}) } else { json!({ "statusPageSlug": slug }) };
+    let args = if slug.is_empty() {
+        json!({})
+    } else {
+        json!({ "statusPageSlug": slug })
+    };
     let futs = c.integrations.iter().map(|a| {
-        let r = IntegrationRef { id: a.id.clone(), name: a.name.clone(), kind: a.kind.clone(), interact: a.interact };
-        let f = integrations::def(&a.kind).and_then(|d| REGISTRY.extra.get(&(d.kind, "statusPage")));
+        let r = IntegrationRef {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            kind: a.kind.clone(),
+            interact: a.interact,
+        };
+        let f =
+            integrations::def(&a.kind).and_then(|d| REGISTRY.extra.get(&(d.kind, "statusPage")));
         let fut = f.map(|f| f(a.ctx.clone(), args.clone()));
         let key = format!("{}:uptimeKuma:statusPage:{slug}", a.id);
         async move {
             let Some(fut) = fut else {
-                return PerIntegration::<Value> { integration: r, data: None, error: Some("This integration can't show this widget.".into()) };
+                return PerIntegration::<Value> {
+                    integration: r,
+                    data: None,
+                    error: Some("This integration can't show this widget.".into()),
+                };
             };
             match integrations::cached(key, Duration::from_secs(30), fut).await {
-                Ok(d) => PerIntegration { integration: r, data: Some(d), error: None },
-                Err(e) => PerIntegration { integration: r, data: None, error: Some(e.to_string()) },
+                Ok(d) => PerIntegration {
+                    integration: r,
+                    data: Some(d),
+                    error: None,
+                },
+                Err(e) => PerIntegration {
+                    integration: r,
+                    data: None,
+                    error: Some(e.to_string()),
+                },
             }
         }
     });

@@ -33,12 +33,20 @@ async fn new_session(c: &Ctx) -> R<Option<String>> {
     if !c.has_secret("apiKey") {
         return Ok(None); // no password set on the Pi-hole
     }
-    let v: Value = c.json(c.post("/api/auth").json(&json!({ "password": c.secret("apiKey")? }))).await?;
+    let v: Value = c
+        .json(
+            c.post("/api/auth")
+                .json(&json!({ "password": c.secret("apiKey")? })),
+        )
+        .await?;
     if v["session"]["valid"] != true {
         return Err(Error::Unauthorized);
     }
     let sid = text(&v["session"]["sid"]);
-    SESSIONS.lock().unwrap().insert(c.integ.id.clone(), sid.clone());
+    SESSIONS
+        .lock()
+        .unwrap()
+        .insert(c.integ.id.clone(), sid.clone());
     Ok(Some(sid))
 }
 
@@ -72,17 +80,30 @@ async fn v6(c: &Ctx, method: reqwest::Method, path: &str, body: Option<Value>) -
 
 async fn test(c: Ctx) -> R<()> {
     if is_v5(&c).await {
-        let v: Value = c.json(c.get("/admin/api.php").query(&[("status", ""), ("auth", c.secret("apiKey")?)])).await?;
+        let v: Value = c
+            .json(
+                c.get("/admin/api.php")
+                    .query(&[("status", ""), ("auth", c.secret("apiKey")?)]),
+            )
+            .await?;
         // Pi-hole 5 answers a wrong token with an empty list.
-        return if v.is_object() { Ok(()) } else { Err(Error::Unauthorized) };
+        return if v.is_object() {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        };
     }
     new_session(&c).await.map(|_| ())
 }
 
 async fn summary(c: Ctx) -> R<DnsHoleSummary> {
     if is_v5(&c).await {
-        let v: Value =
-            c.json(c.get("/admin/api.php").query(&[("summaryRaw", ""), ("auth", c.secret("apiKey")?)])).await?;
+        let v: Value = c
+            .json(
+                c.get("/admin/api.php")
+                    .query(&[("summaryRaw", ""), ("auth", c.secret("apiKey")?)]),
+            )
+            .await?;
         return Ok(DnsHoleSummary {
             status: v["status"].as_str().map(str::to_string),
             domains_being_blocked: num(&v["domains_being_blocked"]),
@@ -106,10 +127,13 @@ async fn toggle(c: Ctx, t: DnsToggle) -> R<()> {
     if is_v5(&c).await {
         let key = c.secret("apiKey")?;
         let req = match t {
-            DnsToggle::Enable => c.get("/admin/api.php").query(&[("enable", ""), ("auth", key)]),
+            DnsToggle::Enable => c
+                .get("/admin/api.php")
+                .query(&[("enable", ""), ("auth", key)]),
             DnsToggle::Disable { duration } => {
                 let d = duration.map(|d| d.to_string()).unwrap_or_default();
-                c.get("/admin/api.php").query(&[("disable", d.as_str()), ("auth", key)])
+                c.get("/admin/api.php")
+                    .query(&[("disable", d.as_str()), ("auth", key)])
             }
         };
         return c.ok(req).await;
@@ -118,7 +142,9 @@ async fn toggle(c: Ctx, t: DnsToggle) -> R<()> {
         DnsToggle::Enable => json!({ "blocking": true }),
         DnsToggle::Disable { duration } => json!({ "blocking": false, "timer": duration }),
     };
-    v6(&c, reqwest::Method::POST, "/api/dns/blocking", Some(body)).await.map(|_| ())
+    v6(&c, reqwest::Method::POST, "/api/dns/blocking", Some(body))
+        .await
+        .map(|_| ())
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
@@ -126,7 +152,10 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
     Ok(vec![
         stat("Queries", thousands(s.dns_queries_today)),
         stat("Blocked", thousands(s.ads_blocked_today)),
-        stat("Blocked %", format!("{:.1}%", s.ads_blocked_today_percentage)),
+        stat(
+            "Blocked %",
+            format!("{:.1}%", s.ads_blocked_today_percentage),
+        ),
         stat("Blocklist", thousands(s.domains_being_blocked)),
     ])
 }

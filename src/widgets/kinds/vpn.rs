@@ -22,5 +22,10 @@ pub fn register(r: &mut Registry) {
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    to_value(c.each(&REGISTRY.vpn, "vpn", Duration::from_secs(30), |f, ctx| f(ctx)).await)
+    to_value(
+        c.each(&REGISTRY.vpn, "vpn", Duration::from_secs(30), |f, ctx| {
+            f(ctx)
+        })
+        .await,
+    )
 }

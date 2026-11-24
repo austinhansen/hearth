@@ -9,7 +9,9 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("gatus", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("gatus", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("gatus", |c| Box::pin(stats(c)));
 }
 
@@ -25,7 +27,12 @@ fn map(v: &Value) -> R<Vec<Stat>> {
         Value::Object(o) => o.values().collect(),
         _ => return Err(Error::Parse("expected a list of endpoints".into())),
     };
-    let last = |e: &Value| e["results"].as_array().and_then(|r| r.last()).and_then(|r| r["success"].as_bool());
+    let last = |e: &Value| {
+        e["results"]
+            .as_array()
+            .and_then(|r| r.last())
+            .and_then(|r| r["success"].as_bool())
+    };
     let up = endpoints.iter().filter(|e| last(e) == Some(true)).count();
     let down = endpoints.iter().filter(|e| last(e) == Some(false)).count();
     let total = endpoints.len();

@@ -37,7 +37,10 @@ pub const GROUP_PERMISSIONS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("search-engine-create", "Create search engines"),
             ("search-engine-modify-all", "Change all search engines"),
-            ("search-engine-full-all", "Full access to all search engines"),
+            (
+                "search-engine-full-all",
+                "Full access to all search engines",
+            ),
         ],
     ),
     (
@@ -59,18 +62,30 @@ const IMPLIES: &[(&str, &[&str])] = &[
     ("app-modify-all", &["app-create"]),
     ("app-full-all", &["app-modify-all", "app-use-all"]),
     ("integration-interact-all", &["integration-use-all"]),
-    ("integration-full-all", &["integration-interact-all", "integration-create"]),
+    (
+        "integration-full-all",
+        &["integration-interact-all", "integration-create"],
+    ),
     ("search-engine-modify-all", &["search-engine-create"]),
     ("search-engine-full-all", &["search-engine-modify-all"]),
     ("media-full-all", &["media-upload", "media-view-all"]),
     (
         "admin",
-        &["board-full-all", "app-full-all", "integration-full-all", "search-engine-full-all", "media-full-all", "other-view-logs"],
+        &[
+            "board-full-all",
+            "app-full-all",
+            "integration-full-all",
+            "search-engine-full-all",
+            "media-full-all",
+            "other-view-logs",
+        ],
     ),
 ];
 
 pub fn is_known(p: &str) -> bool {
-    GROUP_PERMISSIONS.iter().any(|(_, ps)| ps.iter().any(|(k, _)| *k == p))
+    GROUP_PERMISSIONS
+        .iter()
+        .any(|(_, ps)| ps.iter().any(|(k, _)| *k == p))
 }
 
 /// A set of permissions with everything they imply added.

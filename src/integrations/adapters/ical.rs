@@ -8,7 +8,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, NaiveDateTime, NaiveTime, Utc, Weekday};
+use chrono::{
+    DateTime, Datelike, Duration, Months, NaiveDate, NaiveDateTime, NaiveTime, Utc, Weekday,
+};
 
 use crate::integrations::*;
 
@@ -37,7 +39,9 @@ async fn test(c: Ctx) -> R<()> {
     let text = fetch(&c).await?;
     let cal = parse(&text).ok_or_else(|| Error::Parse("not an iCal calendar".into()))?;
     if cal.all("VEVENT").next().is_none() {
-        return Err(Error::Other("The calendar has no events. Check the feed address.".into()));
+        return Err(Error::Other(
+            "The calendar has no events. Check the feed address.".into(),
+        ));
     }
     Ok(())
 }
@@ -71,7 +75,10 @@ pub struct Prop {
 
 impl Prop {
     pub fn param(&self, name: &str) -> Option<&str> {
-        self.params.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.params
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -91,13 +98,18 @@ impl Component {
     }
     /// Text value, unescaped; None when missing or empty.
     pub fn text(&self, name: &str) -> Option<String> {
-        self.prop(name).map(|p| unescape(&p.value)).filter(|s| !s.is_empty())
+        self.prop(name)
+            .map(|p| unescape(&p.value))
+            .filter(|s| !s.is_empty())
     }
     /// Every descendant component with this name.
     pub fn all<'a>(&'a self, name: &'a str) -> Box<dyn Iterator<Item = &'a Component> + 'a> {
         Box::new(self.children.iter().flat_map(move |c| {
-            let me: Box<dyn Iterator<Item = &'a Component> + 'a> =
-                if c.name == name { Box::new(std::iter::once(c)) } else { Box::new(std::iter::empty()) };
+            let me: Box<dyn Iterator<Item = &'a Component> + 'a> = if c.name == name {
+                Box::new(std::iter::once(c))
+            } else {
+                Box::new(std::iter::empty())
+            };
             me.chain(c.all(name))
         }))
     }
@@ -120,14 +132,20 @@ pub fn parse(text: &str) -> Option<Component> {
             lines.push(raw.to_string());
         }
     }
-    let mut stack = vec![Component { name: String::new(), ..Default::default() }];
+    let mut stack = vec![Component {
+        name: String::new(),
+        ..Default::default()
+    }];
     let mut saw_begin = false;
     for line in lines {
         let Some(p) = parse_line(&line) else { continue };
         match p.name.as_str() {
             "BEGIN" => {
                 saw_begin = true;
-                stack.push(Component { name: p.value.trim().to_ascii_uppercase(), ..Default::default() });
+                stack.push(Component {
+                    name: p.value.trim().to_ascii_uppercase(),
+                    ..Default::default()
+                });
             }
             "END" => {
                 if stack.len() > 1 {
@@ -179,9 +197,16 @@ fn parse_line(line: &str) -> Option<Prop> {
         return None;
     }
     let params = parts
-        .filter_map(|p| p.split_once('=').map(|(k, v)| (k.trim().to_ascii_uppercase(), v.to_string())))
+        .filter_map(|p| {
+            p.split_once('=')
+                .map(|(k, v)| (k.trim().to_ascii_uppercase(), v.to_string()))
+        })
         .collect();
-    Some(Prop { name, params, value: value.to_string() })
+    Some(Prop {
+        name,
+        params,
+        value: value.to_string(),
+    })
 }
 
 pub fn unescape(s: &str) -> String {
@@ -214,7 +239,11 @@ struct Zone {
 impl Zone {
     fn offset_at(&self, local: NaiveDateTime) -> i64 {
         let i = self.transitions.partition_point(|(t, _)| *t <= local);
-        if i == 0 { self.initial } else { self.transitions[i - 1].1 }
+        if i == 0 {
+            self.initial
+        } else {
+            self.transitions[i - 1].1
+        }
     }
 }
 
@@ -230,18 +259,40 @@ fn parse_offset(s: &str) -> Option<i64> {
     }
     let h: i64 = rest[0..2].parse().ok()?;
     let m: i64 = rest[2..4].parse().ok()?;
-    let sec: i64 = if rest.len() >= 6 { rest[4..6].parse().ok()? } else { 0 };
+    let sec: i64 = if rest.len() >= 6 {
+        rest[4..6].parse().ok()?
+    } else {
+        0
+    };
     Some(sign * (h * 3600 + m * 60 + sec))
 }
 
 fn zone_from(vtz: &Component) -> Zone {
-    let limit = NaiveDate::from_ymd_opt(2200, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
+    let limit = NaiveDate::from_ymd_opt(2200, 1, 1)
+        .unwrap()
+        .and_hms_opt(0, 0, 0)
+        .unwrap();
     let mut transitions = Vec::new();
     let mut first: Option<(NaiveDateTime, i64)> = None;
-    for obs in vtz.children.iter().filter(|c| c.name == "STANDARD" || c.name == "DAYLIGHT") {
-        let Some(to) = obs.prop("TZOFFSETTO").and_then(|p| parse_offset(&p.value)) else { continue };
-        let from = obs.prop("TZOFFSETFROM").and_then(|p| parse_offset(&p.value)).unwrap_or(to);
-        let Some(start) = obs.prop("DTSTART").and_then(|p| parse_naive(&p.value)).map(|(t, _, _)| t) else { continue };
+    for obs in vtz
+        .children
+        .iter()
+        .filter(|c| c.name == "STANDARD" || c.name == "DAYLIGHT")
+    {
+        let Some(to) = obs.prop("TZOFFSETTO").and_then(|p| parse_offset(&p.value)) else {
+            continue;
+        };
+        let from = obs
+            .prop("TZOFFSETFROM")
+            .and_then(|p| parse_offset(&p.value))
+            .unwrap_or(to);
+        let Some(start) = obs
+            .prop("DTSTART")
+            .and_then(|p| parse_naive(&p.value))
+            .map(|(t, _, _)| t)
+        else {
+            continue;
+        };
         if first.is_none_or(|(t, _)| start < t) {
             first = Some((start, from));
         }
@@ -267,7 +318,10 @@ fn zone_from(vtz: &Component) -> Zone {
         }
     }
     transitions.sort_by_key(|(t, _)| *t);
-    Zone { initial: first.map(|(_, o)| o).unwrap_or(0), transitions }
+    Zone {
+        initial: first.map(|(_, o)| o).unwrap_or(0),
+        transitions,
+    }
 }
 
 /// How a DATE-TIME is anchored.
@@ -334,14 +388,22 @@ impl Zones {
 
     fn zone(&self, id: &str) -> Option<&Zone> {
         let id = id.trim().trim_matches('"');
-        self.0.get(id).or_else(|| self.0.iter().find(|(k, _)| k.ends_with(id) || id.ends_with(k.as_str())).map(|(_, z)| z))
+        self.0.get(id).or_else(|| {
+            self.0
+                .iter()
+                .find(|(k, _)| k.ends_with(id) || id.ends_with(k.as_str()))
+                .map(|(_, z)| z)
+        })
     }
 }
 
 /// A DTSTART-like property: local time and its anchor.
 fn time_prop(p: &Prop) -> Option<(NaiveDateTime, Anchor)> {
     let (t, is_date, utc) = parse_naive(&p.value)?;
-    let anchor = if is_date || p.param("VALUE").is_some_and(|v| v.eq_ignore_ascii_case("DATE")) {
+    let anchor = if is_date
+        || p.param("VALUE")
+            .is_some_and(|v| v.eq_ignore_ascii_case("DATE"))
+    {
         Anchor::Date
     } else if utc {
         Anchor::Utc
@@ -439,9 +501,12 @@ impl RRule {
             wkst: Weekday::Mon,
         };
         let mut freq = None;
-        let ints = |v: &str| -> Vec<i32> { v.split(',').filter_map(|x| x.trim().parse().ok()).collect() };
+        let ints =
+            |v: &str| -> Vec<i32> { v.split(',').filter_map(|x| x.trim().parse().ok()).collect() };
         for part in s.trim().split(';') {
-            let Some((k, v)) = part.split_once('=') else { continue };
+            let Some((k, v)) = part.split_once('=') else {
+                continue;
+            };
             let v = v.trim();
             match k.trim().to_ascii_uppercase().as_str() {
                 "FREQ" => {
@@ -459,8 +524,19 @@ impl RRule {
                 "INTERVAL" => r.interval = v.parse().ok().filter(|n| *n > 0).unwrap_or(1),
                 "COUNT" => r.count = v.parse().ok(),
                 "UNTIL" => r.until = parse_naive(v),
-                "BYMONTH" => r.by_month = ints(v).into_iter().filter(|m| (1..=12).contains(m)).map(|m| m as u32).collect(),
-                "BYMONTHDAY" => r.by_month_day = ints(v).into_iter().filter(|d| *d != 0 && d.abs() <= 31).collect(),
+                "BYMONTH" => {
+                    r.by_month = ints(v)
+                        .into_iter()
+                        .filter(|m| (1..=12).contains(m))
+                        .map(|m| m as u32)
+                        .collect()
+                }
+                "BYMONTHDAY" => {
+                    r.by_month_day = ints(v)
+                        .into_iter()
+                        .filter(|d| *d != 0 && d.abs() <= 31)
+                        .collect()
+                }
                 "BYSETPOS" => r.by_set_pos = ints(v),
                 "WKST" => r.wkst = weekday(&v.to_ascii_uppercase()).unwrap_or(Weekday::Mon),
                 "BYDAY" => {
@@ -472,7 +548,11 @@ impl RRule {
                                 return None;
                             }
                             let (n, wd) = d.split_at(d.len() - 2);
-                            let n = if n.is_empty() || n == "+" { 0 } else { n.trim_start_matches('+').parse().ok()? };
+                            let n = if n.is_empty() || n == "+" {
+                                0
+                            } else {
+                                n.trim_start_matches('+').parse().ok()?
+                            };
                             Some((n, weekday(wd)?))
                         })
                         .collect()
@@ -492,7 +572,11 @@ impl RRule {
         if !self.by_month_day.is_empty() {
             let len = days_in_month(d.year(), d.month()) as i32;
             let day = d.day() as i32;
-            if !self.by_month_day.iter().any(|&n| if n > 0 { n == day } else { len + n + 1 == day }) {
+            if !self
+                .by_month_day
+                .iter()
+                .any(|&n| if n > 0 { n == day } else { len + n + 1 == day })
+            {
                 return false;
             }
         }
@@ -517,14 +601,20 @@ fn by_day_in(span: &[NaiveDate], by_day: &[(i32, Weekday)]) -> Vec<NaiveDate> {
         match n {
             0 => out.extend(hits),
             n if n > 0 => out.extend(hits.get(n as usize - 1)),
-            n => out.extend(hits.len().checked_sub((-n) as usize).and_then(|i| hits.get(i))),
+            n => out.extend(
+                hits.len()
+                    .checked_sub((-n) as usize)
+                    .and_then(|i| hits.get(i)),
+            ),
         }
     }
     out
 }
 
 fn month_days(y: i32, m: u32) -> Vec<NaiveDate> {
-    (1..=days_in_month(y, m)).filter_map(|d| NaiveDate::from_ymd_opt(y, m, d)).collect()
+    (1..=days_in_month(y, m))
+        .filter_map(|d| NaiveDate::from_ymd_opt(y, m, d))
+        .collect()
 }
 
 /// The candidate days of one period of a DAILY or longer rule, before BYSETPOS.
@@ -532,25 +622,34 @@ fn period_days(rule: &RRule, start: NaiveDate, period: NaiveDate) -> Vec<NaiveDa
     let month_candidates = |y: i32, m: u32| -> Vec<NaiveDate> {
         let days = month_days(y, m);
         if !rule.by_month_day.is_empty() {
-            days.into_iter().filter(|d| rule.day_matches_ignoring_month(*d)).collect()
+            days.into_iter()
+                .filter(|d| rule.day_matches_ignoring_month(*d))
+                .collect()
         } else if !rule.by_day.is_empty() {
             by_day_in(&days, &rule.by_day)
         } else {
-            NaiveDate::from_ymd_opt(y, m, start.day()).into_iter().collect()
+            NaiveDate::from_ymd_opt(y, m, start.day())
+                .into_iter()
+                .collect()
         }
     };
     let mut days = match rule.freq {
         Freq::Yearly => {
             let y = period.year();
             if !rule.by_month.is_empty() {
-                rule.by_month.iter().flat_map(|&m| month_candidates(y, m)).collect()
+                rule.by_month
+                    .iter()
+                    .flat_map(|&m| month_candidates(y, m))
+                    .collect()
             } else if !rule.by_month_day.is_empty() {
                 (1..=12).flat_map(|m| month_candidates(y, m)).collect()
             } else if !rule.by_day.is_empty() {
                 let all: Vec<NaiveDate> = (1..=12).flat_map(|m| month_days(y, m)).collect();
                 by_day_in(&all, &rule.by_day)
             } else {
-                NaiveDate::from_ymd_opt(y, start.month(), start.day()).into_iter().collect()
+                NaiveDate::from_ymd_opt(y, start.month(), start.day())
+                    .into_iter()
+                    .collect()
             }
         }
         Freq::Monthly => {
@@ -560,16 +659,20 @@ fn period_days(rule: &RRule, start: NaiveDate, period: NaiveDate) -> Vec<NaiveDa
                 month_candidates(period.year(), period.month())
             }
         }
-        Freq::Weekly => {
-            (0..7)
-                .map(|i| period + Duration::days(i))
-                .filter(|d| {
-                    if rule.by_day.is_empty() { d.weekday() == start.weekday() } else { rule.by_day.iter().any(|(_, wd)| *wd == d.weekday()) }
-                })
-                .filter(|d| rule.by_month.is_empty() || rule.by_month.contains(&d.month()))
-                .collect()
-        }
-        _ => std::iter::once(period).filter(|d| rule.day_matches(*d)).collect(),
+        Freq::Weekly => (0..7)
+            .map(|i| period + Duration::days(i))
+            .filter(|d| {
+                if rule.by_day.is_empty() {
+                    d.weekday() == start.weekday()
+                } else {
+                    rule.by_day.iter().any(|(_, wd)| *wd == d.weekday())
+                }
+            })
+            .filter(|d| rule.by_month.is_empty() || rule.by_month.contains(&d.month()))
+            .collect(),
+        _ => std::iter::once(period)
+            .filter(|d| rule.day_matches(*d))
+            .collect(),
     };
     days.sort();
     days.dedup();
@@ -580,7 +683,9 @@ impl RRule {
     fn day_matches_ignoring_month(&self, d: NaiveDate) -> bool {
         let len = days_in_month(d.year(), d.month()) as i32;
         let day = d.day() as i32;
-        self.by_month_day.iter().any(|&n| if n > 0 { n == day } else { len + n + 1 == day })
+        self.by_month_day
+            .iter()
+            .any(|&n| if n > 0 { n == day } else { len + n + 1 == day })
             && (self.by_day.is_empty() || self.by_day.iter().any(|(_, wd)| *wd == d.weekday()))
     }
 }
@@ -646,7 +751,9 @@ fn expand(start: NaiveDateTime, rule: &RRule, mut visit: impl FnMut(NaiveDateTim
                 let period = match rule.freq {
                     Freq::Daily => d0 + Duration::days(k * step),
                     Freq::Weekly => {
-                        let back = (7 + d0.weekday().num_days_from_monday() as i64 - rule.wkst.num_days_from_monday() as i64) % 7;
+                        let back = (7 + d0.weekday().num_days_from_monday() as i64
+                            - rule.wkst.num_days_from_monday() as i64)
+                            % 7;
                         d0 - Duration::days(back) + Duration::weeks(k * step)
                     }
                     Freq::Monthly => match NaiveDate::from_ymd_opt(d0.year(), d0.month(), 1)
@@ -714,7 +821,13 @@ impl<'a> Event<'a> {
         } else {
             Duration::zero()
         };
-        Some(Event { comp, uid: comp.text("UID").unwrap_or_default(), start, anchor, length })
+        Some(Event {
+            comp,
+            uid: comp.text("UID").unwrap_or_default(),
+            start,
+            anchor,
+            length,
+        })
     }
 
     fn occurrence(&self, start: DateTime<Utc>) -> Occurrence {
@@ -741,7 +854,9 @@ pub fn occurrences(cal: &Component, start: DateTime<Utc>, end: DateTime<Utc>) ->
     let mut masters = Vec::new();
     let mut overrides: HashMap<String, Vec<(DateTime<Utc>, Event)>> = HashMap::new();
     for comp in cal.all("VEVENT") {
-        let Some(ev) = Event::from(comp, &zones) else { continue };
+        let Some(ev) = Event::from(comp, &zones) else {
+            continue;
+        };
         match comp.prop("RECURRENCE-ID").and_then(time_prop) {
             Some((rid, anchor)) => {
                 let key = zones.to_utc(rid, &anchor);
@@ -764,7 +879,13 @@ pub fn occurrences(cal: &Component, start: DateTime<Utc>, end: DateTime<Utc>) ->
                     .split(',')
                     .filter_map(|v| {
                         let (t, is_date, utc) = parse_naive(v.split('/').next()?)?;
-                        let a = if utc { Anchor::Utc } else if is_date { Anchor::Date } else { tz.clone().unwrap_or(ev.anchor.clone()) };
+                        let a = if utc {
+                            Anchor::Utc
+                        } else if is_date {
+                            Anchor::Date
+                        } else {
+                            tz.clone().unwrap_or(ev.anchor.clone())
+                        };
                         Some(zones.to_utc(t, &a))
                     })
                     .collect::<Vec<_>>()
@@ -787,8 +908,16 @@ pub fn occurrences(cal: &Component, start: DateTime<Utc>, end: DateTime<Utc>) ->
                     .filter_map(|v| {
                         let (t, is_date, utc) = parse_naive(v)?;
                         // A DATE exdate on a timed series removes that day's occurrence.
-                        let t = if is_date && ev.anchor != Anchor::Date { t.date().and_time(ev.start.time()) } else { t };
-                        let a = if utc { Anchor::Utc } else { tz.clone().unwrap_or(ev.anchor.clone()) };
+                        let t = if is_date && ev.anchor != Anchor::Date {
+                            t.date().and_time(ev.start.time())
+                        } else {
+                            t
+                        };
+                        let a = if utc {
+                            Anchor::Utc
+                        } else {
+                            tz.clone().unwrap_or(ev.anchor.clone())
+                        };
                         Some(zones.to_utc(t, &a))
                     })
                     .collect::<Vec<_>>()
@@ -886,7 +1015,10 @@ END:VCALENDAR\r\n";
         let events: Vec<_> = cal.all("VEVENT").collect();
         assert_eq!(events.len(), 4);
         assert_eq!(events[0].text("SUMMARY").unwrap(), "Dentist, early");
-        assert_eq!(events[0].text("DESCRIPTION").unwrap(), "Line one\nline two that is folded over two lines");
+        assert_eq!(
+            events[0].text("DESCRIPTION").unwrap(),
+            "Line one\nline two that is folded over two lines"
+        );
         assert!(parse("not a calendar").is_none());
     }
 
@@ -895,7 +1027,8 @@ END:VCALENDAR\r\n";
         let cal = parse(FEED).unwrap();
         let mut occ = occurrences(&cal, utc(2026, 3, 1, 0, 0), utc(2026, 4, 30, 0, 0));
         occ.sort_by_key(|o| o.start);
-        let list: Vec<(String, DateTime<Utc>)> = occ.iter().map(|o| (o.summary.clone(), o.start)).collect();
+        let list: Vec<(String, DateTime<Utc>)> =
+            occ.iter().map(|o| (o.summary.clone(), o.start)).collect();
         assert_eq!(
             list,
             vec![
@@ -934,13 +1067,23 @@ BEGIN:VEVENT\nUID:c\nDTSTART;VALUE=DATE:20200229\nRRULE:FREQ=YEARLY\nSUMMARY:Lea
         .unwrap();
         let occ = occurrences(&cal, utc(2026, 1, 1, 0, 0), utc(2028, 12, 31, 0, 0));
         let days = |name: &str| -> Vec<String> {
-            let mut v: Vec<_> = occ.iter().filter(|o| o.summary == name).map(|o| o.start.format("%Y-%m-%d").to_string()).collect();
+            let mut v: Vec<_> = occ
+                .iter()
+                .filter(|o| o.summary == name)
+                .map(|o| o.start.format("%Y-%m-%d").to_string())
+                .collect();
             v.sort();
             v
         };
-        assert_eq!(days("Last workday"), ["2026-01-30", "2026-02-27", "2026-03-31", "2026-04-30"]);
+        assert_eq!(
+            days("Last workday"),
+            ["2026-01-30", "2026-02-27", "2026-03-31", "2026-04-30"]
+        );
         // Months without a 31st are skipped.
-        assert_eq!(&days("31st")[..4], ["2026-01-31", "2026-03-31", "2026-05-31", "2026-07-31"]);
+        assert_eq!(
+            &days("31st")[..4],
+            ["2026-01-31", "2026-03-31", "2026-05-31", "2026-07-31"]
+        );
         assert_eq!(days("Leap"), ["2028-02-29"]);
     }
 

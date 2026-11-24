@@ -11,17 +11,24 @@ pub struct Config {
 }
 
 fn var(name: &str) -> Option<String> {
-    env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    env::var(name)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
         if var("HEARTH_PASSWORD").is_some() {
-            eprintln!("hearth: HEARTH_PASSWORD is no longer used; create users under Manage instead");
+            eprintln!(
+                "hearth: HEARTH_PASSWORD is no longer used; create users under Manage instead"
+            );
         }
         Ok(Config {
             bind: var("HEARTH_BIND").unwrap_or_else(|| "0.0.0.0:7575".into()),
-            data_dir: var("HEARTH_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data")),
+            data_dir: var("HEARTH_DATA_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("data")),
             secret_key: var("HEARTH_SECRET_KEY"),
         })
     }

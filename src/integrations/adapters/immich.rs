@@ -19,11 +19,17 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("immich", |c| Box::pin(test(c)));
     r.stats.insert("immich", |c| Box::pin(stats(c)));
-    r.extra.insert(("immich", "serverStats"), |c, _| Box::pin(server_stats(c)));
-    r.extra.insert(("immich", "albums"), |c, v| Box::pin(albums(c, v)));
-    r.extra.insert(("immich", "album"), |c, v| Box::pin(album(c, v)));
-    r.extra.insert(("immich", "albumPreview"), |c, v| Box::pin(album_preview(c, v)));
-    r.extra.insert(("immich", "thumbnail"), |c, v| Box::pin(thumbnail(c, v)));
+    r.extra
+        .insert(("immich", "serverStats"), |c, _| Box::pin(server_stats(c)));
+    r.extra
+        .insert(("immich", "albums"), |c, v| Box::pin(albums(c, v)));
+    r.extra
+        .insert(("immich", "album"), |c, v| Box::pin(album(c, v)));
+    r.extra.insert(("immich", "albumPreview"), |c, v| {
+        Box::pin(album_preview(c, v))
+    });
+    r.extra
+        .insert(("immich", "thumbnail"), |c, v| Box::pin(thumbnail(c, v)));
 }
 
 /// How many random photos the carousel shows when no album is chosen.
@@ -33,11 +39,14 @@ const ALBUM_PAGE_SIZE: u32 = 1000;
 const MAX_THUMBNAIL_BYTES: usize = 8 * 1024 * 1024;
 
 fn get(c: &Ctx, path: &str) -> R<reqwest::RequestBuilder> {
-    Ok(c.get(&format!("/api{path}")).header("x-api-key", c.secret("apiKey")?))
+    Ok(c.get(&format!("/api{path}"))
+        .header("x-api-key", c.secret("apiKey")?))
 }
 
 fn post(c: &Ctx, path: &str, body: &Value) -> R<reqwest::RequestBuilder> {
-    Ok(c.post(&format!("/api{path}")).header("x-api-key", c.secret("apiKey")?).json(body))
+    Ok(c.post(&format!("/api{path}"))
+        .header("x-api-key", c.secret("apiKey")?)
+        .json(body))
 }
 
 async fn test(c: Ctx) -> R<()> {
@@ -58,8 +67,10 @@ pub fn map_server_stats(statistics: &Value, users: &Value) -> Value {
 }
 
 async fn server_stats(c: Ctx) -> R<Value> {
-    let (statistics, users): (Value, Value) =
-        tokio::try_join!(c.json(get(&c, "/server/statistics")?), c.json(get(&c, "/users")?))?;
+    let (statistics, users): (Value, Value) = tokio::try_join!(
+        c.json(get(&c, "/server/statistics")?),
+        c.json(get(&c, "/users")?)
+    )?;
     Ok(map_server_stats(&statistics, &users))
 }
 
@@ -118,7 +129,9 @@ pub fn metadata_page(v: &Value, page: u32) -> R<(Vec<Value>, Option<u32>)> {
         n => {
             let next = num(n);
             if next.fract() != 0.0 || next <= f64::from(page) {
-                return Err(Error::Parse("Immich returned invalid album pagination".into()));
+                return Err(Error::Parse(
+                    "Immich returned invalid album pagination".into(),
+                ));
             }
             Some(next as u32)
         }
@@ -142,14 +155,20 @@ async fn search_album_assets(c: &Ctx, album_id: &str) -> R<Vec<Value>> {
 }
 
 async fn album(c: Ctx, args: Value) -> R<Value> {
-    let album_id = args["albumId"].as_str().filter(|s| !s.is_empty() && *s != "all");
+    let album_id = args["albumId"]
+        .as_str()
+        .filter(|s| !s.is_empty() && *s != "all");
     let Some(album_id) = album_id else {
-        let body = json!({ "size": CAROUSEL_PHOTO_COUNT, "type": "IMAGE", "visibility": "timeline" });
+        let body =
+            json!({ "size": CAROUSEL_PHOTO_COUNT, "type": "IMAGE", "visibility": "timeline" });
         let assets = expect_array(c.json(post(&c, "/search/random", &body)?).await?, "assets")?;
-        return Ok(json!({ "id": "", "albumName": "", "assets": assets.iter().map(map_asset).collect::<Vec<_>>() }));
+        return Ok(
+            json!({ "id": "", "albumName": "", "assets": assets.iter().map(map_asset).collect::<Vec<_>>() }),
+        );
     };
     let path = format!("/albums/{}", urlencode(album_id));
-    let (info, assets): (Value, Vec<Value>) = tokio::try_join!(c.json(get(&c, &path)?), search_album_assets(&c, album_id))?;
+    let (info, assets): (Value, Vec<Value>) =
+        tokio::try_join!(c.json(get(&c, &path)?), search_album_assets(&c, album_id))?;
     Ok(json!({
         "id": text(&info["id"]),
         "albumName": text(&info["albumName"]),
@@ -158,7 +177,10 @@ async fn album(c: Ctx, args: Value) -> R<Value> {
 }
 
 async fn album_preview(c: Ctx, args: Value) -> R<Value> {
-    let album_id = args["albumId"].as_str().filter(|s| !s.is_empty()).ok_or(Error::Other("Choose an album.".into()))?;
+    let album_id = args["albumId"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or(Error::Other("Choose an album.".into()))?;
     let mut assets = Vec::new();
     if args["randomizePhotos"].as_bool().unwrap_or(false) {
         // Older Immich instances may reject album-scoped random search; the first metadata
@@ -174,17 +196,30 @@ async fn album_preview(c: Ctx, args: Value) -> R<Value> {
         assets = v["assets"]["items"].as_array().cloned().unwrap_or_default();
     }
     assets.truncate(1);
-    Ok(json!({ "id": album_id, "albumName": "", "assets": assets.iter().map(map_asset).collect::<Vec<_>>() }))
+    Ok(
+        json!({ "id": album_id, "albumName": "", "assets": assets.iter().map(map_asset).collect::<Vec<_>>() }),
+    )
 }
 
 /// Immich asset ids are UUIDs; anything else is refused before it reaches a URL.
 pub fn is_asset_id(s: &str) -> bool {
-    s.len() == 36 && s.chars().enumerate().all(|(i, ch)| if matches!(i, 8 | 13 | 18 | 23) { ch == '-' } else { ch.is_ascii_hexdigit() })
+    s.len() == 36
+        && s.chars().enumerate().all(|(i, ch)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                ch == '-'
+            } else {
+                ch.is_ascii_hexdigit()
+            }
+        })
 }
 
 async fn thumbnail(c: Ctx, args: Value) -> R<Value> {
-    let id = args["assetId"].as_str().filter(|s| is_asset_id(s)).ok_or(Error::Other("That isn't an Immich photo.".into()))?;
-    let res = send(get(&c, &format!("/assets/{id}/thumbnail"))?.query(&[("size", "preview")])).await?;
+    let id = args["assetId"]
+        .as_str()
+        .filter(|s| is_asset_id(s))
+        .ok_or(Error::Other("That isn't an Immich photo.".into()))?;
+    let res =
+        send(get(&c, &format!("/assets/{id}/thumbnail"))?.query(&[("size", "preview")])).await?;
     let mime = res
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -194,7 +229,9 @@ async fn thumbnail(c: Ctx, args: Value) -> R<Value> {
         .to_string();
     let body = res.bytes().await?;
     if body.len() > MAX_THUMBNAIL_BYTES {
-        return Err(Error::Other("That photo's preview is too large to show.".into()));
+        return Err(Error::Other(
+            "That photo's preview is too large to show.".into(),
+        ));
     }
     Ok(json!({ "src": format!("data:{mime};base64,{}", base64(&body)) }))
 }
@@ -202,7 +239,9 @@ async fn thumbnail(c: Ctx, args: Value) -> R<Value> {
 fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()
@@ -212,12 +251,24 @@ pub fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -240,7 +291,10 @@ mod tests {
             &json!({ "photos": 1200, "videos": 34, "usage": 5_000_000_000u64, "usageByUser": [] }),
             &json!([{ "id": "a" }, { "id": "b" }]),
         );
-        assert_eq!(s, json!({ "userCount": 2, "photoCount": 1200.0, "videoCount": 34.0, "totalLibraryUsageInBytes": 5e9 }));
+        assert_eq!(
+            s,
+            json!({ "userCount": 2, "photoCount": 1200.0, "videoCount": 34.0, "totalLibraryUsageInBytes": 5e9 })
+        );
     }
 
     #[test]
@@ -250,7 +304,13 @@ mod tests {
             json!({ "id": "2", "albumName": "A", "assetCount": 5 }),
             json!({ "id": "3", "albumName": "C", "assetCount": 9 }),
         ];
-        let ids = |v: Value| v.as_array().unwrap().iter().map(|a| text(&a["id"])).collect::<Vec<_>>();
+        let ids = |v: Value| {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|a| text(&a["id"]))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(ids(map_albums(list.clone(), Some(2))), ["3", "2"]);
         assert_eq!(ids(map_albums(list, None)), ["1", "2", "3"]);
     }

@@ -10,7 +10,9 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
-    r.test.insert("linkwarden", |c| Box::pin(async move { stats(c).await.map(|_| ()) }));
+    r.test.insert("linkwarden", |c| {
+        Box::pin(async move { stats(c).await.map(|_| ()) })
+    });
     r.stats.insert("linkwarden", |c| Box::pin(stats(c)));
 }
 
@@ -27,12 +29,24 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
         if !seen.insert(cursor.clone()) || seen.len() > 1000 {
             return Err(Error::Parse("tag pages repeat or never end".into()));
         }
-        let next: Value = c.json(c.authed(Method::GET, "/api/v1/tags")?.query(&[("cursor", cursor)])).await?;
+        let next: Value = c
+            .json(
+                c.authed(Method::GET, "/api/v1/tags")?
+                    .query(&[("cursor", cursor)]),
+            )
+            .await?;
         page = tag_page(&next)?;
         tag_count += page.0;
     }
-    let links: f64 = collections.iter().map(|c| c["_count"]["links"].as_f64().unwrap_or(0.0)).sum();
-    Ok(vec![stat("Links", thousands(links)), stat("Collections", collections.len()), stat("Tags", tag_count)])
+    let links: f64 = collections
+        .iter()
+        .map(|c| c["_count"]["links"].as_f64().unwrap_or(0.0))
+        .sum();
+    Ok(vec![
+        stat("Links", thousands(links)),
+        stat("Collections", collections.len()),
+        stat("Tags", tag_count),
+    ])
 }
 
 /// Collections come as a list, `{ response }` or `{ data: { collections } }` depending on the version.
@@ -67,7 +81,8 @@ mod tests {
 
     #[test]
     fn reads_every_envelope() {
-        let c = json!({ "response": [{ "_count": { "links": 10 } }, { "_count": { "links": 5 } }] });
+        let c =
+            json!({ "response": [{ "_count": { "links": 10 } }, { "_count": { "links": 5 } }] });
         assert_eq!(super::collection_list(&c).unwrap().len(), 2);
         let c = json!({ "data": { "collections": [{ "_count": { "links": 1 } }] } });
         assert_eq!(super::collection_list(&c).unwrap().len(), 1);
@@ -75,6 +90,9 @@ mod tests {
         let t = json!({ "response": [{}, {}], "data": { "tags": [{}, {}, {}], "nextCursor": 42 } });
         assert_eq!(super::tag_page(&t).unwrap(), (3, Some("42".into())));
         assert_eq!(super::tag_page(&json!([{}])).unwrap(), (1, None));
-        assert_eq!(super::tag_page(&json!({ "response": [] })).unwrap(), (0, None));
+        assert_eq!(
+            super::tag_page(&json!({ "response": [] })).unwrap(),
+            (0, None)
+        );
     }
 }

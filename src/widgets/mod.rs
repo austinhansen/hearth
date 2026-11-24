@@ -115,7 +115,11 @@ impl WidgetDef {
     pub fn resolve_options(&self, saved: &Value) -> Value {
         let mut out = Map::new();
         for o in &self.options {
-            let v = saved.get(o.key).filter(|v| !v.is_null()).cloned().unwrap_or_else(|| o.default.clone());
+            let v = saved
+                .get(o.key)
+                .filter(|v| !v.is_null())
+                .cloned()
+                .unwrap_or_else(|| o.default.clone());
             out.insert(o.key.to_string(), v);
         }
         Value::Object(out)
@@ -144,10 +148,22 @@ pub enum Input {
     Switch,
     Text,
     Textarea,
-    Number { min: f64, max: f64, step: f64 },
-    Slider { min: f64, max: f64, step: f64 },
-    Select { choices: Vec<(String, String)> },
-    MultiSelect { choices: Vec<(String, String)> },
+    Number {
+        min: f64,
+        max: f64,
+        step: f64,
+    },
+    Slider {
+        min: f64,
+        max: f64,
+        step: f64,
+    },
+    Select {
+        choices: Vec<(String, String)>,
+    },
+    MultiSelect {
+        choices: Vec<(String, String)>,
+    },
     /// A list of free-text values (feed URLs, …).
     MultiText,
     /// A place, picked by name: `{ name, latitude, longitude }`.
@@ -164,7 +180,14 @@ pub enum Input {
 
 impl Opt {
     fn new(key: &'static str, label: &'static str, input: Input, default: Value) -> Self {
-        Opt { key, label, help: "", default, input, when: None }
+        Opt {
+            key,
+            label,
+            help: "",
+            default,
+            input,
+            when: None,
+        }
     }
     pub fn switch(key: &'static str, label: &'static str, default: bool) -> Self {
         Self::new(key, label, Input::Switch, json!(default))
@@ -175,25 +198,68 @@ impl Opt {
     pub fn textarea(key: &'static str, label: &'static str, default: &str) -> Self {
         Self::new(key, label, Input::Textarea, json!(default))
     }
-    pub fn number(key: &'static str, label: &'static str, default: f64, min: f64, max: f64) -> Self {
-        Self::new(key, label, Input::Number { min, max, step: 1.0 }, json!(default))
+    pub fn number(
+        key: &'static str,
+        label: &'static str,
+        default: f64,
+        min: f64,
+        max: f64,
+    ) -> Self {
+        Self::new(
+            key,
+            label,
+            Input::Number {
+                min,
+                max,
+                step: 1.0,
+            },
+            json!(default),
+        )
     }
-    pub fn slider(key: &'static str, label: &'static str, default: f64, min: f64, max: f64, step: f64) -> Self {
+    pub fn slider(
+        key: &'static str,
+        label: &'static str,
+        default: f64,
+        min: f64,
+        max: f64,
+        step: f64,
+    ) -> Self {
         Self::new(key, label, Input::Slider { min, max, step }, json!(default))
     }
-    pub fn select(key: &'static str, label: &'static str, default: &str, choices: &[(&str, &str)]) -> Self {
-        let choices = choices.iter().map(|(v, l)| (v.to_string(), l.to_string())).collect();
+    pub fn select(
+        key: &'static str,
+        label: &'static str,
+        default: &str,
+        choices: &[(&str, &str)],
+    ) -> Self {
+        let choices = choices
+            .iter()
+            .map(|(v, l)| (v.to_string(), l.to_string()))
+            .collect();
         Self::new(key, label, Input::Select { choices }, json!(default))
     }
-    pub fn multi_select(key: &'static str, label: &'static str, default: &[&str], choices: &[(&str, &str)]) -> Self {
-        let choices = choices.iter().map(|(v, l)| (v.to_string(), l.to_string())).collect();
+    pub fn multi_select(
+        key: &'static str,
+        label: &'static str,
+        default: &[&str],
+        choices: &[(&str, &str)],
+    ) -> Self {
+        let choices = choices
+            .iter()
+            .map(|(v, l)| (v.to_string(), l.to_string()))
+            .collect();
         Self::new(key, label, Input::MultiSelect { choices }, json!(default))
     }
     pub fn multi_text(key: &'static str, label: &'static str) -> Self {
         Self::new(key, label, Input::MultiText, json!([]))
     }
     pub fn location(key: &'static str, label: &'static str) -> Self {
-        Self::new(key, label, Input::Location, json!({ "name": "Paris", "latitude": 48.85341, "longitude": 2.3488 }))
+        Self::new(
+            key,
+            label,
+            Input::Location,
+            json!({ "name": "Paris", "latitude": 48.85341, "longitude": 2.3488 }),
+        )
     }
     pub fn app(key: &'static str, label: &'static str) -> Self {
         Self::new(key, label, Input::App, Value::Null)
@@ -286,16 +352,33 @@ impl WidgetCtx {
         T: Serialize + serde::de::DeserializeOwned,
     {
         let futs = self.integrations.iter().map(|a| {
-            let r = IntegrationRef { id: a.id.clone(), name: a.name.clone(), kind: a.kind.clone(), interact: a.interact };
+            let r = IntegrationRef {
+                id: a.id.clone(),
+                name: a.name.clone(),
+                kind: a.kind.clone(),
+                interact: a.interact,
+            };
             let fut = map.get(a.kind.as_str()).map(|f| call(f, a.ctx.clone()));
             let key = format!("{}:{cache_key}", a.id);
             async move {
                 let Some(fut) = fut else {
-                    return PerIntegration { integration: r, data: None, error: Some("This integration can't show this widget.".into()) };
+                    return PerIntegration {
+                        integration: r,
+                        data: None,
+                        error: Some("This integration can't show this widget.".into()),
+                    };
                 };
                 match integrations::cached(key, ttl, fut).await {
-                    Ok(d) => PerIntegration { integration: r, data: Some(d), error: None },
-                    Err(e) => PerIntegration { integration: r, data: None, error: Some(e.to_string()) },
+                    Ok(d) => PerIntegration {
+                        integration: r,
+                        data: Some(d),
+                        error: None,
+                    },
+                    Err(e) => PerIntegration {
+                        integration: r,
+                        data: None,
+                        error: Some(e.to_string()),
+                    },
                 }
             }
         });
@@ -317,7 +400,8 @@ impl WidgetCtx {
 }
 
 pub type DataFn = fn(Arc<WidgetCtx>) -> futures::future::BoxFuture<'static, Result<Value, String>>;
-pub type ActionFn = fn(Arc<WidgetCtx>, Value) -> futures::future::BoxFuture<'static, Result<Value, String>>;
+pub type ActionFn =
+    fn(Arc<WidgetCtx>, Value) -> futures::future::BoxFuture<'static, Result<Value, String>>;
 
 #[derive(Default)]
 pub struct Registry {
@@ -361,14 +445,20 @@ mod tests {
         assert_eq!(before, kinds.len(), "duplicate widget kind");
         for d in &r.defs {
             for k in &d.integrations {
-                assert!(integrations::def(k).is_some(), "{} names unknown integration {k}", d.kind);
+                assert!(
+                    integrations::def(k).is_some(),
+                    "{} names unknown integration {k}",
+                    d.kind
+                );
             }
         }
     }
 
     #[test]
     fn options_resolve_with_defaults() {
-        let d = WidgetDef::new("t", "T", "x").opt(Opt::switch("a", "A", true)).opt(Opt::text("b", "B", "x"));
+        let d = WidgetDef::new("t", "T", "x")
+            .opt(Opt::switch("a", "A", true))
+            .opt(Opt::text("b", "B", "x"));
         let v = d.resolve_options(&json!({ "b": "y", "junk": 1 }));
         assert_eq!(v, json!({ "a": true, "b": "y" }));
     }

@@ -15,7 +15,8 @@ use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
     r.test.insert("synology", |c| Box::pin(test(c)));
-    r.health_system.insert("synology", |c| Box::pin(system_info(c)));
+    r.health_system
+        .insert("synology", |c| Box::pin(system_info(c)));
 }
 
 const AUTH_API: &str = "SYNO.API.Auth";
@@ -52,7 +53,12 @@ async fn api_definition(c: &Ctx, api: &str) -> R<(String, i64)> {
         .json(
             c.get("/webapi/query.cgi")
                 .header("User-Agent", "Hearth")
-                .query(&[("api", "SYNO.API.Info"), ("version", "1"), ("method", "query"), ("query", api)]),
+                .query(&[
+                    ("api", "SYNO.API.Info"),
+                    ("version", "1"),
+                    ("method", "query"),
+                    ("query", api),
+                ]),
         )
         .await?;
     let d = &v["data"][api];
@@ -101,12 +107,28 @@ async fn login(c: &Ctx) -> R<String> {
     Ok(cookies.join("; "))
 }
 
-async fn call_once(c: &Ctx, cookie: &str, api: &str, method: &str, extra: &[(&str, &str)]) -> Result<Value, CallError> {
+async fn call_once(
+    c: &Ctx,
+    cookie: &str,
+    api: &str,
+    method: &str,
+    extra: &[(&str, &str)],
+) -> Result<Value, CallError> {
     let (path, version) = api_definition(c, api).await?;
     let version = version.to_string();
-    let mut query = vec![("api", api), ("version", version.as_str()), ("method", method)];
+    let mut query = vec![
+        ("api", api),
+        ("version", version.as_str()),
+        ("method", method),
+    ];
     query.extend_from_slice(extra);
-    let res = c.get(&format!("/webapi/{path}")).header("User-Agent", "Hearth").header("Cookie", cookie).query(&query).send().await?;
+    let res = c
+        .get(&format!("/webapi/{path}"))
+        .header("User-Agent", "Hearth")
+        .header("Cookie", cookie)
+        .query(&query)
+        .send()
+        .await?;
     if !res.status().is_success() {
         return Err(Error::from_status(res.status()).into());
     }
@@ -134,7 +156,10 @@ async fn call(c: &Ctx, api: &str, method: &str, extra: &[(&str, &str)]) -> R<Val
         }
     }
     let cookie = login(c).await?;
-    SESSIONS.lock().unwrap().insert(c.integ.id.clone(), cookie.clone());
+    SESSIONS
+        .lock()
+        .unwrap()
+        .insert(c.integ.id.clone(), cookie.clone());
     match call_once(c, &cookie, api, method, extra).await {
         Ok(v) => Ok(v),
         Err(CallError::Session) => Err(Error::Unauthorized),
@@ -177,9 +202,20 @@ async fn system_info(c: Ctx) -> R<SystemHealthMonitoring> {
     );
     let disks = merge_disks(
         load.as_ref().map(disks_from_load_info).unwrap_or_default(),
-        smart.as_ref().map(disks_from_smart_info).unwrap_or_default(),
+        smart
+            .as_ref()
+            .map(disks_from_smart_info)
+            .unwrap_or_default(),
     );
-    Ok(map_system(&info, &util, &vols, &disks, status.ok().as_ref(), upgrade.ok().as_ref(), check.ok().as_ref()))
+    Ok(map_system(
+        &info,
+        &util,
+        &vols,
+        &disks,
+        status.ok().as_ref(),
+        upgrade.ok().as_ref(),
+        check.ok().as_ref(),
+    ))
 }
 
 // --- mapping -------------------------------------------------------------------------------
@@ -215,7 +251,12 @@ fn opt_str(v: &Value) -> Option<String> {
 
 fn volume(name: String, used: &Value, total: &Value, status: &Value) -> Option<Volume> {
     let (used, total) = (syno_num(used)?, syno_num(total)?);
-    (total > 0.0).then(|| Volume { name, used, total, status: opt_str(status) })
+    (total > 0.0).then(|| Volume {
+        name,
+        used,
+        total,
+        status: opt_str(status),
+    })
 }
 
 fn legacy_volumes(vol_info: &Value) -> Vec<Volume> {
@@ -223,7 +264,14 @@ fn legacy_volumes(vol_info: &Value) -> Vec<Volume> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|v| volume(opt_str(&v["name"])?, &v["used_size"], &v["total_size"], &v["status"]))
+        .filter_map(|v| {
+            volume(
+                opt_str(&v["name"])?,
+                &v["used_size"],
+                &v["total_size"],
+                &v["status"],
+            )
+        })
         .collect()
 }
 
@@ -233,7 +281,9 @@ fn storage_v2_volumes(data: &Value) -> Vec<Volume> {
         .into_iter()
         .flatten()
         .filter_map(|v| {
-            let name = opt_str(&v["id"]).or_else(|| opt_str(&v["vol_path"])).or_else(|| opt_str(&v["display_name"]))?;
+            let name = opt_str(&v["id"])
+                .or_else(|| opt_str(&v["vol_path"]))
+                .or_else(|| opt_str(&v["display_name"]))?;
             volume(name, &v["size"]["used"], &v["size"]["total"], &v["status"])
         })
         .collect()
@@ -244,7 +294,11 @@ fn first_str(v: &Value, keys: &[&str]) -> Option<String> {
 }
 
 fn temp(d: &Value) -> Option<f64> {
-    syno_num(if d["temp"].is_null() { &d["temperature"] } else { &d["temp"] })
+    syno_num(if d["temp"].is_null() {
+        &d["temperature"]
+    } else {
+        &d["temp"]
+    })
 }
 
 fn disks_from_load_info(data: &Value) -> Vec<Disk> {
@@ -253,7 +307,8 @@ fn disks_from_load_info(data: &Value) -> Vec<Disk> {
         .into_iter()
         .flatten()
         .map(|d| Disk {
-            id: first_str(d, &["id", "name", "display_name"]).unwrap_or_else(|| "unknown-disk".into()),
+            id: first_str(d, &["id", "name", "display_name"])
+                .unwrap_or_else(|| "unknown-disk".into()),
             status: first_str(d, &["smart_status", "status"]),
             temperature: temp(d),
             volume: first_str(d, &["volume_id", "vol_path"]),
@@ -262,7 +317,11 @@ fn disks_from_load_info(data: &Value) -> Vec<Disk> {
 }
 
 fn disks_from_smart_info(data: &Value) -> Vec<Disk> {
-    let list = if data["disks"].is_array() { &data["disks"] } else { &data["items"] };
+    let list = if data["disks"].is_array() {
+        &data["disks"]
+    } else {
+        &data["items"]
+    };
     list.as_array()
         .into_iter()
         .flatten()
@@ -292,21 +351,34 @@ fn merge_disks(load: Vec<Disk>, smart: Vec<Disk>) -> Vec<Disk> {
 }
 
 fn belongs(disk: &Disk, volume: &str) -> bool {
-    disk.volume.as_deref().is_some_and(|v| v.contains(volume) || volume.contains(v))
+    disk.volume
+        .as_deref()
+        .is_some_and(|v| v.contains(volume) || volume.contains(v))
 }
 
-const UNHEALTHY: [&str; 7] = ["critical", "error", "crash", "failed", "fail", "degraded", "warning"];
+const UNHEALTHY: [&str; 7] = [
+    "critical", "error", "crash", "failed", "fail", "degraded", "warning",
+];
 
 fn severity(status: &str) -> usize {
     let s = status.to_lowercase();
-    UNHEALTHY.iter().position(|t| s.contains(t)).unwrap_or(UNHEALTHY.len())
+    UNHEALTHY
+        .iter()
+        .position(|t| s.contains(t))
+        .unwrap_or(UNHEALTHY.len())
 }
 
 fn worst_status(disks: &[&Disk]) -> String {
     disks
         .iter()
         .filter_map(|d| d.status.as_deref().filter(|s| !s.is_empty()))
-        .reduce(|worst, cur| if severity(cur) < severity(worst) { cur } else { worst })
+        .reduce(|worst, cur| {
+            if severity(cur) < severity(worst) {
+                cur
+            } else {
+                worst
+            }
+        })
         .unwrap_or("normal")
         .to_string()
 }
@@ -320,8 +392,13 @@ fn uptime(info: &Value) -> f64 {
     if let Some(n) = info["uptime"].as_f64() {
         return n;
     }
-    let Some(s) = info["up_time"].as_str() else { return 0.0 };
-    let parts: Vec<Option<f64>> = s.split(':').map(|p| p.trim().parse::<i64>().ok().map(|n| n as f64)).collect();
+    let Some(s) = info["up_time"].as_str() else {
+        return 0.0;
+    };
+    let parts: Vec<Option<f64>> = s
+        .split(':')
+        .map(|p| p.trim().parse::<i64>().ok().map(|n| n as f64))
+        .collect();
     match parts.as_slice() {
         [Some(h), Some(m), Some(s)] => h * 3600.0 + m * 60.0 + s,
         _ => 0.0,
@@ -361,8 +438,13 @@ fn map_system(
         })
         .unwrap_or_else(|| "Unknown".into());
     let cpu = &util["cpu"];
-    let cpu_load = syno_num(&cpu["user_load"]).unwrap_or(0.0) + syno_num(&cpu["system_load"]).unwrap_or(0.0);
-    let loads = [syno_num(&cpu["1min_load"]), syno_num(&cpu["5min_load"]), syno_num(&cpu["15min_load"])];
+    let cpu_load =
+        syno_num(&cpu["user_load"]).unwrap_or(0.0) + syno_num(&cpu["system_load"]).unwrap_or(0.0);
+    let loads = [
+        syno_num(&cpu["1min_load"]),
+        syno_num(&cpu["5min_load"]),
+        syno_num(&cpu["15min_load"]),
+    ];
     let load_average = loads.iter().any(Option::is_some).then(|| LoadAverage {
         one: loads[0].unwrap_or(0.0),
         five: loads[1].unwrap_or(0.0),
@@ -374,9 +456,18 @@ fn map_system(
         .or_else(|| upgrade.and_then(|u| u["reboot_required"].as_bool()))
         .unwrap_or(false);
     let updates = check
-        .map(|c| c["update_count"].as_f64().map(|n| n as u64).unwrap_or(if c["available"] == true { 1 } else { 0 }))
+        .map(|c| {
+            c["update_count"]
+                .as_f64()
+                .map(|n| n as u64)
+                .unwrap_or(if c["available"] == true { 1 } else { 0 })
+        })
         .unwrap_or(0);
-    let cpu_temp = syno_num(if info["sys_temp"].is_null() { &info["temperature"] } else { &info["sys_temp"] });
+    let cpu_temp = syno_num(if info["sys_temp"].is_null() {
+        &info["temperature"]
+    } else {
+        &info["sys_temp"]
+    });
     SystemHealthMonitoring {
         version,
         cpu_model_name: opt_str(&info["model"]).unwrap_or_else(|| "Unknown CPU".into()),
@@ -452,7 +543,10 @@ mod tests {
         assert_eq!(h.cpu_model_name, "DS920+");
         assert_eq!(h.cpu_utilization, 20.0);
         assert_eq!(h.mem_used_in_bytes, (total * 35.0 / 100.0).round());
-        assert_eq!(h.mem_available_in_bytes, total - (total * 35.0 / 100.0).round());
+        assert_eq!(
+            h.mem_available_in_bytes,
+            total - (total * 35.0 / 100.0).round()
+        );
         assert_eq!(h.uptime, 48.0 * 3600.0 + 30.0 * 60.0 + 15.0);
         assert_eq!(h.cpu_temp, Some(42.0));
         let l = h.load_average.unwrap();
@@ -463,13 +557,25 @@ mod tests {
         assert_eq!(h.file_system[0].used, "4000000000");
         assert_eq!(h.file_system[0].available, "6000000000");
         assert_eq!(h.file_system[0].percentage, 40.0);
-        assert_eq!((h.smart[0].temperature, h.smart[0].healthy), (Some(39.0), true));
-        assert_eq!((h.smart[1].temperature, h.smart[1].healthy, h.smart[1].overall_status.as_str()), (Some(44.0), false, "degraded"));
+        assert_eq!(
+            (h.smart[0].temperature, h.smart[0].healthy),
+            (Some(39.0), true)
+        );
+        assert_eq!(
+            (
+                h.smart[1].temperature,
+                h.smart[1].healthy,
+                h.smart[1].overall_status.as_str()
+            ),
+            (Some(44.0), false, "degraded")
+        );
     }
 
     #[test]
     fn worst_disk_status_without_volume_status() {
-        let vols = storage_v2_volumes(&json!({ "volumes": [{ "id": "volume_1", "size": { "total": 10, "used": 4 } }] }));
+        let vols = storage_v2_volumes(
+            &json!({ "volumes": [{ "id": "volume_1", "size": { "total": 10, "used": 4 } }] }),
+        );
         let disks = disks_from_load_info(&json!({ "disks": [
             { "id": "sda", "temp": 38, "status": "normal", "volume_id": "volume_1" },
             { "id": "sdb", "temp": 40, "status": "degraded", "volume_id": "volume_1" }
@@ -496,7 +602,15 @@ mod tests {
         assert_eq!(vols[0].total, 400.0);
         let (used, avail) = memory(&json!({ "memory": { "avail_real": 1000, "cached": 500 } }));
         assert_eq!((used, avail), (500.0 * 1024.0, 1000.0 * 1024.0));
-        let h = map_system(&json!({}), &json!({ "cpu": { "user_load": 80, "system_load": "40" } }), &[], &[], None, None, None);
+        let h = map_system(
+            &json!({}),
+            &json!({ "cpu": { "user_load": 80, "system_load": "40" } }),
+            &[],
+            &[],
+            None,
+            None,
+            None,
+        );
         assert_eq!(h.cpu_utilization, 100.0);
         assert_eq!(uptime(&json!({ "uptime": 12 })), 12.0);
     }

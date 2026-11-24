@@ -20,11 +20,23 @@ pub fn register(r: &mut Registry) {
                 "aqiStandard",
                 "AQI standard",
                 "auto",
-                &[("auto", "Automatic for your language"), ("european", "European AQI"), ("us", "US AQI")],
+                &[
+                    ("auto", "Automatic for your language"),
+                    ("european", "European AQI"),
+                    ("us", "US AQI"),
+                ],
             ))
             .opt(Opt::switch("showUv", "Show the UV index", true))
-            .opt(Opt::switch("showPollutants", "Show pollutant concentrations", true))
-            .opt(Opt::switch("showPollen", "Show pollen concentrations", true)),
+            .opt(Opt::switch(
+                "showPollutants",
+                "Show pollutant concentrations",
+                true,
+            ))
+            .opt(Opt::switch(
+                "showPollen",
+                "Show pollen concentrations",
+                true,
+            )),
     );
     r.data.insert("airQuality", |c| Box::pin(data(c)));
 }
@@ -79,7 +91,9 @@ fn to_utc(local: &str, offset_secs: i64) -> Result<String, String> {
         .or_else(|_| chrono::NaiveDateTime::parse_from_str(local, "%Y-%m-%dT%H:%M:%S"))
         .map_err(|_| format!("Invalid air quality timestamp: {local}"))?;
     let utc = naive - chrono::Duration::seconds(offset_secs);
-    Ok(utc.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+    Ok(utc
+        .and_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
 }
 
 /// A field from the `current` block, or the `index`-th value from the `hourly` block.
@@ -89,17 +103,39 @@ fn get(block: &Value, field: &str, index: Option<usize>) -> Value {
         Some(i) => &v[i],
         None => v,
     };
-    if x.is_number() { x.clone() } else { Value::Null }
+    if x.is_number() {
+        x.clone()
+    } else {
+        Value::Null
+    }
 }
 
 fn point(block: &Value, index: Option<usize>, observed_at: String) -> Value {
-    let pollutants: Map<String, Value> = POLLUTANTS.iter().map(|(k, f)| (k.to_string(), get(block, f, index))).collect();
+    let pollutants: Map<String, Value> = POLLUTANTS
+        .iter()
+        .map(|(k, f)| (k.to_string(), get(block, f, index)))
+        .collect();
     let eu: Map<String, Value> = POLLUTANTS
         .iter()
-        .map(|(k, f)| (k.to_string(), if *k == "carbonMonoxide" { Value::Null } else { get(block, &format!("european_aqi_{f}"), index) }))
+        .map(|(k, f)| {
+            (
+                k.to_string(),
+                if *k == "carbonMonoxide" {
+                    Value::Null
+                } else {
+                    get(block, &format!("european_aqi_{f}"), index)
+                },
+            )
+        })
         .collect();
-    let us: Map<String, Value> = POLLUTANTS.iter().map(|(k, f)| (k.to_string(), get(block, &format!("us_aqi_{f}"), index))).collect();
-    let pollen: Map<String, Value> = POLLEN.iter().map(|p| (p.to_string(), get(block, &format!("{p}_pollen"), index))).collect();
+    let us: Map<String, Value> = POLLUTANTS
+        .iter()
+        .map(|(k, f)| (k.to_string(), get(block, &format!("us_aqi_{f}"), index)))
+        .collect();
+    let pollen: Map<String, Value> = POLLEN
+        .iter()
+        .map(|p| (p.to_string(), get(block, &format!("{p}_pollen"), index)))
+        .collect();
     json!({
         "observedAt": observed_at,
         "europeanAqi": get(block, "european_aqi", index),
@@ -116,7 +152,13 @@ fn max_nullable(current: Value, candidate: &Value) -> Value {
     match (current.as_f64(), candidate.as_f64()) {
         (_, None) => current,
         (None, Some(_)) => candidate.clone(),
-        (Some(a), Some(b)) => if b > a { candidate.clone() } else { current },
+        (Some(a), Some(b)) => {
+            if b > a {
+                candidate.clone()
+            } else {
+                current
+            }
+        }
     }
 }
 
@@ -129,7 +171,13 @@ fn daily(hourly: &Value) -> Vec<Value> {
             days.push(json!({ "date": date, "europeanAqiMax": null, "usAqiMax": null, "uvIndexMax": null, "pm2_5Max": null, "pm10Max": null }));
         }
         let d = days.last_mut().unwrap();
-        for (key, field) in [("europeanAqiMax", "european_aqi"), ("usAqiMax", "us_aqi"), ("uvIndexMax", "uv_index"), ("pm2_5Max", "pm2_5"), ("pm10Max", "pm10")] {
+        for (key, field) in [
+            ("europeanAqiMax", "european_aqi"),
+            ("usAqiMax", "us_aqi"),
+            ("uvIndexMax", "uv_index"),
+            ("pm2_5Max", "pm2_5"),
+            ("pm10Max", "pm10"),
+        ] {
             d[key] = max_nullable(d[key].take(), &hourly[field][i]);
         }
     }
@@ -138,17 +186,35 @@ fn daily(hourly: &Value) -> Vec<Value> {
 }
 
 pub fn normalize(v: &Value) -> Result<Value, String> {
-    let tz = v["timezone"].as_str().filter(|s| !s.is_empty()).ok_or("Open-Meteo sent no time zone.")?;
-    let offset = v["utc_offset_seconds"].as_i64().ok_or("Open-Meteo sent no UTC offset.")?;
+    let tz = v["timezone"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or("Open-Meteo sent no time zone.")?;
+    let offset = v["utc_offset_seconds"]
+        .as_i64()
+        .ok_or("Open-Meteo sent no UTC offset.")?;
     let current = &v["current"];
     let hourly = &v["hourly"];
-    let times = hourly["time"].as_array().ok_or("Open-Meteo sent no hourly forecast.")?;
+    let times = hourly["time"]
+        .as_array()
+        .ok_or("Open-Meteo sent no hourly forecast.")?;
     let hours = times
         .iter()
         .enumerate()
-        .map(|(i, t)| Ok(point(hourly, Some(i), to_utc(t.as_str().unwrap_or(""), offset)?)))
+        .map(|(i, t)| {
+            Ok(point(
+                hourly,
+                Some(i),
+                to_utc(t.as_str().unwrap_or(""), offset)?,
+            ))
+        })
         .collect::<Result<Vec<_>, String>>()?;
-    let now = to_utc(current["time"].as_str().ok_or("Open-Meteo sent no current reading.")?, offset)?;
+    let now = to_utc(
+        current["time"]
+            .as_str()
+            .ok_or("Open-Meteo sent no current reading.")?,
+        offset,
+    )?;
     Ok(json!({
         "timezone": tz,
         "utcOffsetSeconds": offset,
@@ -168,10 +234,14 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         "https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lat}&longitude={lon}&current={vars}&hourly={vars}&forecast_days={FORECAST_DAYS}&timezone=auto"
     );
     let client = c.st.client.clone();
-    let v: Value = integrations::cached(format!("airquality:{lat}:{lon}"), Duration::from_secs(900), async move {
-        let res = integrations::send(client.get(url)).await?;
-        res.json::<Value>().await.map_err(Error::from)
-    })
+    let v: Value = integrations::cached(
+        format!("airquality:{lat}:{lon}"),
+        Duration::from_secs(900),
+        async move {
+            let res = integrations::send(client.get(url)).await?;
+            res.json::<Value>().await.map_err(Error::from)
+        },
+    )
     .await
     .map_err(|e| format!("Can't load air quality: {e}"))?;
     let mut out = normalize(&v)?;

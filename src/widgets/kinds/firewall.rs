@@ -23,5 +23,13 @@ pub fn register(r: &mut Registry) {
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     // A short cache: each fresh call adds an interface sample, and rates need two.
-    to_value(c.each(&REGISTRY.firewall, "firewall", Duration::from_secs(5), |f, ctx| f(ctx)).await)
+    to_value(
+        c.each(
+            &REGISTRY.firewall,
+            "firewall",
+            Duration::from_secs(5),
+            |f, ctx| f(ctx),
+        )
+        .await,
+    )
 }

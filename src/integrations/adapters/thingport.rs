@@ -15,10 +15,16 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("thingport", |c| Box::pin(test(c)));
     r.stats.insert("thingport", |c| Box::pin(stats(c)));
-    r.extra.insert(("thingport", "libraryStats"), |c, _| Box::pin(library_stats(c)));
-    r.extra.insert(("thingport", "models"), |c, a| Box::pin(models(c, a)));
-    r.extra.insert(("thingport", "featuredModel"), |c, a| Box::pin(featured_model(c, a)));
-    r.extra.insert(("thingport", "activity"), |c, a| Box::pin(activity(c, a)));
+    r.extra.insert(("thingport", "libraryStats"), |c, _| {
+        Box::pin(library_stats(c))
+    });
+    r.extra
+        .insert(("thingport", "models"), |c, a| Box::pin(models(c, a)));
+    r.extra.insert(("thingport", "featuredModel"), |c, a| {
+        Box::pin(featured_model(c, a))
+    });
+    r.extra
+        .insert(("thingport", "activity"), |c, a| Box::pin(activity(c, a)));
 }
 
 /// The lists the models widget can show.
@@ -58,8 +64,15 @@ pub fn encode(s: &str) -> String {
 
 /// Media paths Thingport hands out are relative to `/api`; refuse anything that would leave it.
 pub fn api_path(relative: &str) -> R<String> {
-    if !relative.starts_with('/') || relative.starts_with("//") || relative.contains('\\') || relative.contains('#') || relative.split(['/', '?']).any(|s| s == "..") {
-        return Err(Error::Other("Thingport media must stay within the integration's API path.".into()));
+    if !relative.starts_with('/')
+        || relative.starts_with("//")
+        || relative.contains('\\')
+        || relative.contains('#')
+        || relative.split(['/', '?']).any(|s| s == "..")
+    {
+        return Err(Error::Other(
+            "Thingport media must stay within the integration's API path.".into(),
+        ));
     }
     Ok(format!("/api{relative}"))
 }
@@ -86,12 +99,24 @@ pub fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -140,13 +165,18 @@ fn list_request(list: &str, limit: usize) -> (&'static str, Vec<(&'static str, S
         "topViewed" => ("/api/dashboard/top-viewed", vec![]),
         "topPrinted" => ("/api/dashboard/top-printed", vec![]),
         // Thingport has no "recently added" list beyond its summary, so this is the library, newest first.
-        _ => ("/api/prints", vec![("orderBy", "newest".into()), ("limit", limit.to_string())]),
+        _ => (
+            "/api/prints",
+            vec![("orderBy", "newest".into()), ("limit", limit.to_string())],
+        ),
     }
 }
 
 /// Map a model list; `thumbnailUrl` holds the API-relative thumbnail path until it is inlined.
 pub fn map_models(c: &Ctx, v: &Value, limit: usize) -> R<Vec<Value>> {
-    let list = v.as_array().ok_or_else(|| Error::Parse("expected a list of models".into()))?;
+    let list = v
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected a list of models".into()))?;
     Ok(list
         .iter()
         .take(limit)
@@ -171,7 +201,12 @@ async fn models(c: Ctx, args: Value) -> R<Value> {
     let thumbnails = args["thumbnails"].as_bool().unwrap_or(true);
     let lists: Vec<&str> = args["lists"]
         .as_array()
-        .map(|a| a.iter().filter_map(Value::as_str).filter(|l| MODEL_LISTS.contains(l)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .filter(|l| MODEL_LISTS.contains(l))
+                .collect()
+        })
         .unwrap_or_else(|| MODEL_LISTS.to_vec());
     let fetched = join_all(lists.iter().map(|l| {
         let (path, q) = list_request(l, limit);
@@ -201,7 +236,10 @@ async fn models(c: Ctx, args: Value) -> R<Value> {
     let images = join_all(paths.iter().map(|p| inline_image(&c, p))).await;
     for (l, mut ms) in all {
         for m in &mut ms {
-            let src = m["thumbnailUrl"].as_str().and_then(|p| paths.iter().position(|x| x == p)).and_then(|i| images[i].clone());
+            let src = m["thumbnailUrl"]
+                .as_str()
+                .and_then(|p| paths.iter().position(|x| x == p))
+                .and_then(|i| images[i].clone());
             m["thumbnailUrl"] = json!(src);
         }
         out.insert(l, Value::Array(ms));
@@ -218,7 +256,9 @@ pub fn map_featured(c: &Ctx, v: &Value) -> R<Value> {
         return Err(Error::Parse("expected the featured model".into()));
     }
     let p = &v["print"];
-    let Some(plate) = p["plates"].as_array().and_then(|a| a.first()) else { return Ok(Value::Null) };
+    let Some(plate) = p["plates"].as_array().and_then(|a| a.first()) else {
+        return Ok(Value::Null);
+    };
     if p.is_null() {
         return Ok(Value::Null);
     }
@@ -246,7 +286,10 @@ pub fn map_featured(c: &Ctx, v: &Value) -> R<Value> {
 
 /// Args: `{ date: "YYYY-MM-DD" }` (the viewer's day; Thingport picks one model a day).
 async fn featured_model(c: Ctx, args: Value) -> R<Value> {
-    let date = args["date"].as_str().filter(|d| is_iso_date(d)).ok_or_else(|| Error::Other("Give a date as YYYY-MM-DD.".into()))?;
+    let date = args["date"]
+        .as_str()
+        .filter(|d| is_iso_date(d))
+        .ok_or_else(|| Error::Other("Give a date as YYYY-MM-DD.".into()))?;
     let v = get(&c, "/api/dashboard/featured", &[("date", date.to_string())]).await?;
     let mut m = map_featured(&c, &v)?;
     if m.is_null() {
@@ -270,7 +313,9 @@ pub fn is_iso_date(s: &str) -> bool {
 // --- activity ------------------------------------------------------------------------------
 
 pub fn map_activity(c: &Ctx, v: &Value) -> R<Value> {
-    let days = v["days"].as_array().ok_or_else(|| Error::Parse("expected activity days".into()))?;
+    let days = v["days"]
+        .as_array()
+        .ok_or_else(|| Error::Parse("expected activity days".into()))?;
     let days: Vec<Value> = days
         .iter()
         .map(|d| {
@@ -296,13 +341,30 @@ pub fn map_activity(c: &Ctx, v: &Value) -> R<Value> {
 async fn activity(c: Ctx, args: Value) -> R<Value> {
     let from = args["from"].as_str().filter(|d| is_iso_date(d));
     let to = args["to"].as_str().filter(|d| is_iso_date(d));
-    let (Some(from), Some(to)) = (from, to) else { return Err(Error::Other("Give the range as YYYY-MM-DD dates.".into())) };
-    let days = (chrono::NaiveDate::parse_from_str(to, "%Y-%m-%d").unwrap() - chrono::NaiveDate::parse_from_str(from, "%Y-%m-%d").unwrap()).num_days() + 1;
+    let (Some(from), Some(to)) = (from, to) else {
+        return Err(Error::Other("Give the range as YYYY-MM-DD dates.".into()));
+    };
+    let days = (chrono::NaiveDate::parse_from_str(to, "%Y-%m-%d").unwrap()
+        - chrono::NaiveDate::parse_from_str(from, "%Y-%m-%d").unwrap())
+    .num_days()
+        + 1;
     if !(1..=366).contains(&days) {
-        return Err(Error::Other("The range must run forwards and cover at most 366 days.".into()));
+        return Err(Error::Other(
+            "The range must run forwards and cover at most 366 days.".into(),
+        ));
     }
-    let tz = args["timeZone"].as_str().unwrap_or("UTC").chars().take(64).collect::<String>();
-    let v = get(&c, "/api/activity", &[("from", from.into()), ("to", to.into()), ("tz", tz)]).await?;
+    let tz = args["timeZone"]
+        .as_str()
+        .unwrap_or("UTC")
+        .chars()
+        .take(64)
+        .collect::<String>();
+    let v = get(
+        &c,
+        "/api/activity",
+        &[("from", from.into()), ("to", to.into()), ("tz", tz)],
+    )
+    .await?;
     map_activity(&c, &v)
 }
 
@@ -331,7 +393,10 @@ mod tests {
         let v = json!({ "model_count": 1234, "collection_count": 12, "category_count": 7, "author_count": 40 });
         let s = map_summary(&ctx(), &v).unwrap();
         assert_eq!(s["modelCount"], 1234.0);
-        assert_eq!(s["links"]["collections"], "https://models.example.com/models/collections");
+        assert_eq!(
+            s["links"]["collections"],
+            "https://models.example.com/models/collections"
+        );
         assert_eq!(s["links"]["authors"], "https://models.example.com/");
         assert!(map_summary(&ctx(), &json!([])).is_err());
     }
@@ -360,7 +425,11 @@ mod tests {
         assert_eq!(m["author"], "maker");
         assert_eq!(m["meshFormat"], "stl");
         assert_eq!(m["thumbnail"], "/prints/p1/thumb.png");
-        assert!(map_featured(&ctx(), &json!({ "print": null })).unwrap().is_null());
+        assert!(
+            map_featured(&ctx(), &json!({ "print": null }))
+                .unwrap()
+                .is_null()
+        );
     }
 
     #[test]
