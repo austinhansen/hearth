@@ -422,12 +422,24 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .board-header.title-compact .board-logo.mark .i { width: 20px; height: 20px; }
 /* Weather beside the header buttons: now, and optionally the days ahead. */
 .header-weather { display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 14px; border-radius: 14px; font-size: 13px; white-space: nowrap; }
-.header-weather[hidden] { display: none; }
+.header-weather[hidden], .header-weather [hidden] { display: none; }
+/* The title gives way last: the search bar shrinks and the weather drops details first (see
+ * fitHeaderWeather). Only a very long title is cut short. */
+.board-header .search-trigger { min-width: 150px; }
+.board-header .board-title { flex-shrink: 0; max-width: 45%; }
 .header-weather b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .hw-now { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 .hw-day { display: flex; align-items: center; gap: 5px; color: var(--ink-2); }
 .hw-day small { font-size: 12px; color: var(--ink-3); }
 .hw-icon { width: 20px; height: 20px; color: var(--accent); }
+.hw-range { display: flex; gap: 6px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.hw-uv { display: flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 8px; background: rgb(var(--uv) / 0.18); color: rgb(var(--uv)); }
+.hw-uv small { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; opacity: 0.85; }
+.uv-low { --uv: 120 220 140; }
+.uv-moderate { --uv: 240 210 90; }
+.uv-high { --uv: 255 160 80; }
+.uv-very-high { --uv: 255 110 110; }
+.uv-extreme { --uv: 200 140 255; }
 .hw-day .hw-icon { width: 16px; height: 16px; }
 .board-header.slim .header-weather { height: 32px; padding: 0 11px; gap: 11px; border-radius: 11px; }
 /* A slim header: smaller controls and less room above and below, so the board starts higher. */
@@ -839,7 +851,7 @@ kbd { font: 500 12px/1 var(--sans); color: var(--ink-3); padding: 5px 8px; borde
   .board-header.centred.search-bar { display: flex; }
   .board-header.centred .search-trigger { width: auto; }
   .search-trigger kbd { display: none; }
-  .hw-day { display: none; }
+  .hw-day, .hw-uv { display: none; }
   .header-tools { margin-left: auto; }
   .list-row { flex-wrap: wrap; }
   .row-actions { width: 100%; justify-content: flex-start; }

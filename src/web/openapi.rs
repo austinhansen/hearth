@@ -169,7 +169,7 @@ fn schemas() -> Value {
             "public": { "type": "boolean" },
             "appearance": { "type": "object", "description": "Only the settings to change. pageTitle, metaTitle, logoImageUrl, faviconImageUrl, \
                 scene (one of GET /api/boards/{board} scenes, random, or custom with backgroundImageUrl), backgroundImageUrl, shuffleGroup (the section a random scene comes from; empty for all), shuffleMinutes (how often it changes: 0 every visit, 15, 60, 360, 1440), blur (0-40), glass (0-90), \
-                dim (0-90), accent (a CSS colour; empty for the scene's), columnCount (1-24), itemRadius (xs|sm|md|lg|xl), customCss, disableStatus, headerTitle (full|compact|hidden), headerSearch (bar|icon|hidden), headerAlign (left|center), headerSize (normal|slim), headerWeather (off|now|forecast), headerWeatherOptions (an object: location {name, latitude, longitude}, isFormatFahrenheit, forecastDayCount 1-7)." },
+                dim (0-90), accent (a CSS colour; empty for the scene's), columnCount (1-24), itemRadius (xs|sm|md|lg|xl), customCss, disableStatus, headerTitle (full|compact|hidden), headerSearch (bar|icon|hidden), headerAlign (left|center), headerSize (normal|slim), headerWeather (off|now|forecast), headerWeatherOptions (an object: location {name, latitude, longitude}, isFormatFahrenheit, forecastDayCount 1-7, showTodayRange, showUv)." },
         } },
         "SectionInput": { "type": "object", "additionalProperties": false, "properties": {
             "name": { "type": "string" }, "collapsed": { "type": "boolean" } } },

@@ -34,13 +34,14 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let mph = c.opt_bool("useImperialSpeed");
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}\
-         &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m\
-         &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&forecast_days=7&timezone=auto{}{}",
+         &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,uv_index\
+         &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&forecast_days=7&timezone=auto{}{}",
         if f { "&temperature_unit=fahrenheit" } else { "" },
         if mph { "&wind_speed_unit=mph" } else { "" },
     );
     let client = c.st.client.clone();
-    let key = format!("weather:{lat}:{lon}:{f}:{mph}");
+    // "uv" in the key: answers cached before UV was asked for don't have it.
+    let key = format!("weather:uv:{lat}:{lon}:{f}:{mph}");
     let v: Value = integrations::cached(key, Duration::from_secs(600), async move {
         let res = integrations::send(client.get(url)).await?;
         Ok(res.json::<Value>().await?)
@@ -59,6 +60,7 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
                 "min": d["temperature_2m_min"][i],
                 "sunrise": d["sunrise"][i],
                 "sunset": d["sunset"][i],
+                "uvMax": d["uv_index_max"][i],
             })
         })
         .collect();
@@ -73,6 +75,7 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
             "wind": cur["wind_speed_10m"],
             "code": cur["weather_code"],
             "isDay": cur["is_day"] == 1,
+            "uv": cur["uv_index"],
         },
         "forecast": forecast,
     }))

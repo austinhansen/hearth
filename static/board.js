@@ -52,6 +52,35 @@
     );
   }
 
+  /** Keep the header on one line with the title whole: show every weather detail, then drop
+   *  them one at a time (last forecast day first, the high and low last) while it's crowded. */
+  let fitWeather = null;
+  function fitHeaderWeather(el, droppable) {
+    const head = el.closest(".board-header");
+    if (!head) return;
+    const title = head.querySelector(".board-title > span:last-child");
+    const crowded = () => head.scrollWidth > head.clientWidth + 1 || (title && title.scrollWidth > title.clientWidth + 1);
+    droppable.forEach((p) => (p.hidden = false));
+    for (const p of droppable) {
+      if (!crowded()) break;
+      p.hidden = true;
+    }
+  }
+  let fitQueued = false;
+  window.addEventListener("resize", () => {
+    if (fitQueued || !fitWeather) return;
+    fitQueued = true;
+    requestAnimationFrame(() => { fitQueued = false; fitWeather && fitWeather(); });
+  });
+
+  /** The UV index, coloured by the WHO bands: low, moderate, high, very high, extreme. */
+  function uvBadge(uv, peak) {
+    const n = Math.round(uv);
+    const [band, label] = n >= 11 ? ["extreme", "Extreme"] : n >= 8 ? ["very-high", "Very high"] : n >= 6 ? ["high", "High"] : n >= 3 ? ["moderate", "Moderate"] : ["low", "Low"];
+    const title = `UV index ${n} (${label})` + (peak != null ? `. Today's peak: ${Math.round(peak)}` : "");
+    return h("span.hw-uv.uv-" + band, { title }, h("small", "UV"), h("b", String(n)));
+  }
+
   /** The weather in the header, when the board asks for it: now, or now and the days ahead.
    *  It loads after the page and refreshes every ten minutes, as the weather widget does. */
   let weatherTimer = null;
@@ -73,8 +102,14 @@
             h("small", new Date(f.date + "T12:00").toLocaleDateString(undefined, { weekday: "short" })),
             wicon(WEATHER(f.code), "hw-icon"), h("b", t(f.max))))
           : [];
-        el.replaceChildren(h("span.hw-now", wicon(WEATHER(c.code, c.isDay), "hw-icon"), h("b", t(c.temp))), ...days);
+        const range = o.showTodayRange !== false && today.max != null
+          ? h("span.hw-range", { title: "Today's high and low" }, h("span", "↑" + t(today.max)), h("span", "↓" + t(today.min)))
+          : null;
+        const uv = o.showUv !== false && c.uv != null ? uvBadge(c.uv, today.uvMax) : null;
+        el.replaceChildren(h("span.hw-now", wicon(WEATHER(c.code, c.isDay), "hw-icon"), h("b", t(c.temp))), range, uv, ...days);
         el.hidden = false;
+        fitWeather = () => fitHeaderWeather(el, [...days].reverse().concat([uv, range].filter(Boolean)));
+        fitWeather();
       } catch {
         el.hidden = true; // No place set yet, or Open-Meteo can't be reached: leave the header as it was.
       }

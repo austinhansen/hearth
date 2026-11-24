@@ -230,9 +230,11 @@
         const weatherChoice = choice("headerWeather", [["off", "Off"], ["now", "Now"], ["forecast", "Now + forecast"]]);
         const weatherForm = Hearth.optionsForm([
           { key: "location", input: "location", label: "Place", help: "Where the header's weather is for." },
+          { key: "showTodayRange", input: "switch", label: "Show today's high and low", default: true },
+          { key: "showUv", input: "switch", label: "Show the UV index", default: true },
           { key: "isFormatFahrenheit", input: "switch", label: "Fahrenheit", default: false },
           { key: "forecastDayCount", input: "slider", label: "Forecast days", min: 1, max: 7, step: 1, default: 3 },
-        ], { location: wo.location || null, isFormatFahrenheit: !!wo.isFormatFahrenheit, forecastDayCount: wo.forecastDayCount || 3 });
+        ], { location: wo.location || null, showTodayRange: wo.showTodayRange !== false, showUv: wo.showUv !== false, isFormatFahrenheit: !!wo.isFormatFahrenheit, forecastDayCount: wo.forecastDayCount || 3 });
         node = panel(h("h2", "Layout"), field("Columns on wide screens", cols, "Items are sized in columns. Narrow screens use fewer."),
           h("h3", "Header"),
           row("Board title", choice("headerTitle", [["full", "Full"], ["compact", "Compact"], ["hidden", "Hidden"]])),
