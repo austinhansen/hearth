@@ -32,7 +32,7 @@ Hearth.widget("timer", {
         next();
       }
       const t = Math.ceil(left() / 1000);
-      out.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+      out.replaceChildren(...Hearth.figures(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`));
       label.textContent = names[s.phase] + (o.mode === "pomodoro" ? ` · ${s.done} done` : "");
       toggle.replaceChildren(icon(s.endsAt ? "pause" : "play"));
       toggle.title = s.endsAt ? "Pause" : "Start";

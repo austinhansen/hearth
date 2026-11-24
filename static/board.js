@@ -735,7 +735,7 @@
       setTimeout(async () => {
         try {
           const q = new URLSearchParams({ group: a.shuffleGroup || "", minutes: a.shuffleMinutes, at });
-          await Hearth.showScene(await api("GET", `/api/scenes/pick?${q}`), a.accent);
+          await Hearth.showScene(await api("GET", `/api/scenes/pick?${q}`), a);
         } catch {}
         next();
       }, Math.max(1000, at - Date.now()));

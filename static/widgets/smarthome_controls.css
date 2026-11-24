@@ -13,7 +13,7 @@
 
 .smarthome { height: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .sh-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-.sh-head > b { font-family: var(--serif); font-size: 1.05em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-head > b { font-family: var(--display); font-size: 1.05em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-ambient { display: flex; gap: 10px; color: var(--ink-2); font-size: 13px; }
 .sh-ambient span { display: inline-flex; align-items: center; gap: 3px; }
 .sh-ambient .i { width: 14px; height: 14px; }
@@ -69,7 +69,7 @@
 .palette-boring .sh-tile.on { background: rgb(255 255 255 / .14); }
 
 /* The details sheet. */
-.sh-detail-state { margin: 0; font-family: var(--serif); font-size: 1.4em; color: hsl(var(--tone, 220 8% 80%)); }
+.sh-detail-state { margin: 0; font-family: var(--display); font-size: 1.4em; color: hsl(var(--tone, 220 8% 80%)); }
 .sh-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .sh-slider > span { display: flex; justify-content: space-between; }
 .sh-slider output { color: var(--ink-2); font-variant-numeric: tabular-nums; }

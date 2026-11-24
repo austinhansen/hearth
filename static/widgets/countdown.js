@@ -15,7 +15,7 @@ Hearth.widget("countdown", {
       const d = Math.floor(s / 86400); s %= 86400;
       const hh = Math.floor(s / 3600); s %= 3600;
       const m = Math.floor(s / 60); s %= 60;
-      out.textContent = [d && `${d}d`, (d || hh) && `${hh}h`, `${m}m`, o.showSeconds && `${s}s`].filter(Boolean).join(" ");
+      out.replaceChildren(...Hearth.figures([d && `${d}d`, (d || hh) && `${hh}h`, `${m}m`, o.showSeconds && `${s}s`].filter(Boolean).join(" ")));
       sub.textContent = new Date(target).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
       const span = target - new Date(ctx.item.id ? (ctx.item.options.createdAt || target - 30 * 86400000) : 0).getTime();
       bar.firstChild.style.width = `${Math.max(0, Math.min(100, 100 - (left / span) * 100))}%`;

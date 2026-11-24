@@ -8,7 +8,7 @@
 <title>{{ l.title }}</title>
 <link rel="icon" href="{{ l.favicon }}">
 <link rel="preload" href="/assets/vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/vendor/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/vendor/{{ l.font.file }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/app.css?v={{ l.v }}">
 <!-- Don't paint until the page's scripts have drawn it (the marker after them), so moving
      between pages never shows a half-drawn or empty frame. -->

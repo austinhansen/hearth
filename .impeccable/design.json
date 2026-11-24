@@ -1,0 +1,596 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-24T19:35:18+00:00",
+  "title": "Design System: Hearth",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Ember Peach",
+        "canonical": "#ffb48c",
+        "tonalRamp": [
+          "oklch(15% 0.049 49)",
+          "oklch(26% 0.063 49)",
+          "oklch(38% 0.076 49)",
+          "oklch(49% 0.090 49)",
+          "oklch(61% 0.102 49)",
+          "oklch(72% 0.088 49)",
+          "oklch(84% 0.075 49)",
+          "oklch(95% 0.061 49)"
+        ],
+        "note": "Dusk's value. Every scene supplies its own accent (--accent), and a board may override it."
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Firelit Paper",
+        "canonical": "#fcf2ee",
+        "tonalRamp": [
+          "oklch(15% 0.006 43)",
+          "oklch(26% 0.007 43)",
+          "oklch(38% 0.009 43)",
+          "oklch(49% 0.011 43)",
+          "oklch(61% 0.012 43)",
+          "oklch(72% 0.010 43)",
+          "oklch(84% 0.009 43)",
+          "oklch(95% 0.007 43)"
+        ],
+        "note": "Dusk's value. Set per scene on <body> (--ink, --base, --tint, --shade)."
+      },
+      "base": {
+        "role": "neutral",
+        "displayName": "Night Base",
+        "canonical": "#1b1434",
+        "tonalRamp": [
+          "oklch(15% 0.029 291)",
+          "oklch(26% 0.037 291)",
+          "oklch(38% 0.045 291)",
+          "oklch(49% 0.053 291)",
+          "oklch(61% 0.060 291)",
+          "oklch(72% 0.052 291)",
+          "oklch(84% 0.044 291)",
+          "oklch(95% 0.036 291)"
+        ],
+        "note": "Dusk's value. Set per scene on <body> (--ink, --base, --tint, --shade)."
+      },
+      "glass-tint": {
+        "role": "neutral",
+        "displayName": "Pane Tint",
+        "canonical": "#28163c",
+        "tonalRamp": [
+          "oklch(15% 0.034 303)",
+          "oklch(26% 0.043 303)",
+          "oklch(38% 0.053 303)",
+          "oklch(49% 0.063 303)",
+          "oklch(61% 0.071 303)",
+          "oklch(72% 0.061 303)",
+          "oklch(84% 0.052 303)",
+          "oklch(95% 0.042 303)"
+        ],
+        "note": "Dusk's value. Set per scene on <body> (--ink, --base, --tint, --shade)."
+      },
+      "shade": {
+        "role": "neutral",
+        "displayName": "Deep Shade",
+        "canonical": "#160822",
+        "tonalRamp": [
+          "oklch(15% 0.026 307)",
+          "oklch(26% 0.033 307)",
+          "oklch(38% 0.040 307)",
+          "oklch(49% 0.047 307)",
+          "oklch(61% 0.053 307)",
+          "oklch(72% 0.046 307)",
+          "oklch(84% 0.039 307)",
+          "oklch(95% 0.032 307)"
+        ],
+        "note": "Dusk's value. Set per scene on <body> (--ink, --base, --tint, --shade)."
+      },
+      "up": {
+        "role": "status",
+        "displayName": "Up Mint",
+        "canonical": "#6ff0b6",
+        "tonalRamp": [
+          "oklch(15% 0.068 162)",
+          "oklch(26% 0.086 162)",
+          "oklch(38% 0.105 162)",
+          "oklch(49% 0.124 162)",
+          "oklch(61% 0.141 162)",
+          "oklch(72% 0.122 162)",
+          "oklch(84% 0.103 162)",
+          "oklch(95% 0.084 162)"
+        ]
+      },
+      "down": {
+        "role": "status",
+        "displayName": "Down Rose",
+        "canonical": "#ff7d8c",
+        "tonalRamp": [
+          "oklch(15% 0.075 15)",
+          "oklch(26% 0.096 15)",
+          "oklch(38% 0.117 15)",
+          "oklch(49% 0.139 15)",
+          "oklch(61% 0.157 15)",
+          "oklch(72% 0.136 15)",
+          "oklch(84% 0.115 15)",
+          "oklch(95% 0.094 15)"
+        ]
+      },
+      "down-text": {
+        "role": "status",
+        "displayName": "Down Text",
+        "canonical": "#ffc2ca",
+        "tonalRamp": [
+          "oklch(15% 0.034 10)",
+          "oklch(26% 0.043 10)",
+          "oklch(38% 0.052 10)",
+          "oklch(49% 0.062 10)",
+          "oklch(61% 0.070 10)",
+          "oklch(72% 0.061 10)",
+          "oklch(84% 0.051 10)",
+          "oklch(95% 0.042 10)"
+        ]
+      },
+      "warn-text": {
+        "role": "status",
+        "displayName": "Warn Text",
+        "canonical": "#ffd59c",
+        "tonalRamp": [
+          "oklch(15% 0.041 75)",
+          "oklch(26% 0.053 75)",
+          "oklch(38% 0.064 75)",
+          "oklch(49% 0.076 75)",
+          "oklch(61% 0.086 75)",
+          "oklch(72% 0.074 75)",
+          "oklch(84% 0.063 75)",
+          "oklch(95% 0.051 75)"
+        ]
+      },
+      "series-blue": {
+        "role": "data",
+        "displayName": "Series Blue",
+        "canonical": "#7fb4ff",
+        "tonalRamp": [
+          "oklch(15% 0.058 257)",
+          "oklch(26% 0.074 257)",
+          "oklch(38% 0.091 257)",
+          "oklch(49% 0.107 257)",
+          "oklch(61% 0.121 257)",
+          "oklch(72% 0.105 257)",
+          "oklch(84% 0.089 257)",
+          "oklch(95% 0.072 257)"
+        ]
+      },
+      "series-red": {
+        "role": "data",
+        "displayName": "Series Red",
+        "canonical": "#ff8f9c",
+        "tonalRamp": [
+          "oklch(15% 0.064 13)",
+          "oklch(26% 0.082 13)",
+          "oklch(38% 0.100 13)",
+          "oklch(49% 0.119 13)",
+          "oklch(61% 0.134 13)",
+          "oklch(72% 0.116 13)",
+          "oklch(84% 0.098 13)",
+          "oklch(95% 0.080 13)"
+        ]
+      },
+      "series-green": {
+        "role": "data",
+        "displayName": "Series Green",
+        "canonical": "#77e0a8",
+        "tonalRamp": [
+          "oklch(15% 0.060 159)",
+          "oklch(26% 0.077 159)",
+          "oklch(38% 0.094 159)",
+          "oklch(49% 0.111 159)",
+          "oklch(61% 0.126 159)",
+          "oklch(72% 0.109 159)",
+          "oklch(84% 0.092 159)",
+          "oklch(95% 0.075 159)"
+        ]
+      },
+      "series-yellow": {
+        "role": "data",
+        "displayName": "Series Yellow",
+        "canonical": "#ffd76e",
+        "tonalRamp": [
+          "oklch(15% 0.062 89)",
+          "oklch(26% 0.080 89)",
+          "oklch(38% 0.097 89)",
+          "oklch(49% 0.115 89)",
+          "oklch(61% 0.130 89)",
+          "oklch(72% 0.113 89)",
+          "oklch(84% 0.095 89)",
+          "oklch(95% 0.078 89)"
+        ]
+      },
+      "series-violet": {
+        "role": "data",
+        "displayName": "Series Violet",
+        "canonical": "#b99bff",
+        "tonalRamp": [
+          "oklch(15% 0.068 297)",
+          "oklch(26% 0.087 297)",
+          "oklch(38% 0.106 297)",
+          "oklch(49% 0.125 297)",
+          "oklch(61% 0.142 297)",
+          "oklch(72% 0.123 297)",
+          "oklch(84% 0.104 297)",
+          "oklch(95% 0.085 297)"
+        ]
+      },
+      "series-orange": {
+        "role": "data",
+        "displayName": "Series Orange",
+        "canonical": "#ffad72",
+        "tonalRamp": [
+          "oklch(15% 0.058 56)",
+          "oklch(26% 0.074 56)",
+          "oklch(38% 0.091 56)",
+          "oklch(49% 0.107 56)",
+          "oklch(61% 0.121 56)",
+          "oklch(72% 0.105 56)",
+          "oklch(84% 0.089 56)",
+          "oklch(95% 0.072 56)"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Softened Ink"
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Faint Ink"
+      },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Edge Light"
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Well"
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Manage page headings, login and first-run headings."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Clock, countdowns, timers, overview counts: big serif numbers with tabular lining numerals."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The board title in the header."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Dialog, panel, event and empty-state headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Base text; notes at 14.5/1.6; hints capped at 64ch."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons, menu and nav items, app names."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Item titles, field labels, stat values (ink-2)."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Meta lines, timestamps, descriptions (ink-3)."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "API tokens, custom CSS, note editing."
+      }
+    },
+    "sceneVariables": [
+      {
+        "name": "--tint",
+        "purpose": "Glass tint, an RGB triplet set per scene."
+      },
+      {
+        "name": "--shade",
+        "purpose": "Shadow colour, an RGB triplet set per scene."
+      },
+      {
+        "name": "--accent",
+        "purpose": "The scene's accent; a board may override it."
+      },
+      {
+        "name": "--ink",
+        "purpose": "Main text colour per scene."
+      },
+      {
+        "name": "--base",
+        "purpose": "Darkest scene colour; painted first, text on accent fills, theme-color."
+      },
+      {
+        "name": "--blur",
+        "value": "18px painted, 28px photos",
+        "purpose": "Glass blur: the scene's own unless the board sets it."
+      },
+      {
+        "name": "--glass",
+        "value": "0.22 painted, 0.30 photos",
+        "purpose": "Glass tint opacity: the scene's own unless the board sets it."
+      },
+      {
+        "name": "--dim",
+        "value": "0.10 to 0.20",
+        "purpose": "Black dimming over the scene: the scene's own unless the board sets it."
+      },
+      {
+        "name": "--frost",
+        "value": "0.40 to 1",
+        "purpose": "Brightness of the scene behind the glass, measured per scene (dev/scene-glass.py); not a board setting."
+      },
+      {
+        "name": "--display",
+        "value": "Bricolage Grotesque by default",
+        "purpose": "The board's display font (src/fonts.rs)."
+      },
+      {
+        "name": "--fig",
+        "value": "auto, or the widest digit",
+        "purpose": "Digit slot width for ticking numbers in fonts without tabular figures."
+      },
+      {
+        "name": "--item-radius",
+        "value": "15px",
+        "purpose": "Board item corners: 4, 9, 15, 20 or 28px."
+      }
+    ],
+    "shadows": [
+      {
+        "name": "pane",
+        "value": "inset 0 1px 0 rgb(255 255 255 / 0.17), 0 22px 44px -26px rgb(var(--shade) / 0.95)",
+        "purpose": "Every .glass surface."
+      },
+      {
+        "name": "sheet",
+        "value": "inset 0 1px 0 rgb(255 255 255 / 0.16), 0 40px 90px -30px rgb(var(--shade))",
+        "purpose": "Dialogs, with 34px blur, saturate 1.2 and 80% tint."
+      },
+      {
+        "name": "icon-drop",
+        "value": "drop-shadow(0 2px 6px rgb(var(--shade) / 0.55))",
+        "purpose": "App icon images (filter)."
+      },
+      {
+        "name": "text-over-scene",
+        "value": "0 2px 20px rgb(var(--shade) / 0.6)",
+        "purpose": "Text-shadow for text sitting directly on the wallpaper."
+      },
+      {
+        "name": "status-up-glow",
+        "value": "0 0 0 3px color-mix(in srgb, var(--up) 20%, transparent), 0 0 10px var(--up)",
+        "purpose": "The only glow: a live up status dot."
+      },
+      {
+        "name": "focus-ring",
+        "value": "outline: 2px solid var(--accent); outline-offset: 3px",
+        "purpose": "Every focusable element."
+      },
+      {
+        "name": "input-focus",
+        "value": "0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent)",
+        "purpose": "Text field focus ring."
+      },
+      {
+        "name": "selected-thumb",
+        "value": "0 0 0 2px var(--base), 0 0 0 4px var(--accent)",
+        "purpose": "Selected scene thumbnail."
+      }
+    ],
+    "materials": [
+      {
+        "name": "glass",
+        "value": "linear-gradient(180deg, rgb(255 255 255 / calc(0.08 + var(--lift))), rgb(255 255 255 / calc(0.02 + var(--lift) / 2))), rgb(var(--tint) / var(--glass)); backdrop-filter: blur(var(--blur)) saturate(1.2) brightness(var(--frost)); border: 1px solid var(--edge)",
+        "purpose": "The one material. Hover raises --lift (0.05 to 0.07) instead of moving the pane."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "0.15s ease",
+        "purpose": "Hover, border and focus transitions."
+      },
+      {
+        "name": "sheet-open",
+        "value": "0.2s cubic-bezier(.2, .8, .3, 1)",
+        "purpose": "Dialogs rise 10px and scale from 0.98."
+      },
+      {
+        "name": "rise",
+        "value": "0.2s to 0.25s ease-out",
+        "purpose": "Toasts and the edit bar rise 12px into place."
+      },
+      {
+        "name": "scene-arrive",
+        "value": "1.6s cubic-bezier(.2, .7, .2, 1)",
+        "purpose": "The scene fades in from scale 1.06 on board load; still on Manage pages."
+      },
+      {
+        "name": "meter",
+        "value": "width 0.5s ease",
+        "purpose": "Meter fills."
+      },
+      {
+        "name": "ambient",
+        "value": "28s to 45s ease-in-out infinite alternate",
+        "purpose": "Aurora sway and Bloom fields; stopped under prefers-reduced-motion."
+      },
+      {
+        "name": "page-navigation",
+        "value": "view-transition with no animation",
+        "purpose": "Pages swap instantly; no crossfade."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "manage-stack",
+        "value": "860px"
+      },
+      {
+        "name": "phone",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default action: a quiet glass slab.",
+      "html": "<button class=\"ds-btn\">Test connection</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid rgb(255 255 255 / 0.13); border-radius: 11px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 550; font-size: 14.5px; color: var(--ink, #fcf2ee); cursor: pointer; transition: background 0.15s ease; background: rgb(255 255 255 / 0.08); } .ds-btn:hover { background: rgb(255 255 255 / 0.15); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #ffb48c); outline-offset: 3px; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one coloured action in a view, filled with the scene's accent.",
+      "html": "<button class=\"ds-btn-primary\">Save</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid rgb(255 255 255 / 0.13); border-radius: 11px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 550; font-size: 14.5px; color: var(--ink, #fcf2ee); cursor: pointer; transition: background 0.15s ease; background: var(--accent, #ffb48c); border-color: transparent; color: var(--base, #1b1434); } .ds-btn-primary:hover { background: color-mix(in srgb, var(--accent, #ffb48c) 86%, white); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #ffb48c); outline-offset: 3px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action; the confirm step fills solid rose.",
+      "html": "<button class=\"ds-btn-danger\">Delete board</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid rgb(255 255 255 / 0.13); border-radius: 11px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 550; font-size: 14.5px; color: var(--ink, #fcf2ee); cursor: pointer; transition: background 0.15s ease; color: #ffc2ca; border-color: color-mix(in srgb, #ff7d8c 40%, transparent); background: color-mix(in srgb, #ff7d8c 12%, transparent); } .ds-btn-danger:hover { background: #ff7d8c; color: #2a0610; } .ds-btn-danger:focus-visible { outline: 2px solid var(--accent, #ffb48c); outline-offset: 3px; }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "icon-button",
+      "description": "Round header and toolbar control; pressed state takes the accent.",
+      "html": "<button class=\"ds-icon-btn\" aria-label=\"Edit\"><svg viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h4L19 9l-4-4L4 16v4z\"/><path d=\"M14 6l4 4\"/></svg></button> <button class=\"ds-icon-btn\" aria-pressed=\"true\" aria-label=\"Editing\"><svg viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h4L19 9l-4-4L4 16v4z\"/><path d=\"M14 6l4 4\"/></svg></button>",
+      "css": ".ds-icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid rgb(255 255 255 / 0.13); border-radius: 50%; background: rgb(255 255 255 / 0.06); color: var(--ink, #fcf2ee); cursor: pointer; } .ds-icon-btn:hover { background: rgb(255 255 255 / 0.14); } .ds-icon-btn[aria-pressed=\"true\"] { background: var(--accent, #ffb48c); color: var(--base, #1b1434); border-color: transparent; } .ds-icon-btn:focus-visible { outline: 2px solid var(--accent, #ffb48c); outline-offset: 3px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Dark field with a label above; focus brings an accent ring.",
+      "html": "<label class=\"ds-field\"><span>Address</span><input class=\"ds-input\" placeholder=\"http://nas:8096\"></label>",
+      "css": ".ds-field { display: grid; gap: 6px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; } .ds-field > span { font-size: 13px; font-weight: 500; color: color-mix(in srgb, var(--ink, #fcf2ee) 78%, transparent); } .ds-input { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 11px; background: rgb(0 0 0 / 0.24); color: var(--ink, #fcf2ee); font: inherit; font-size: 15px; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; } .ds-input::placeholder { color: color-mix(in srgb, var(--ink, #fcf2ee) 62%, transparent); } .ds-input:focus { border-color: color-mix(in srgb, var(--accent, #ffb48c) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #ffb48c) 22%, transparent); }"
+    },
+    {
+      "name": "Board Item",
+      "kind": "card",
+      "refersTo": "item",
+      "description": "A glass pane on the board grid, here holding a clock in Fraunces.",
+      "html": "<div class=\"ds-item\"><div class=\"ds-item-title\">Lisbon</div><div class=\"ds-item-body\"><div class=\"ds-clock\">22:17</div><div class=\"ds-date\">Monday, November 23</div></div></div>",
+      "css": ".ds-item { background: linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02)), rgb(var(--tint, 40 22 60) / var(--glass, 0.22)); -webkit-backdrop-filter: blur(var(--blur, 18px)) saturate(1.2) brightness(var(--frost, 1)); backdrop-filter: blur(var(--blur, 18px)) saturate(1.2) brightness(var(--frost, 1)); border: 1px solid rgb(255 255 255 / 0.13); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.17), 0 22px 44px -26px rgb(var(--shade, 22 8 34) / 0.95); border-radius: 15px; color: var(--ink, #fcf2ee); font-family: Inter, ui-sans-serif, system-ui, sans-serif; width: 280px; } .ds-item-title { padding: 10px 14px 0; font-size: 13px; font-weight: 600; color: color-mix(in srgb, var(--ink, #fcf2ee) 78%, transparent); } .ds-item-body { padding: 12px 14px 16px; } .ds-clock { font: 300 56px/1 var(--display, \"Bricolage Grotesque\", system-ui, sans-serif); font-variation-settings: \"opsz\" 144; letter-spacing: -0.03em; font-variant-numeric: lining-nums tabular-nums; } .ds-date { margin-top: 6px; font-size: 14px; color: color-mix(in srgb, var(--ink, #fcf2ee) 78%, transparent); }"
+    },
+    {
+      "name": "App Tile with Status Light",
+      "kind": "custom",
+      "refersTo": "item",
+      "description": "Signature: an app launcher with the live up/down dot, the only glow in the system.",
+      "html": "<a class=\"ds-app\" href=\"#\"><span class=\"ds-mono\">J</span><span class=\"ds-app-name\">Jellyfin</span><i class=\"ds-dot ds-up\"></i></a><a class=\"ds-app\" href=\"#\"><span class=\"ds-mono\" style=\"--h:200\">S</span><span class=\"ds-app-name\">Sonarr</span><i class=\"ds-dot ds-down\"></i></a>",
+      "css": ".ds-app { background: linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02)), rgb(var(--tint, 40 22 60) / var(--glass, 0.22)); -webkit-backdrop-filter: blur(var(--blur, 18px)) saturate(1.2) brightness(var(--frost, 1)); backdrop-filter: blur(var(--blur, 18px)) saturate(1.2) brightness(var(--frost, 1)); border: 1px solid rgb(255 255 255 / 0.13); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.17), 0 22px 44px -26px rgb(var(--shade, 22 8 34) / 0.95); position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 120px; height: 120px; margin-right: 12px; border-radius: 15px; color: var(--ink, #fcf2ee); text-decoration: none; font-family: Inter, ui-sans-serif, system-ui, sans-serif; } .ds-mono { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 28%; font: 500 26px/1 var(--display, \"Bricolage Grotesque\", system-ui, sans-serif); color: hsl(var(--h, 30) 80% 88%); background: linear-gradient(150deg, hsl(var(--h, 30) 55% 58% / 0.55), hsl(calc(var(--h, 30) + 40) 50% 38% / 0.45)); transition: transform 0.18s ease; } .ds-app:hover .ds-mono { transform: translateY(-1px) scale(1.03); } .ds-app:focus-visible { outline: 2px solid var(--accent, #ffb48c); outline-offset: 3px; } .ds-app-name { font-weight: 600; font-size: 14.5px; } .ds-dot { position: absolute; top: 10px; right: 10px; width: 9px; height: 9px; border-radius: 50%; } .ds-up { background: #6ff0b6; box-shadow: 0 0 0 3px color-mix(in srgb, #6ff0b6 20%, transparent), 0 0 10px #6ff0b6; } .ds-down { background: #ff7d8c; box-shadow: 0 0 0 3px color-mix(in srgb, #ff7d8c 25%, transparent); }"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Glass track; each tab sized to its bold label so selection never shifts its neighbours.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab ds-active\" href=\"#\">Apps</a><a class=\"ds-tab\" href=\"#\">Integrations</a><a class=\"ds-tab\" href=\"#\">Boards</a></nav>",
+      "css": ".ds-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: rgb(var(--tint, 40 22 60) / var(--glass, 0.22)); backdrop-filter: blur(var(--blur, 18px)); font-family: Inter, ui-sans-serif, system-ui, sans-serif; } .ds-tab { padding: 8px 14px; border-radius: 10px; font-size: 14px; color: color-mix(in srgb, var(--ink, #fcf2ee) 78%, transparent); text-decoration: none; } .ds-tab:hover { color: var(--ink, #fcf2ee); } .ds-tab:focus-visible { outline: 2px solid var(--accent, #ffb48c); outline-offset: 3px; } .ds-active { background: rgb(255 255 255 / 0.14); color: var(--ink, #fcf2ee); font-weight: 600; }"
+    },
+    {
+      "name": "Stat Cells",
+      "kind": "custom",
+      "refersTo": "stat-cell",
+      "description": "Figures in dark wells inside a pane: nested surfaces go down, never up.",
+      "html": "<div class=\"ds-stats\"><div class=\"ds-stat\"><b>1,284</b><span>Queries</span></div><div class=\"ds-stat\"><b>18.2%</b><span>Blocked</span></div><div class=\"ds-stat\"><b>42</b><span>Clients</span></div></div>",
+      "css": ".ds-stats { background: linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02)), rgb(var(--tint, 40 22 60) / var(--glass, 0.22)); -webkit-backdrop-filter: blur(var(--blur, 18px)) saturate(1.2) brightness(var(--frost, 1)); backdrop-filter: blur(var(--blur, 18px)) saturate(1.2) brightness(var(--frost, 1)); border: 1px solid rgb(255 255 255 / 0.13); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.17), 0 22px 44px -26px rgb(var(--shade, 22 8 34) / 0.95); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px 14px; width: 300px; border-radius: 15px; color: var(--ink, #fcf2ee); font-family: Inter, ui-sans-serif, system-ui, sans-serif; } .ds-stat { padding: 8px 6px 7px; border-radius: 8px; background: rgb(0 0 0 / 0.2); text-align: center; } .ds-stat b { display: block; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; } .ds-stat span { display: block; font-size: 11.5px; color: color-mix(in srgb, var(--ink, #fcf2ee) 62%, transparent); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Glass by the Fire",
+    "overview": "A Hearth board is a window. Behind it is a living scene: a painted landscape, a photograph or a painting. In front of it are warm, frosted panes that hold the apps and widgets. The scene sets the mood, and the interface takes its colour from whatever is behind it. Change the scene and the whole board changes with it: the glass tint, the shadows, the accent and the text colour all come from the scene. Nothing in the interface has a fixed brand colour.\n\nThe board is something people open many times a day, so it stays calm. The density is that of a start page, not a monitoring tool: generous tiles, one material, and a few large figures in the board's display font (the time, the temperature, a countdown) set against quiet Inter detail. Motion lives in the scene, which drifts slowly. The interface itself barely moves, and when it does it is brief and soft.\n\nThe design is always dark, because the scene is always behind it. Contrast comes from light ink on tinted glass, not from fixed greys. Hearth must never drift towards gamer-style RGB neon: saturated glows, gradients on everything, or glowing outlines.",
+    "keyCharacteristics": [
+      "One material: frosted glass, tinted by the scene, with a 1px light edge and a top highlight.",
+      "The scene owns the palette and the glass. Each scene's colours (tint, shade, accent, ink, base) drive every colour, and its glass defaults (frost, tint, dim, backdrop brightness) are measured so text stays readable on it.",
+      "A display font for names and big numbers, chosen per board (Bricolage Grotesque by default), and Inter for everything read at small size.",
+      "Soft, rounded geometry: 11px controls, 15px items, 22px panels, round icon buttons.",
+      "Fixed colours exist only for meaning: up, down, warnings and data series.",
+      "Slow ambient motion in the scene, short quiet motion in the interface, and none at all with reduced motion."
+    ],
+    "rules": [
+      {
+        "name": "The Scene Owns the Palette Rule",
+        "body": "Never hard-code a scene-dependent colour. Use `var(--accent)`, `var(--ink)`, `rgb(var(--tint) / …)` and `rgb(var(--shade) / …)`, so every built-in scene, custom wallpapers and any custom accent still work. A fixed hex is allowed only for status, warnings and data series.",
+        "section": "colors"
+      },
+      {
+        "name": "The Readable Everywhere Rule",
+        "body": "Glass defaults belong to the scene, not the board. Each built-in scene ships with a frost, tint, dim and backdrop brightness that keep secondary text at 4.5:1 or better on it. A new wallpaper gets its values from `dev/scene-glass.py`, never from copying another scene's.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Voice Rule",
+        "body": "The accent is the only scene colour that appears as a fill, and it is kept for one action or one active state per view. Everything else is ink on glass.",
+        "section": "colors"
+      },
+      {
+        "name": "The Display Speaks Big Rule",
+        "body": "The display font is for names and big numbers, at 20px and above. The one exception is the app monogram fallback. Anything read at small size is in Inter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Still Clock Rule",
+        "body": "A number that ticks (the clock, a countdown, a timer) never changes width as it changes. Set it with `Hearth.figures()`, which puts each digit in a `.fig` slot. Fonts with true tabular figures leave the slot at `auto`. Fraunces and Instrument Serif have none, so `src/fonts.rs` gives them a fixed slot width (their widest digit). A new display font gets its digits measured before it's added.",
+        "section": "typography"
+      },
+      {
+        "name": "The Steady Numbers Rule",
+        "body": "Changing numbers (times, temperatures, stats, meters, calendar days) use `font-variant-numeric: tabular-nums`, so they don't shift as they tick.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Pane Rule",
+        "body": "There is one material. Don't invent new panel treatments, and don't put a blurred pane inside another. Inside glass, use the well (`rgb(0 0 0 / 0.2)`) or a white overlay (`rgb(255 255 255 / 0.05–0.16)`).",
+        "section": "elevation"
+      },
+      {
+        "name": "The Only Glow Rule",
+        "body": "The only glow in the interface is the halo on a live \"up\" status dot. Hearth never uses neon outlines, coloured glows or gradient borders.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** derive every scene-dependent colour from `--tint`, `--shade`, `--accent`, `--ink` and `--base`, and check new UI on a dark scene (Dusk or Catppuccin) and a bright photo (Museum or Water Lilies).",
+      "**Do** build every new surface from `.glass` and put nested regions in a well (`rgb(0 0 0 / 0.2)`).",
+      "**Do** use `var(--display)` only for names and big figures at 20px and above, and Inter for everything else. Never name a display font directly in CSS; the board chooses it.",
+      "**Do** use tabular numerals for any value that changes while you watch.",
+      "**Do** give text that sits directly on the scene a shade text-shadow (`0 2px 20px rgb(var(--shade) / 0.6)`).",
+      "**Do** keep interface transitions short (0.15–0.25s) and leave long, slow motion to the scene. Stop all scene motion under `prefers-reduced-motion`.",
+      "**Do** keep the Manage pages' scene still, so moving between settings pages is calm."
+    ],
+    "donts": [
+      "**Don't** hard-code a scene colour or introduce a fixed brand colour. The scene owns the palette.",
+      "**Don't** add neon: no coloured glows, glowing outlines, saturated gradient fills or gradient borders. The up-status dot is the only glow, and the glass saturates the scene by 1.2 at most.",
+      "**Don't** fix a bright wallpaper by raising the tint until the glass turns opaque. Darken what's behind it with the scene's frost instead, so the pane keeps the scene's colour.",
+      "**Don't** stack blurred glass inside blurred glass, or invent a second panel material.",
+      "**Don't** add a light theme or opaque flat panels. A board always shows its scene.",
+      "**Don't** use the accent as a fill for more than one action or active state in a view.",
+      "**Don't** crossfade between pages. Every page sits on the same scene, so navigation swaps instantly."
+    ]
+  }
+}

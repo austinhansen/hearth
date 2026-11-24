@@ -400,8 +400,20 @@ const Hearth = (() => {
     return String(src).replace(/^(\s*[-*+]\s+)\[( |x|X)\]/gm, (all, pre) => (i++ === n ? `${pre}[${on ? "x" : " "}]` : all));
   }
 
+  /** A ticking number as nodes, each digit in its own slot (see .fig), so it holds still as it changes. */
+  function figures(text) {
+    return String(text).split(/(\d)/).filter(Boolean).map((part) => (/^\d$/.test(part) ? h("span.fig", part) : part));
+  }
+
+  /** The CSS variables a scene sets, with the board's own accent and glass where it has them. */
+  function sceneVars(s, a = {}) {
+    const g = s.glass;
+    return [["--tint", s.tint], ["--shade", s.shadow], ["--accent", a.accent || s.accent], ["--ink", s.ink], ["--base", s.base],
+      ["--blur", `${a.blur ?? g.blur}px`], ["--glass", (a.glass ?? g.glass) / 100], ["--dim", (a.dim ?? g.dim) / 100], ["--frost", g.frost / 100]];
+  }
+
   /** Put a scene behind the page, fading it in over the one before once its images are ready. */
-  async function showScene(s, accent) {
+  async function showScene(s, a) {
     const scene = $(".scene");
     const old = $("[data-scene-art]");
     if (!scene || !old) return;
@@ -410,7 +422,7 @@ const Hearth = (() => {
     art.setAttribute("data-scene-art", "");
     art.innerHTML = s.markup || "";
     await Promise.all([...art.querySelectorAll("img")].map((img) => { img.loading = "eager"; return img.decode().catch(() => {}); }));
-    for (const [k, v] of [["--tint", s.tint], ["--shade", s.shadow], ["--accent", accent || s.accent], ["--ink", s.ink], ["--base", s.base]]) document.body.style.setProperty(k, v);
+    for (const [k, v] of sceneVars(s, a)) document.body.style.setProperty(k, v);
     scene.dataset.scene = s.id;
     $$("[data-scene-art]").forEach((el) => el !== old && el.remove());
     old.removeAttribute("data-scene-art");
@@ -419,7 +431,7 @@ const Hearth = (() => {
   }
 
   return {
-    showScene,
+    showScene, sceneVars, figures,
     h, append, $, $$, data, api, toast, confirmButton, sheet, field, check, iconInput, iconImg, iconNames,
     resolveIcon, icon: icon_, bytes, speed, num, duration, ago, esc, markdown, toggleCheck,
   };

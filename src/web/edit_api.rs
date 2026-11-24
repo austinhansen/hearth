@@ -25,7 +25,7 @@ use crate::integrations::{self, store};
 use crate::permissions::Access;
 use crate::widgets::values::{self, OptValue};
 use crate::widgets::{self, WidgetDef};
-use crate::{db, scenes};
+use crate::{db, fonts, scenes};
 
 // --- boards ----------------------------------------------------------------------------------
 
@@ -87,15 +87,39 @@ fn merge_appearance(
                 keys.join(", ")
             ));
         };
-        let text = v.as_str().map(str::trim);
-        let v = match (old, text) {
-            (Value::Number(_), Some(t)) => json!(t.parse::<i64>().map_err(|_| format!("{k} needs a whole number, not “{t}”."))?),
-            (Value::Bool(_), Some(t)) => json!(matches!(t.to_ascii_lowercase().as_str(), "true" | "yes" | "on" | "1")),
-            (Value::Object(_), Some(t)) => serde_json::from_str::<Value>(t)
-                .ok()
-                .filter(Value::is_object)
-                .ok_or_else(|| format!("{k} needs a JSON object, like {{\"location\": {{\"name\": \"Lisbon\", \"latitude\": 38.72, \"longitude\": -9.14}}}}."))?,
-            _ => v,
+        let text = v.as_str().map(|t| t.trim().to_owned());
+        let text = text.as_deref();
+        let v = if ["blur", "glass", "dim"].contains(&k.as_str()) {
+            // Frost, tint and dim: a number, or null (or "scene") for the scene's own.
+            match (&v, text) {
+                (Value::Null, _) => Value::Null,
+                (_, Some(t))
+                    if t.is_empty()
+                        || t.eq_ignore_ascii_case("scene")
+                        || t.eq_ignore_ascii_case("null") =>
+                {
+                    Value::Null
+                }
+                (_, Some(t)) => json!(t.parse::<i64>().map_err(|_| format!(
+                    "{k} needs a whole number, or null for the scene's own, not “{t}”."
+                ))?),
+                (Value::Number(_), None) => v,
+                _ => {
+                    return Err(format!(
+                        "{k} needs a whole number, or null for the scene's own."
+                    ));
+                }
+            }
+        } else {
+            match (old, text) {
+                (Value::Number(_), Some(t)) => json!(t.parse::<i64>().map_err(|_| format!("{k} needs a whole number, not “{t}”."))?),
+                (Value::Bool(_), Some(t)) => json!(matches!(t.to_ascii_lowercase().as_str(), "true" | "yes" | "on" | "1")),
+                (Value::Object(_), Some(t)) => serde_json::from_str::<Value>(t)
+                    .ok()
+                    .filter(Value::is_object)
+                    .ok_or_else(|| format!("{k} needs a JSON object, like {{\"location\": {{\"name\": \"Lisbon\", \"latitude\": 38.72, \"longitude\": -9.14}}}}."))?,
+                _ => v,
+            }
         };
         if k == "scene" {
             let scene = v.as_str().unwrap_or("");
@@ -118,6 +142,10 @@ fn merge_appearance(
             if k == key && !choices.contains(&v.as_str().unwrap_or("")) {
                 return Err(format!("{key} is one of: {}.", choices.join(", ")));
             }
+        }
+        if k == "font" && fonts::get(v.as_str().unwrap_or("")).is_none() {
+            let ids: Vec<&str> = fonts::FONTS.iter().map(|f| f.id).collect();
+            return Err(format!("font is one of: {}.", ids.join(", ")));
         }
         if k == "shuffleGroup" && !scenes::is_group(v.as_str().unwrap_or("")) {
             let mut groups: Vec<&str> = scenes::SCENES.iter().map(|s| s.group).collect();
@@ -939,7 +967,47 @@ mod tests {
         c.insert("disableStatus".into(), json!("yes"));
         c.insert("columnCount".into(), json!(12));
         let a = merge_appearance(Appearance::default(), c).unwrap();
-        assert_eq!((a.blur, a.disable_status, a.column_count), (12, true, 12));
+        assert_eq!(
+            (a.blur, a.disable_status, a.column_count),
+            (Some(12), true, 12)
+        );
+
+        // Back to the scene's own glass, from a board that set its own.
+        let mut c = Map::new();
+        c.insert("glass".into(), json!("scene"));
+        c.insert("dim".into(), Value::Null);
+        let a = merge_appearance(
+            Appearance {
+                blur: Some(9),
+                glass: Some(40),
+                dim: Some(30),
+                ..Default::default()
+            },
+            c,
+        )
+        .unwrap();
+        assert_eq!((a.blur, a.glass, a.dim), (Some(9), None, None));
+        let mut c = Map::new();
+        c.insert("blur".into(), json!("lots"));
+        assert!(
+            merge_appearance(Appearance::default(), c)
+                .unwrap_err()
+                .contains("or null for the scene's own")
+        );
+
+        let mut c = Map::new();
+        c.insert("font".into(), json!("outfit"));
+        assert_eq!(
+            merge_appearance(Appearance::default(), c).unwrap().font,
+            "outfit"
+        );
+        let mut c = Map::new();
+        c.insert("font".into(), json!("Comic Sans"));
+        assert!(
+            merge_appearance(Appearance::default(), c)
+                .unwrap_err()
+                .contains("font is one of: bricolage, outfit")
+        );
 
         let mut c = Map::new();
         c.insert("colour".into(), json!("red"));

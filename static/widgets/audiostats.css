@@ -4,7 +4,7 @@
 .as-grid.compact { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 4px; }
 .as-tile { display: grid; justify-items: center; gap: 2px; padding: 10px 6px; border-radius: 10px; background: var(--well); text-align: center; min-width: 0; }
 .as-tile .i { width: 20px; height: 20px; color: var(--accent); }
-.as-tile b { font: 400 22px/1.1 var(--serif); }
+.as-tile b { font: 400 22px/1.1 var(--display); }
 .as-tile small { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .as-grid.compact .as-tile { padding: 6px 4px; }
 .as-grid.compact .as-tile .i { width: 16px; height: 16px; }

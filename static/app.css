@@ -1,8 +1,9 @@
 /* Hearth: frosted glass over painted scenes.
  *
- * Each scene sets --tint / --shade (RGB triplets), --accent, --ink and --base on <body>;
- * the Settings sliders set --blur, --glass (tint opacity) and --dim. Everything below is
- * derived from those, so a scene changes the whole palette at once. */
+ * Each scene sets --tint / --shade (RGB triplets), --accent, --ink and --base on <body>, and
+ * its own glass: --blur, --glass (tint opacity), --dim and --frost (how bright the scene shows
+ * through the glass). A board's Settings sliders can replace the first three. Everything below
+ * is derived from those, so a scene changes the whole palette at once. */
 
 @font-face {
   font-family: "Inter";
@@ -10,12 +11,15 @@
   font-weight: 100 900;
   font-display: swap;
 }
-@font-face {
-  font-family: "Fraunces";
-  src: url("/assets/vendor/fraunces.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
+/* The display fonts a board can choose (src/fonts.rs); a page downloads only the one it uses. */
+@font-face { font-family: "Fraunces"; src: url("/assets/vendor/fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url("/assets/vendor/newsreader.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("/assets/vendor/literata.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url("/assets/vendor/instrument-serif.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("/assets/vendor/bricolage-grotesque.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Manrope"; src: url("/assets/vendor/manrope.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Outfit"; src: url("/assets/vendor/outfit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/vendor/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 /* Moving between pages: keep showing this one until the next is drawn, then swap at once.
  * Every page sits on the same scene, so a crossfade would only blur the change. */
@@ -28,7 +32,8 @@ html { scrollbar-gutter: stable; }
 :root {
   color-scheme: dark;
   --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --serif: "Fraunces", ui-serif, Georgia, serif;
+  /* The board's display font, set on <body> from its settings (src/fonts.rs). */
+  --display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --up: #6ff0b6;
   --down: #ff7d8c;
   --r-panel: 22px;
@@ -38,8 +43,9 @@ html { scrollbar-gutter: stable; }
 }
 
 body {
-  --ink-2: color-mix(in srgb, var(--ink) 74%, transparent);
-  --ink-3: color-mix(in srgb, var(--ink) 54%, transparent);
+  /* Three steps of text. On every built-in scene's own glass, --ink-2 keeps 4.5:1 or better. */
+  --ink-2: color-mix(in srgb, var(--ink) 78%, transparent);
+  --ink-3: color-mix(in srgb, var(--ink) 62%, transparent);
   --edge: rgb(255 255 255 / 0.13);
   --well: rgb(0 0 0 / 0.2);
   margin: 0;
@@ -161,8 +167,10 @@ svg { display: block; }
   background:
     linear-gradient(180deg, rgb(255 255 255 / calc(0.08 + var(--lift))), rgb(255 255 255 / calc(0.02 + var(--lift) / 2))),
     rgb(var(--tint) / var(--glass));
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.7);
-  backdrop-filter: blur(var(--blur)) saturate(1.7);
+  /* A little saturation keeps the scene's colour in the glass; more turns bright scenes neon.
+   * --frost darkens what's behind, so light wallpapers don't wash out the text. */
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.2) brightness(var(--frost, 1));
+  backdrop-filter: blur(var(--blur)) saturate(1.2) brightness(var(--frost, 1));
   border: 1px solid var(--edge);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.17),
@@ -226,6 +234,10 @@ option { background: #1d1d26; color: #f2f2f5; }
 
 .check { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 32px; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+.check > span { display: grid; gap: 2px; }
+.check small { font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+.check:has(small) { align-items: flex-start; }
+.check:has(small) input { margin-top: 2px; }
 
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .group {
@@ -257,8 +269,8 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   border-radius: var(--r-panel);
   color: var(--ink);
   background: rgb(var(--tint) / 0.8);
-  -webkit-backdrop-filter: blur(34px) saturate(1.6);
-  backdrop-filter: blur(34px) saturate(1.6);
+  -webkit-backdrop-filter: blur(34px) saturate(1.2);
+  backdrop-filter: blur(34px) saturate(1.2);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 40px 90px -30px rgb(var(--shade));
   overflow: hidden;
 }
@@ -268,7 +280,7 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .sheet::backdrop { background: rgb(var(--shade) / 0.45); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .sheet-body { display: flex; flex-direction: column; width: 100%; min-height: 0; margin: 0; }
 .sheet-head { display: flex; align-items: center; gap: 14px; padding: 22px 24px 4px; }
-.sheet-head h2 { margin: 0; font: 400 25px/1.2 var(--serif); font-variation-settings: "opsz" 72; }
+.sheet-head h2 { margin: 0; font: 400 25px/1.2 var(--display); font-variation-settings: "opsz" 72; }
 .fields { display: grid; gap: 16px; padding: 18px 24px; overflow-y: auto; }
 .sheet .form-error { margin: 0 24px 10px; }
 .sheet-foot { display: flex; gap: 10px; padding: 16px 24px 22px; border-top: 1px solid rgb(255 255 255 / 0.08); }
@@ -290,7 +302,7 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 /* Settings that show and hide together inside a panel, spaced like the panel's own rows. */
 .fields-group { display: grid; gap: 16px; }
 .fields-group[hidden] { display: none; }
-.panel h2 { margin: 0; font: 400 23px/1.2 var(--serif); font-variation-settings: "opsz" 72; }
+.panel h2 { margin: 0; font: 400 23px/1.2 var(--display); font-variation-settings: "opsz" 72; }
 .panel h3 { margin: 12px 0 -4px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .hint { margin: 0; color: var(--ink-2); font-size: 14px; max-width: 64ch; }
 .row { display: flex; gap: 14px 18px; align-items: end; flex-wrap: wrap; }
@@ -338,6 +350,19 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .scene-pick input:checked + .thumb { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--accent); }
 .scene-pick input:focus-visible + .thumb { outline: 2px solid var(--accent); outline-offset: 4px; }
 .scene-pick input:disabled + .thumb { opacity: 0.55; cursor: not-allowed; }
+.fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.font-pick { position: relative; display: grid; gap: 8px; cursor: pointer; }
+.font-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.font-sample {
+  display: grid; gap: 4px; align-content: center; padding: 12px 16px; aspect-ratio: 16 / 10; border-radius: 14px;
+  background: var(--well); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.font-sample b { font-weight: 300; font-size: 34px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: lining-nums tabular-nums; }
+.font-sample span { font-size: 18px; line-height: 1.1; color: var(--ink-2); }
+.font-pick:hover .font-sample { transform: translateY(-2px); }
+.font-pick input:checked + .font-sample { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--accent); }
+.font-pick input:focus-visible + .font-sample { outline: 2px solid var(--accent); outline-offset: 4px; }
+.font-pick input:checked ~ .scene-name { color: var(--ink); }
 .scene-name { font-size: 13.5px; font-weight: 500; color: var(--ink-2); }
 .scene-pick input:checked ~ .scene-name { color: var(--ink); }
 .thumb.custom { display: grid; place-items: center; background: rgb(0 0 0 / 0.25); }
@@ -390,7 +415,7 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .app-icon.tiny { width: 16px; height: 16px; }
 .mono {
   width: 100%; height: 100%; display: grid; place-items: center; border-radius: 28%;
-  font: 500 calc(1em + 4px)/1 var(--serif); color: hsl(var(--h, 30) 80% 88%);
+  font: 500 calc(1em + 4px)/1 var(--display); color: hsl(var(--h, 30) 80% 88%);
   background: linear-gradient(150deg, hsl(var(--h, 30) 55% 58% / 0.55), hsl(calc(var(--h, 30) + 40) 50% 38% / 0.45));
 }
 .app-icon.small .mono, .app-icon.tiny .mono { font-size: 11px; }
@@ -403,7 +428,7 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .board-header { display: flex; align-items: center; gap: 16px; margin-bottom: clamp(16px, 2.4vw, 28px); }
 .board-title { display: flex; align-items: center; gap: 12px; text-decoration: none; min-width: 0; }
 .board-title span:last-child {
-  font: 400 clamp(26px, 3.2vw, 38px)/1.1 var(--serif); font-variation-settings: "opsz" 96; letter-spacing: -0.015em;
+  font: 400 clamp(26px, 3.2vw, 38px)/1.1 var(--display); font-variation-settings: "opsz" 96; letter-spacing: -0.015em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 20px rgb(var(--shade) / 0.6);
 }
 .board-logo { width: 40px; height: 40px; object-fit: contain; flex: none; }
@@ -528,7 +553,7 @@ body:not(.editing) .edit-only { display: none !important; }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 12px); } }
 
 .board-main > .empty { max-width: 540px; padding: 28px; border-radius: var(--r-panel); }
-.board-main > .empty h2 { margin: 0 0 8px; font: 400 28px/1.15 var(--serif); font-variation-settings: "opsz" 96; }
+.board-main > .empty h2 { margin: 0 0 8px; font: 400 28px/1.15 var(--display); font-variation-settings: "opsz" 96; }
 .board-main > .empty p { margin: 0 0 20px; color: var(--ink-2); line-height: 1.6; }
 
 /* --- pickers and search ----------------------------------------------------------------- */
@@ -606,9 +631,12 @@ a.bookmark:hover { background: rgb(255 255 255 / 0.08); }
 .bm-text small { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Clock */
+/* Ticking numbers in a font whose digits differ in width: each digit gets a slot (--fig) so the
+ * number doesn't shift as it changes. --fig is auto for fonts with tabular figures. */
+.fig { display: inline-block; width: var(--fig, auto); text-align: center; }
 .clock { display: grid; align-content: safe center; height: 100%; text-shadow: 0 2px 20px rgb(var(--shade) / 0.5); }
 .clock-title { font-size: 13px; color: var(--ink-3); }
-.clock-time { font: 300 clamp(30px, 4.6vw, 64px)/1 var(--serif); font-variation-settings: "opsz" 144; letter-spacing: -0.03em; font-variant-numeric: lining-nums tabular-nums; }
+.clock-time { font: 300 clamp(30px, 4.6vw, 64px)/1 var(--display); font-variation-settings: "opsz" 144; letter-spacing: -0.03em; font-variant-numeric: lining-nums tabular-nums; }
 .clock-time small { font: 400 0.32em/1 var(--sans); margin-left: 0.3em; color: var(--ink-2); }
 .clock-date { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
 
@@ -618,7 +646,7 @@ a.bookmark:hover { background: rgb(255 255 255 / 0.08); }
 .weather-now > div { display: grid; }
 .wx { width: 44px; height: 44px; color: var(--accent); }
 .wx svg { stroke-width: 1.4; }
-.weather-temp { font: 400 32px/1 var(--serif); font-variation-settings: "opsz" 72; }
+.weather-temp { font: 400 32px/1 var(--display); font-variation-settings: "opsz" 72; }
 .weather-meta { font-size: 13px; color: var(--ink-2); margin-top: 4px; }
 .weather-extra { display: flex; gap: 12px; font-size: 12.5px; color: var(--ink-3); }
 .weather-place { font-size: 12.5px; color: var(--ink-3); }
@@ -641,7 +669,7 @@ a.bookmark:hover { background: rgb(255 255 255 / 0.08); }
 .prose { font-size: 14.5px; line-height: 1.6; }
 .prose > :first-child { margin-top: 0; }
 .prose h3, .prose h4, .prose h5, .prose h6 { margin: 14px 0 6px; font-weight: 600; }
-.prose h3 { font: 400 21px/1.25 var(--serif); }
+.prose h3 { font: 400 21px/1.25 var(--display); }
 .prose p, .prose ul, .prose ol, .prose blockquote, .prose pre { margin: 0 0 10px; }
 .prose ul, .prose ol { padding-left: 20px; }
 .prose .checklist { list-style: none; padding-left: 0; }
@@ -675,7 +703,7 @@ a.bookmark:hover { background: rgb(255 255 255 / 0.08); }
 /* Countdown and timer */
 .countdown, .timer { display: grid; align-content: safe center; justify-items: start; gap: 4px; height: 100%; }
 .countdown-title, .timer-label { font-size: 13px; color: var(--ink-2); }
-.countdown-value, .timer-value { font: 300 clamp(28px, 3.6vw, 46px)/1 var(--serif); font-variation-settings: "opsz" 144; font-variant-numeric: tabular-nums; }
+.countdown-value, .timer-value { font: 300 clamp(28px, 3.6vw, 46px)/1 var(--display); font-variation-settings: "opsz" 144; font-variant-numeric: tabular-nums; }
 .countdown-sub { font-size: 12.5px; color: var(--ink-3); }
 .countdown .meter-bar { width: 100%; margin-top: 6px; }
 
@@ -714,7 +742,7 @@ a.bookmark:hover { background: rgb(255 255 255 / 0.08); }
 .event-poster img { width: 100%; border-radius: 10px; display: block; }
 .event-poster .badge { position: absolute; left: 6px; bottom: 6px; padding: 2px 6px; border-radius: 6px; background: rgb(0 0 0 / 0.7); font-size: 11px; }
 .event-text { display: grid; gap: 4px; align-content: start; }
-.event-text h3 { margin: 0; font: 400 20px/1.2 var(--serif); }
+.event-text h3 { margin: 0; font: 400 20px/1.2 var(--display); }
 .event-text p { margin: 4px 0; font-size: 14px; color: var(--ink-2); line-height: 1.5; }
 .event-text small { color: var(--ink-3); }
 :root { --c-blue: #7fb4ff; --c-red: #ff8f9c; --c-green: #77e0a8; --c-yellow: #ffd76e; --c-violet: #b99bff; --c-orange: #ffad72; }
@@ -771,7 +799,7 @@ a.bookmark:hover { background: rgb(255 255 255 / 0.08); }
 .manage-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
 .manage-main.solo { grid-column: 1 / -1; width: 100%; max-width: 900px; margin: 0 auto; }
 .manage-head { display: grid; gap: 8px; justify-items: start; }
-.manage-head h1 { margin: 0; font: 300 clamp(34px, 5vw, 50px)/1.05 var(--serif); font-variation-settings: "opsz" 144; letter-spacing: -0.02em; text-shadow: 0 2px 24px rgb(var(--shade) / 0.6); }
+.manage-head h1 { margin: 0; font: 300 clamp(34px, 5vw, 50px)/1.05 var(--display); font-variation-settings: "opsz" 144; letter-spacing: -0.02em; text-shadow: 0 2px 24px rgb(var(--shade) / 0.6); }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .toolbar input[type="search"] { max-width: 420px; }
 .list-row { display: flex; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid rgb(255 255 255 / 0.07); }
@@ -792,7 +820,7 @@ a.row-title:hover { text-decoration: underline; }
 .overview-tile { display: grid; gap: 4px; padding: 18px; border-radius: 18px; text-decoration: none; }
 .overview-tile:hover { --lift: 0.06; }
 .overview-tile .i { width: 24px; height: 24px; color: var(--accent); }
-.overview-tile b { font: 300 36px/1 var(--serif); margin-top: 6px; }
+.overview-tile b { font: 300 36px/1 var(--display); margin-top: 6px; }
 .overview-tile span { color: var(--ink-2); font-size: 14px; }
 .steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.55; color: var(--ink-2); }
 .steps a { color: var(--ink); }
@@ -849,7 +877,7 @@ kbd { font: 500 12px/1 var(--sans); color: var(--ink-3); padding: 5px 8px; borde
 
 .center-page { display: grid; place-items: center; min-height: 100dvh; padding-top: 0; padding-bottom: 0; }
 .login { display: grid; gap: 18px; width: min(400px, 100%); padding: 32px; border-radius: var(--r-panel); }
-.login h1 { margin: 0 0 4px; font: 300 42px/1 var(--serif); font-variation-settings: "opsz" 144; letter-spacing: -0.02em; }
+.login h1 { margin: 0 0 4px; font: 300 42px/1 var(--display); font-variation-settings: "opsz" 144; letter-spacing: -0.02em; }
 .quiet { font-size: 14px; color: var(--ink-2); text-align: center; }
 
 /* --- small screens ---------------------------------------------------------------------- */

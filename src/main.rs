@@ -6,6 +6,7 @@ mod cli;
 mod config;
 mod crypto;
 mod db;
+mod fonts;
 mod healthcheck;
 mod integrations;
 mod people;

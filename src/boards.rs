@@ -7,7 +7,7 @@ use serde_json::Value;
 use sqlx::{FromRow, SqlitePool};
 
 use crate::db::{self, DbResult, clip, is_safe_url};
-use crate::{scenes, widgets};
+use crate::{fonts, scenes, widgets};
 
 /// How a board looks. Stored as JSON so new settings need no migration.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -26,16 +26,19 @@ pub struct Appearance {
     pub shuffle_group: String,
     /// …and how often it changes, in minutes (one of `scenes::SHUFFLE_MINUTES`; 0 is every visit).
     pub shuffle_minutes: u32,
-    /// Frost in px (0–40), glass tint and background dim in percent.
-    pub blur: i32,
-    pub glass: i32,
-    pub dim: i32,
+    /// Frost in px (0–40), glass tint and background dim in percent. Each is the scene's own
+    /// (`scenes::Glass`) when unset.
+    pub blur: Option<i32>,
+    pub glass: Option<i32>,
+    pub dim: Option<i32>,
     /// Overrides the scene's accent colour (a CSS colour), when set.
     pub accent: String,
     /// Grid columns on wide screens.
     pub column_count: u32,
     /// Corner radius of items: "xs", "sm", "md", "lg", "xl".
     pub item_radius: String,
+    /// The display font (`fonts::FONTS`): the board title, the clock, headings and big figures.
+    pub font: String,
     pub custom_css: String,
     /// Hide the up/down lights on app items.
     pub disable_status: bool,
@@ -75,12 +78,13 @@ impl Default for Appearance {
             background_image_url: String::new(),
             shuffle_group: String::new(),
             shuffle_minutes: 60,
-            blur: 18,
-            glass: 22,
-            dim: 10,
+            blur: None,
+            glass: None,
+            dim: None,
             accent: String::new(),
             column_count: 10,
             item_radius: "md".into(),
+            font: fonts::DEFAULT.into(),
             custom_css: String::new(),
             disable_status: false,
             header_title: HEADER_TITLE[0].into(),
@@ -123,9 +127,14 @@ impl Appearance {
         if self.scene == "custom" && self.background_image_url.is_empty() {
             self.scene = scenes::DEFAULT.into();
         }
-        self.blur = self.blur.clamp(0, 40);
-        self.glass = self.glass.clamp(0, 90);
-        self.dim = self.dim.clamp(0, 90);
+        // Boards saved before scenes had their own glass all stored these three; nobody chose them,
+        // so they follow the scene now.
+        if (self.blur, self.glass, self.dim) == (Some(18), Some(22), Some(10)) {
+            (self.blur, self.glass, self.dim) = (None, None, None);
+        }
+        self.blur = self.blur.map(|v| v.clamp(0, 40));
+        self.glass = self.glass.map(|v| v.clamp(0, 90));
+        self.dim = self.dim.map(|v| v.clamp(0, 90));
         self.accent = self.accent.trim().to_string();
         let colour_ok = self.accent.len() <= 32
             && self
@@ -136,6 +145,9 @@ impl Appearance {
             self.accent.clear();
         }
         self.column_count = self.column_count.clamp(1, 24);
+        if fonts::get(&self.font).is_none() {
+            self.font = fonts::DEFAULT.into();
+        }
         if !["xs", "sm", "md", "lg", "xl"].contains(&self.item_radius.as_str()) {
             self.item_radius = "md".into();
         }
@@ -889,6 +901,24 @@ mod tests {
         assert!(a.accent.is_empty());
         assert_eq!(a.column_count, 24);
         assert!(!a.custom_css.contains("</style"));
+    }
+
+    #[test]
+    fn glass_follows_the_scene_unless_a_board_chose_its_own() {
+        let stored = |json: &str| {
+            serde_json::from_str::<Appearance>(json)
+                .unwrap()
+                .normalized()
+        };
+        // Saved before scenes had their own glass: the old defaults, which nobody chose.
+        let a = stored(r#"{"blur": 18, "glass": 22, "dim": 10}"#);
+        assert_eq!((a.blur, a.glass, a.dim), (None, None, None));
+        // A board that changed any of them keeps all three.
+        let a = stored(r#"{"blur": 18, "glass": 40, "dim": 10}"#);
+        assert_eq!((a.blur, a.glass, a.dim), (Some(18), Some(40), Some(10)));
+        let a = stored(r#"{"blur": 99, "glass": -5}"#);
+        assert_eq!((a.blur, a.glass, a.dim), (Some(40), Some(0), None));
+        assert_eq!(stored("{}").blur, None);
     }
 
     fn item(id: &str, section: &str, x: u32, y: u32, w: u32, h: u32) -> Item {

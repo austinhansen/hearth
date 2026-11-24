@@ -8,7 +8,7 @@ Hearth.widget("clock", {
     const date = h("span.clock-date");
     const fmt = (d) => {
       const parts = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: o.showSeconds ? "2-digit" : undefined, hour12: !o.is24HourFormat, timeZone: tz }).formatToParts(d);
-      time.replaceChildren(...parts.map((p) => p.type === "dayPeriod" ? h("small", p.value) : p.value));
+      time.replaceChildren(...parts.flatMap((p) => p.type === "dayPeriod" ? [h("small", p.value)] : Hearth.figures(p.value)));
       if (o.showDate) date.textContent = formatDate(d, o.dateFormat, tz);
     };
     const tick = () => fmt(new Date());

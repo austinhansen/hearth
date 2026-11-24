@@ -199,8 +199,10 @@ enum BoardsCmd {
         Settings: pageTitle, metaTitle, logoImageUrl, faviconImageUrl, scene, backgroundImageUrl,\n\
         shuffleGroup (a section; empty for all) and shuffleMinutes (0, 15, 60, 360 or 1440) for a\n\
         random scene,\n\
-        blur (0-40), glass (0-90), dim (0-90), accent (a CSS colour, empty for the scene's),\n\
-        columnCount (1-24), itemRadius (xs|sm|md|lg|xl), customCss, disableStatus,\n\
+        blur (0-40), glass (0-90) and dim (0-90), each \"scene\" for the scene's own,\n\
+        accent (a CSS colour, empty for the scene's),\n\
+        columnCount (1-24), itemRadius (xs|sm|md|lg|xl), font (bricolage, outfit, manrope,\n\
+        geist, fraunces, newsreader, literata or instrument-serif), customCss, disableStatus,\n\
         headerTitle (full|compact|hidden), headerSearch (bar|icon|hidden), headerAlign\n\
         (left|center), headerSize (normal|slim), headerWeather (off|now|forecast),\n\
         headerWeatherSide (right|left),\n\

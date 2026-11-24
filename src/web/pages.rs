@@ -17,7 +17,7 @@ use crate::boards::{self, Appearance, BoardRow};
 use crate::integrations::{self, store};
 use crate::permissions::{Access, GROUP_PERMISSIONS};
 use crate::scenes::{self, SCENES, Scene};
-use crate::{assets, catalog, people, widgets};
+use crate::{assets, catalog, fonts, people, widgets};
 
 /// What every page needs: assets, the scene, and the glass settings.
 pub struct Layout {
@@ -26,6 +26,7 @@ pub struct Layout {
     pub favicon: String,
     pub scene: &'static Scene,
     pub scene_markup: &'static str,
+    pub font: &'static fonts::Font,
     pub custom_background: String,
     pub vars: String,
     pub custom_css: String,
@@ -38,6 +39,7 @@ pub fn layout(title: String, a: &Appearance) -> Layout {
         scenes::RANDOM => scenes::pick(&a.shuffle_group, a.shuffle_minutes, scenes::now_ms()),
         id => scenes::get(id).unwrap_or(&SCENES[0]),
     };
+    let font = fonts::or_default(&a.font);
     let accent = if a.accent.is_empty() {
         scene.accent.to_string()
     } else {
@@ -53,6 +55,7 @@ pub fn layout(title: String, a: &Appearance) -> Layout {
         },
         scene,
         scene_markup: scenes::markup(scene.id),
+        font,
         // Escaped for use inside CSS `url("…")`.
         custom_background: a
             .background_image_url
@@ -63,16 +66,19 @@ pub fn layout(title: String, a: &Appearance) -> Layout {
             })
             .collect(),
         vars: format!(
-            "--tint:{};--shade:{};--accent:{};--ink:{};--base:{};--blur:{}px;--glass:{};--dim:{};--item-radius:{}px",
+            "--tint:{};--shade:{};--accent:{};--ink:{};--base:{};--blur:{}px;--glass:{};--dim:{};--frost:{};--item-radius:{}px;--display:{};--fig:{}",
             scene.tint,
             scene.shadow,
             accent,
             scene.ink,
             scene.base,
-            a.blur,
-            f64::from(a.glass) / 100.0,
-            f64::from(a.dim) / 100.0,
+            a.blur.unwrap_or(scene.glass.blur),
+            f64::from(a.glass.unwrap_or(scene.glass.glass)) / 100.0,
+            f64::from(a.dim.unwrap_or(scene.glass.dim)) / 100.0,
+            f64::from(scene.glass.frost) / 100.0,
             a.radius_px(),
+            font.family,
+            font.figure_width.unwrap_or("auto"),
         ),
         custom_css: a.custom_css.clone(),
         dev_reload: *assets::DEV_RELOAD,
@@ -91,6 +97,11 @@ fn render(t: &impl Template) -> Response {
                 .into_response()
         }
     }
+}
+
+/// A scene's default glass, for the Appearance settings and the API.
+pub fn glass_json(g: scenes::Glass) -> Value {
+    json!({ "blur": g.blur, "glass": g.glass, "dim": g.dim, "frost": g.frost })
 }
 
 /// JSON for a `<script type="application/json">`: `</` can't end the script early.
@@ -432,7 +443,9 @@ pub async fn board_settings(
     let data = json!({
         "page": "board-settings",
         "board": { "id": b.id, "name": b.name, "isPublic": b.is_public, "appearance": a, "access": access_name(access) },
-        "scenes": SCENES.iter().map(|s| json!({ "id": s.id, "label": s.label, "group": s.group, "tint": s.tint, "shadow": s.shadow, "accent": s.accent, "ink": s.ink, "base": s.base, "markup": scenes::markup(s.id) })).collect::<Vec<_>>(),
+        "scenes": SCENES.iter().map(|s| json!({ "id": s.id, "label": s.label, "group": s.group, "tint": s.tint, "shadow": s.shadow, "accent": s.accent, "ink": s.ink, "base": s.base, "glass": glass_json(s.glass), "markup": scenes::markup(s.id) })).collect::<Vec<_>>(),
+        "customGlass": glass_json(scenes::CUSTOM.glass),
+        "fonts": fonts::FONTS.iter().map(|f| json!({ "id": f.id, "label": f.label, "family": f.family, "figureWidth": f.figure_width.unwrap_or("auto") })).collect::<Vec<_>>(),
         "users": if access == Access::Full { serde_json::to_value(people::users(&st.pool).await.unwrap_or_default()).unwrap_or_default() } else { json!([]) },
         "groups": if access == Access::Full { serde_json::to_value(people::groups(&st.pool).await.unwrap_or_default()).unwrap_or_default() } else { json!([]) },
         "viewer": viewer_json(&viewer),

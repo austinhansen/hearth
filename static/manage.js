@@ -127,8 +127,14 @@
       toast("Saved");
     };
 
+    // The scene behind the page now: its colours and, unless the board has its own, its glass.
+    let shown = null;
+    let onScene = () => {};
+    const applyVars = () => { if (shown) for (const [k, v] of Hearth.sceneVars(shown, a)) body.style.setProperty(k, v); };
     function applyScene(s) {
-      for (const [k, v] of [["--tint", s.tint], ["--shade", s.shadow], ["--accent", a.accent || s.accent], ["--ink", s.ink], ["--base", s.base]]) body.style.setProperty(k, v);
+      shown = s;
+      applyVars();
+      onScene();
       const art = $("[data-scene-art]");
       if (s.id === "custom") art.innerHTML = `<div class="layer photo" style="background-image:url(${JSON.stringify(a.backgroundImageUrl)})"></div>`;
       else art.innerHTML = s.markup;
@@ -146,7 +152,8 @@
           imageField("faviconImageUrl", "Tab icon").node,
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => save().catch((x) => toast(x.message)) }, "Save")));
       } else if (tab === "appearance") {
-        const scenes = [...D.scenes, { id: "custom", label: "Your image", group: "Custom", tint: "22 22 30", shadow: "0 0 6", accent: "#a9d1ff", ink: "#f6f7fb", base: "#15161c", markup: "" }];
+        const scenes = [...D.scenes, { id: "custom", label: "Your image", group: "Custom", tint: "22 22 30", shadow: "0 0 6", accent: "#a9d1ff", ink: "#f6f7fb", base: "#15161c", glass: D.customGlass, markup: "" }];
+        shown = scenes.find((s) => s.id === a.scene) || scenes[0];
         // Thumbnails load as they scroll into view; the page background itself loads at once.
         const lazy = (markup) => markup.replace(/<img /g, '<img loading="lazy" decoding="async" ');
         const scenePick = (s) => {
@@ -184,17 +191,49 @@
         groups.splice(-1, 0, h("section.scene-group", h("h3", "Random"), h("div.scenes", randomPick), shuffleOptions));
         const bg = imageField("backgroundImageUrl", "Background image", "Paste an image address or upload a file, then choose “Your image” above.");
         bg.input.addEventListener("change", () => { if (a.backgroundImageUrl) { a.scene = "custom"; draw(); applyScene(scenes.at(-1)); } });
-        const slider = (key, label, min, max, cssVar, unit, scale = 1) => {
-          const out = h("output", String(a[key]));
-          const i = h("input", { type: "range", min, max, value: a[key] });
-          i.addEventListener("input", () => { a[key] = Number(i.value); out.textContent = i.value; body.style.setProperty(cssVar, `${i.value * scale}${unit}`); });
+        // Frost, tint and dim follow the scene, each set so text stays readable on it, until the
+        // board chooses its own: moving a slider keeps all three as they are now.
+        const glassKeys = ["blur", "glass", "dim"];
+        const ownGlass = h("input", { type: "checkbox", checked: glassKeys.some((k) => a[k] != null) });
+        const sliders = [];
+        const showSliders = () => sliders.forEach(({ key, i, out }) => { const v = a[key] ?? shown.glass[key]; i.value = v; out.textContent = v; });
+        const setOwnGlass = (on) => {
+          ownGlass.checked = on;
+          for (const k of glassKeys) a[k] = on ? (a[k] ?? shown.glass[k]) : null;
+          applyVars();
+          showSliders();
+        };
+        ownGlass.addEventListener("change", () => setOwnGlass(ownGlass.checked));
+        onScene = showSliders;
+        const slider = (key, label, min, max) => {
+          const out = h("output");
+          const i = h("input", { type: "range", min, max });
+          i.addEventListener("input", () => {
+            if (!ownGlass.checked) setOwnGlass(true);
+            a[key] = Number(i.value);
+            out.textContent = i.value;
+            applyVars();
+          });
+          sliders.push({ key, i, out });
           return h("label.slider", h("span", label), out, i);
         };
         const accent = h("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(a.accent) ? a.accent : "#ffb48c" });
         const useAccent = h("input", { type: "checkbox", checked: !!a.accent });
-        const syncAccent = () => { a.accent = useAccent.checked ? accent.value : ""; const s = scenes.find((x) => x.id === a.scene) || scenes[0]; body.style.setProperty("--accent", a.accent || s.accent); };
+        const syncAccent = () => { a.accent = useAccent.checked ? accent.value : ""; applyVars(); };
         accent.addEventListener("input", () => { useAccent.checked = true; syncAccent(); });
         useAccent.addEventListener("change", syncAccent);
+        // The display font: each choice shows the clock and a title in its own face.
+        const fontPick = (f) => {
+          const radio = h("input", { type: "radio", name: "font", value: f.id, checked: a.font === f.id });
+          radio.addEventListener("change", () => {
+            a.font = f.id;
+            body.style.setProperty("--display", f.family);
+            body.style.setProperty("--fig", f.figureWidth);
+          });
+          const sample = h("span.font-sample", { style: { fontFamily: f.family } }, h("b", ...Hearth.figures("22:17")), h("span", "home"));
+          sample.style.setProperty("--fig", f.figureWidth);
+          return h("label.font-pick", radio, sample, h("span.scene-name", f.label));
+        };
         const radius = h("select", ...[["xs", "Square"], ["sm", "Small"], ["md", "Medium"], ["lg", "Large"], ["xl", "Round"]].map(([v, l]) => h("option", { value: v, selected: a.itemRadius === v }, l)));
         radius.addEventListener("change", () => (a.itemRadius = radius.value));
         const status = h("input", { type: "checkbox", checked: a.disableStatus });
@@ -203,11 +242,16 @@
           h("div.wallpaper-heading", h("h3", "Wallpaper theme"),
             h("a", { href: "/assets/wallpapers/credits.txt", target: "_blank", rel: "noopener" }, "Image credits")),
           h("div.wallpaper-groups", groups), bg.node,
-          h("div.sliders", slider("blur", "Frost", 0, 40, "--blur", "px"), slider("glass", "Glass tint", 0, 90, "--glass", "", 0.01), slider("dim", "Dim the background", 0, 90, "--dim", "", 0.01)),
+          check("Use my own glass settings", ownGlass, "Each wallpaper has its own frost, tint and dim, set so text on the glass stays easy to read. Moving a slider switches this on."),
+          h("div.sliders", slider("blur", "Frost", 0, 40), slider("glass", "Glass tint", 0, 90), slider("dim", "Dim the background", 0, 90)),
           h("div.row", check("Use my own accent colour", useAccent), accent),
+          h("section.scene-group", h("h3", "Font"),
+            h("p.hint", "For the board's title, the clock, headings and big numbers. Everything else stays in Inter."),
+            h("div.fonts", (D.fonts || []).map(fontPick))),
           field("Item corners", radius),
           check("Hide whether apps are up", status),
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => save().catch((x) => toast(x.message)) }, "Save")));
+        showSliders();
       } else if (tab === "layout") {
         const cols = h("input", { type: "number", min: 1, max: 24, value: a.columnCount });
         cols.addEventListener("input", () => (a.columnCount = Number(cols.value)));

@@ -1,0 +1,74 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "fraunces",
+        "createdAt": "2026-11-24T19:35:36.941Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "newsreader",
+        "createdAt": "2026-11-24T19:35:36.961Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "literata",
+        "createdAt": "2026-11-24T19:35:36.981Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "instrument serif",
+        "createdAt": "2026-11-24T19:35:37.002Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "manrope",
+        "createdAt": "2026-11-24T19:35:37.021Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "outfit",
+        "createdAt": "2026-11-24T19:35:37.040Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "geist",
+        "createdAt": "2026-11-24T19:35:37.061Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "overused-font",
+        "value": "instrument serif",
+        "createdAt": "2026-11-24T19:35:37.080Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-11-24T19:35:37.099Z",
+        "reason": "user confirmed: asked to bundle every tested font and let each board choose its display font (src/fonts.rs); default is Bricolage Grotesque"
+      },
+      {
+        "rule": "overused-font",
+        "value": "fraunces",
+        "createdAt": "2026-11-24T19:35:47.505Z",
+        "reason": "user confirmed: asked to bundle every tested font as a per-board display choice (src/fonts.rs)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-24T19:35:47.526Z",
+        "reason": "incumbent body font recorded in DESIGN.md Typography; kept as the body face when the display font became a per-board choice"
+      }
+    ]
+  }
+}

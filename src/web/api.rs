@@ -37,7 +37,7 @@ pub async fn scene_pick(Query(q): Query<ScenePick>) -> Response {
     let s = scenes::pick(&q.group, q.minutes, at);
     Json(serde_json::json!({
         "id": s.id, "label": s.label, "group": s.group, "tint": s.tint, "shadow": s.shadow, "accent": s.accent,
-        "ink": s.ink, "base": s.base, "markup": scenes::markup(s.id), "nextChange": scenes::next_change(q.minutes, at),
+        "ink": s.ink, "base": s.base, "glass": super::pages::glass_json(s.glass), "markup": scenes::markup(s.id), "nextChange": scenes::next_change(q.minutes, at),
     }))
     .into_response()
 }

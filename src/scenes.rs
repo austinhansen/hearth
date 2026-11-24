@@ -24,9 +24,42 @@ pub struct Scene {
     pub ink: &'static str,
     /// Shown while the page paints, and under transparent edges.
     pub base: &'static str,
+    /// The glass a board uses on this scene unless it sets its own.
+    pub glass: Glass,
     /// A file under `static/wallpapers/`; vector scenes draw their markup instead.
     image: Option<&'static str>,
     draw: fn() -> String,
+}
+
+/// A scene's default frost (blur in px), glass tint and background dim (in percent), and
+/// `frost`: the brightness of the scene behind the glass, in percent, so text on the glass keeps
+/// its contrast over bright images without the glass itself turning opaque.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glass {
+    pub blur: i32,
+    pub glass: i32,
+    pub dim: i32,
+    pub frost: i32,
+}
+
+/// The painted scenes are dark and smooth, so a light frost is enough.
+const PAINTED: Glass = Glass {
+    blur: 18,
+    glass: 22,
+    dim: 10,
+    frost: 100,
+};
+
+/// Photos and paintings have fine detail and bright patches: a heavier frost, and the scene behind
+/// the glass darkened. `dim` and `frost` are measured from each image so secondary text on the
+/// glass stays at 4.5:1 or better; `dev/scene-glass.py` works them out for a new wallpaper.
+const fn photo(dim: i32, frost: i32) -> Glass {
+    Glass {
+        blur: 28,
+        glass: 30,
+        dim,
+        frost,
+    }
 }
 
 pub const SCENES: &[Scene] = &[
@@ -39,6 +72,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#ffb48c",
         ink: "#fcf2ee",
         base: "#1b1434",
+        glass: PAINTED,
         image: None,
         draw: dusk,
     },
@@ -51,6 +85,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#62f0b4",
         ink: "#eef8f6",
         base: "#050c18",
+        glass: PAINTED,
         image: None,
         draw: aurora,
     },
@@ -63,6 +98,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#a4d7ec",
         ink: "#eff6fa",
         base: "#0b2238",
+        glass: PAINTED,
         image: None,
         draw: tide,
     },
@@ -75,6 +111,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#eadb9f",
         ink: "#f4f7ef",
         base: "#18302a",
+        glass: PAINTED,
         image: None,
         draw: grove,
     },
@@ -87,6 +124,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#ff9d5e",
         ink: "#fdf1e9",
         base: "#1a0a12",
+        glass: PAINTED,
         image: None,
         draw: ember,
     },
@@ -99,6 +137,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#ff93b9",
         ink: "#fcf3fb",
         base: "#140b2a",
+        glass: PAINTED,
         image: None,
         draw: bloom,
     },
@@ -111,6 +150,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#7fc4d8",
         ink: "#f5f8fa",
         base: "#1b252c",
+        glass: photo(20, 50),
         image: Some("architecture-museum.webp"),
         draw: String::new,
     },
@@ -123,6 +163,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#e2bc8a",
         ink: "#f4f3ef",
         base: "#111720",
+        glass: photo(10, 50),
         image: Some("architecture-facade.webp"),
         draw: String::new,
     },
@@ -135,6 +176,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#b9c7dc",
         ink: "#f2f5f8",
         base: "#161c25",
+        glass: photo(10, 70),
         image: Some("architecture-curves.webp"),
         draw: String::new,
     },
@@ -147,6 +189,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#f0cd8b",
         ink: "#f0f7f5",
         base: "#0c2830",
+        glass: photo(15, 60),
         image: Some("nature-alpine.webp"),
         draw: String::new,
     },
@@ -159,6 +202,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#ffd1a3",
         ink: "#f2f9f8",
         base: "#10363e",
+        glass: photo(20, 55),
         image: Some("nature-coast.webp"),
         draw: String::new,
     },
@@ -171,6 +215,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#e3c788",
         ink: "#f2f6ec",
         base: "#102218",
+        glass: photo(10, 95),
         image: Some("nature-forest.webp"),
         draw: String::new,
     },
@@ -183,6 +228,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#d6d59c",
         ink: "#f2f6ee",
         base: "#14282e",
+        glass: photo(15, 60),
         image: Some("water-lilies.webp"),
         draw: String::new,
     },
@@ -195,6 +241,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#e8c891",
         ink: "#f5f3e9",
         base: "#16232d",
+        glass: photo(20, 50),
         image: Some("great-wave.webp"),
         draw: String::new,
     },
@@ -207,6 +254,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#f2cf71",
         ink: "#f7f5e8",
         base: "#252b14",
+        glass: photo(10, 70),
         image: Some("poets-garden.webp"),
         draw: String::new,
     },
@@ -219,6 +267,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#f0cc8b",
         ink: "#f5f6ec",
         base: "#1b2a1c",
+        glass: photo(10, 60),
         image: Some("grande-jatte.webp"),
         draw: String::new,
     },
@@ -231,6 +280,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#ff8e70",
         ink: "#f4f2fa",
         base: "#0b0c18",
+        glass: photo(10, 90),
         image: Some("abstract-spectrum.webp"),
         draw: String::new,
     },
@@ -243,6 +293,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#ffc0dd",
         ink: "#fff4fb",
         base: "#241425",
+        glass: photo(20, 60),
         image: Some("abstract-fluid.webp"),
         draw: String::new,
     },
@@ -255,6 +306,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#ffd39b",
         ink: "#f5f5fa",
         base: "#151a2a",
+        glass: photo(20, 60),
         image: Some("abstract-gradient.webp"),
         draw: String::new,
     },
@@ -267,6 +319,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#f7768e",
         ink: "#f4f1fa",
         base: "#1a1b26",
+        glass: photo(10, 80),
         image: Some("omarchy-tokyo-night.webp"),
         draw: String::new,
     },
@@ -279,6 +332,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#cba6f7",
         ink: "#f5effa",
         base: "#1e1e2e",
+        glass: photo(10, 100),
         image: Some("omarchy-catppuccin.webp"),
         draw: String::new,
     },
@@ -291,6 +345,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#a7c080",
         ink: "#f0f4ea",
         base: "#1e2721",
+        glass: photo(10, 75),
         image: Some("omarchy-everforest.webp"),
         draw: String::new,
     },
@@ -303,6 +358,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#d6bc8b",
         ink: "#f4f1e8",
         base: "#1c242a",
+        glass: photo(20, 55),
         image: Some("omarchy-kanagawa.webp"),
         draw: String::new,
     },
@@ -315,6 +371,7 @@ pub const SCENES: &[Scene] = &[
         accent: "#c4a7e7",
         ink: "#f7f1f7",
         base: "#211a26",
+        glass: photo(20, 50),
         image: Some("omarchy-rose-pine.webp"),
         draw: String::new,
     },
@@ -330,6 +387,7 @@ pub const CUSTOM: Scene = Scene {
     accent: "#a9d1ff",
     ink: "#f6f7fb",
     base: "#15161c",
+    glass: photo(15, 60),
     image: None,
     draw: String::new,
 };
