@@ -369,7 +369,9 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 
 /* --- board header ---------------------------------------------------------------------- */
 
-.page { width: 100%; margin: 0 auto; padding: clamp(14px, 2.6vw, 32px) clamp(12px, 2.6vw, 32px) 120px; }
+.page { width: 100%; margin: 0 auto; padding: clamp(14px, 2.6vw, 32px) clamp(12px, 2.6vw, 32px); }
+/* Room for the floating edit bar, so it never covers the last row of items. */
+.editing .page { padding-bottom: 120px; }
 .board-header { display: flex; align-items: center; gap: 16px; margin-bottom: clamp(16px, 2.4vw, 28px); }
 .board-title { display: flex; align-items: center; gap: 12px; text-decoration: none; min-width: 0; }
 .board-title span:last-child {
