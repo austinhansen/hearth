@@ -23,9 +23,12 @@ COPY templates templates
 COPY migrations migrations
 # touch: COPY keeps the files' original mtimes, which can be older than the placeholder
 # build, and cargo would then reuse the placeholder binary.
+# rm target: this layer is rebuilt on every commit, so leaving the build folder in it only
+# makes CI upload hundreds of MB of cache that's never used again.
 RUN touch src/main.rs \
  && cargo build --release --locked --target "$(cat /rust-target)" \
- && mkdir -p /out/data && cp "target/$(cat /rust-target)/release/hearth" /out/hearth
+ && mkdir -p /out/data && cp "target/$(cat /rust-target)/release/hearth" /out/hearth \
+ && rm -rf target
 
 # --- runtime: just the binary ---
 FROM scratch
