@@ -211,7 +211,25 @@
       } else if (tab === "layout") {
         const cols = h("input", { type: "number", min: 1, max: 24, value: a.columnCount });
         cols.addEventListener("input", () => (a.columnCount = Number(cols.value)));
+        // Like field(), but a div: a label would pass clicks on its text to the first button.
+        const row = (label, input, help) => h("div.field", h("span", label), input, help ? h("small", help) : null);
+        // One choice from a few, as a row of buttons.
+        const choice = (key, options) => {
+          const group = h("div.segmented", { role: "radiogroup" }, options.map(([v, l]) => {
+            const b = h("button", { type: "button", role: "radio", "aria-checked": String(a[key] === v), class: a[key] === v ? "active" : null }, l);
+            b.addEventListener("click", () => {
+              a[key] = v;
+              group.querySelectorAll("button").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-checked", String(x === b)); });
+            });
+            return b;
+          }));
+          return group;
+        };
         node = panel(h("h2", "Layout"), field("Columns on wide screens", cols, "Items are sized in columns. Narrow screens use fewer."),
+          h("h3", "Header"),
+          row("Board title", choice("headerTitle", [["full", "Full"], ["compact", "Compact"], ["hidden", "Hidden"]])),
+          row("Search", choice("headerSearch", [["bar", "Bar"], ["icon", "Icon only"], ["hidden", "Hidden"]]), "F, ⌘K or / opens search however it's shown."),
+          row("Title position", choice("headerAlign", [["left", "Left"], ["center", "Centre"]])),
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => save().catch((x) => toast(x.message)) }, "Save")));
       } else if (tab === "css") {
         const css = h("textarea.code", { rows: 16, spellcheck: false, value: a.customCss || "", placeholder: ".kind-clock { … }" });

@@ -39,7 +39,18 @@ pub struct Appearance {
     pub custom_css: String,
     /// Hide the up/down lights on app items.
     pub disable_status: bool,
+    /// The header's board title: "full", "compact" or "hidden".
+    pub header_title: String,
+    /// The header's search: "bar", "icon" or "hidden" (F, ⌘K and / still open it).
+    pub header_search: String,
+    /// Where the title sits: "left" or "center".
+    pub header_align: String,
 }
+
+/// The choices for each header setting; the first is the default.
+pub const HEADER_TITLE: &[&str] = &["full", "compact", "hidden"];
+pub const HEADER_SEARCH: &[&str] = &["bar", "icon", "hidden"];
+pub const HEADER_ALIGN: &[&str] = &["left", "center"];
 
 impl Default for Appearance {
     fn default() -> Self {
@@ -60,6 +71,9 @@ impl Default for Appearance {
             item_radius: "md".into(),
             custom_css: String::new(),
             disable_status: false,
+            header_title: HEADER_TITLE[0].into(),
+            header_search: HEADER_SEARCH[0].into(),
+            header_align: HEADER_ALIGN[0].into(),
         }
     }
 }
@@ -98,6 +112,11 @@ impl Appearance {
         self.column_count = self.column_count.clamp(1, 24);
         if !["xs", "sm", "md", "lg", "xl"].contains(&self.item_radius.as_str()) {
             self.item_radius = "md".into();
+        }
+        for (v, choices) in [(&mut self.header_title, HEADER_TITLE), (&mut self.header_search, HEADER_SEARCH), (&mut self.header_align, HEADER_ALIGN)] {
+            if !choices.contains(&v.as_str()) {
+                *v = choices[0].into();
+            }
         }
         self.custom_css = self.custom_css.chars().take(20_000).collect::<String>().replace("</", "<\\/");
         self

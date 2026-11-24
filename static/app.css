@@ -412,6 +412,19 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .search-trigger:hover { --lift: 0.05; color: var(--ink); }
 .search-trigger kbd { margin-left: auto; }
 .header-tools { display: flex; gap: 8px; align-items: center; }
+/* Without the search bar to push them over, the buttons keep to the right. */
+.board-header:not(.search-bar) .header-tools { margin-left: auto; }
+/* A compact title: one line of smaller type and a smaller mark. */
+.board-header.title-compact .board-title { gap: 9px; }
+.board-header.title-compact .board-title span:last-child { font-size: 21px; }
+.board-header.title-compact .board-logo { width: 28px; height: 28px; }
+.board-header.title-compact .board-logo.mark { border-radius: 9px; }
+.board-header.title-compact .board-logo.mark .i { width: 20px; height: 20px; }
+/* Title in the middle: search on the left, the buttons on the right. */
+.board-header.centred { display: grid; grid-template-columns: 1fr auto 1fr; }
+.board-header.centred .board-title { grid-column: 2; grid-row: 1; }
+.board-header.centred .search-trigger { grid-column: 1; grid-row: 1; width: min(380px, 100%); margin-left: 0; }
+.board-header.centred .header-tools { grid-column: 3; grid-row: 1; justify-self: end; }
 .avatar { font: 600 15px/1 var(--sans); }
 
 .menu-wrap { position: relative; }
@@ -802,6 +815,9 @@ kbd { font: 500 12px/1 var(--sans); color: var(--ink-3); padding: 5px 8px; borde
 @media (max-width: 640px) {
   .board-header { flex-wrap: wrap; }
   .search-trigger { order: 3; flex: 1 1 100%; margin-left: 0; }
+  /* A centred title keeps the middle on a phone, unless the search bar needs its own row. */
+  .board-header.centred.search-bar { display: flex; }
+  .board-header.centred .search-trigger { width: auto; }
   .search-trigger kbd { display: none; }
   .header-tools { margin-left: auto; }
   .list-row { flex-wrap: wrap; }

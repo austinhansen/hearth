@@ -33,11 +33,22 @@
     const editBtn = canModify
       ? h("button.icon-button.glass", { type: "button", title: "Edit the board (E)", "aria-pressed": "false", data: { editToggle: "" }, onclick: () => setEditing(!editing) }, icon("edit"))
       : null;
-    return h("header.board-header",
-      h("a.board-title", { href: "/" }, logo, h("span", title)),
-      h("button.search-trigger.glass", { type: "button", onclick: openSpotlight },
-        icon("search"), h("span", "Search"), h("kbd", navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K")),
-      h("div.header-tools", editBtn, userMenu()),
+    // Board settings choose how much of the header shows: the title full, compact or hidden,
+    // search as a bar, an icon or not at all (F, ⌘K and / open it either way), and whether
+    // the title sits on the left or in the middle.
+    const titleMode = a.headerTitle || "full";
+    const searchMode = a.headerSearch || "bar";
+    const searchBar = searchMode === "bar"
+      ? h("button.search-trigger.glass", { type: "button", onclick: openSpotlight },
+        icon("search"), h("span", "Search"), h("kbd", navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"))
+      : null;
+    const searchIcon = searchMode === "icon"
+      ? h("button.icon-button.glass", { type: "button", title: "Search (F)", "aria-label": "Search", onclick: openSpotlight }, icon("search"))
+      : null;
+    return h(`header.board-header.title-${titleMode}.search-${searchMode}` + (a.headerAlign === "center" ? ".centred" : ""),
+      titleMode === "hidden" ? null : h("a.board-title", { href: "/" }, logo, h("span", title)),
+      searchBar,
+      h("div.header-tools", searchIcon, editBtn, userMenu()),
     );
   }
 
@@ -327,7 +338,8 @@
 
   document.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest("dialog[open]");
-    if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) { e.preventDefault(); openSpotlight(); return; }
+    const bare = !typing && !e.metaKey && !e.ctrlKey && !e.altKey;
+    if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (bare && (e.key === "/" || e.key === "f"))) { e.preventDefault(); openSpotlight(); return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "e" && canModify) setEditing(!editing);
     else if (e.key === "Escape" && editing) setEditing(false);
