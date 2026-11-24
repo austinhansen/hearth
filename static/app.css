@@ -79,6 +79,8 @@ svg { display: block; }
   height: 100%;
 }
 .scene-art { container-type: size; animation: arrive 1.6s cubic-bezier(.2, .7, .2, 1) both; }
+/* Settings pages are a page load per click: keep the scene still so moving between them is calm. */
+.manage-page .scene-art { animation: none; }
 @keyframes arrive {
   from { opacity: 0; transform: scale(1.06); }
 }

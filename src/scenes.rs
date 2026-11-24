@@ -403,7 +403,7 @@ static RENDERED: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| {
         .map(|s| {
             let markup = match s.image {
                 Some(image) => format!(
-                    "<img class=\"layer photo\" src=\"/assets/wallpapers/{image}\" alt=\"\" loading=\"lazy\" decoding=\"async\">"
+                    "<img class=\"layer photo\" src=\"/assets/wallpapers/{image}\" alt=\"\">"
                 ),
                 None => (s.draw)(),
             };

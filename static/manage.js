@@ -147,8 +147,10 @@
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => save().catch((x) => toast(x.message)) }, "Save")));
       } else if (tab === "appearance") {
         const scenes = [...D.scenes, { id: "custom", label: "Your image", group: "Custom", tint: "22 22 30", shadow: "0 0 6", accent: "#a9d1ff", ink: "#f6f7fb", base: "#15161c", markup: "" }];
+        // Thumbnails load as they scroll into view; the page background itself loads at once.
+        const lazy = (markup) => markup.replace(/<img /g, '<img loading="lazy" decoding="async" ');
         const scenePick = (s) => {
-          const thumb = h("span.thumb", { html: s.id === "custom" ? (a.backgroundImageUrl ? `<span class="layer photo" style="background-image:url(${JSON.stringify(a.backgroundImageUrl)})"></span>` : '<span class="thumb-empty">Your image</span>') : s.markup });
+          const thumb = h("span.thumb", { html: s.id === "custom" ? (a.backgroundImageUrl ? `<span class="layer photo" style="background-image:url(${JSON.stringify(a.backgroundImageUrl)})"></span>` : '<span class="thumb-empty">Your image</span>') : lazy(s.markup) });
           const radio = h("input", { type: "radio", name: "scene", value: s.id, checked: a.scene === s.id, disabled: s.id === "custom" && !a.backgroundImageUrl });
           radio.addEventListener("change", () => { a.scene = s.id; applyScene(s); $(".shuffle-options").hidden = true; });
           return h("label.scene-pick", { style: { "--base": s.base } }, radio, thumb, h("span.scene-name", s.label));
@@ -157,7 +159,7 @@
         const sections = [...new Set(D.scenes.map((s) => s.group))];
         const mosaic = sections.slice(1).map((g) => D.scenes.find((s) => s.group === g)).filter(Boolean).slice(0, 4);
         const randomThumb = h("span.thumb.thumb-random",
-          h("span.thumb-mosaic", mosaic.map((s) => h("span", { html: s.markup }))),
+          h("span.thumb-mosaic", mosaic.map((s) => h("span", { html: lazy(s.markup) }))),
           h("span.thumb-badge", icon("shuffle")));
         const preview = async () => {
           try {
