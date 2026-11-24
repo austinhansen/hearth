@@ -17,6 +17,8 @@ docker run -d --name hearth -p 7575:7575 -v hearth-data:/data hearth
 
 Open http://localhost:7575 and create the administrator account. Hearth makes a first board called `home`. There's a Compose file in [`deploy/docker-compose.example.yml`](deploy/docker-compose.example.yml).
 
+The image has a health check: every 30 seconds it runs `/hearth healthcheck`, which asks `/healthz` whether Hearth and its database answer. `docker ps` shows the result. Monitors such as Uptime Kuma can watch `/healthz` too.
+
 Without Docker, `cargo run --release` serves on port 7575 and keeps its data in `./data`.
 
 | Variable | Default | |

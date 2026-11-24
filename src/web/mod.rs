@@ -129,7 +129,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/search", get(api::search))
         .route("/api/items/{id}/data", get(board_api::item_data))
         .route("/uploads/{name}", get(api::uploaded))
-        .route("/healthz", get(|| async { "ok" }))
+        .route("/healthz", get(healthz))
         .route("/assets/{*path}", get(assets::serve))
         .route("/favicon.svg", get(assets::favicon))
         .merge(changes);
@@ -141,6 +141,15 @@ pub fn router(state: Arc<AppState>) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), check_bearer))
         .layer(CompressionLayer::new())
         .with_state(state)
+}
+
+/// For Docker's health check (`hearth healthcheck`) and monitors: the server answers and its
+/// database does too.
+async fn healthz(State(st): Shared) -> Response {
+    match sqlx::query("SELECT 1").execute(&st.pool).await {
+        Ok(_) => "ok".into_response(),
+        Err(e) => (StatusCode::SERVICE_UNAVAILABLE, format!("database: {e}")).into_response(),
+    }
 }
 
 /// A request with `Authorization: Bearer` must carry a valid API token: a wrong or revoked one

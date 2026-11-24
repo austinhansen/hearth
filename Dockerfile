@@ -40,4 +40,7 @@ ENV HEARTH_DATA_DIR=/data
 VOLUME /data
 USER 65534:65534
 EXPOSE 7575
+# There's no shell or curl in the image, so the binary checks itself: it asks /healthz, which
+# also checks the database answers.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["/hearth", "healthcheck"]
 ENTRYPOINT ["/hearth"]

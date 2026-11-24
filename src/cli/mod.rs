@@ -69,6 +69,11 @@ pub struct Cli {
 enum Cmd {
     /// Run the Hearth server (the default with no command)
     Serve,
+    /// Check the server on this machine answers (Docker's HEALTHCHECK runs this)
+    #[command(long_about = "Check the Hearth server on this machine answers and can reach its database.\n\n\
+        Asks http://127.0.0.1:<port>/healthz, the port taken from HEARTH_BIND (7575 by default).\n\
+        Exits 0 when healthy, 1 when not. The Docker image runs it as its HEALTHCHECK.")]
+    Healthcheck,
     /// Make, list or revoke API tokens in this server's own database (run on the server)
     #[command(subcommand)]
     Token(TokenCmd),
@@ -385,6 +390,7 @@ pub async fn main() -> Run {
         Some(Cmd::Token(t)) => token_cmd(t).await,
         Some(Cmd::Login { address, user, password, name }) => login(address, token, user, password, name).await,
         Some(Cmd::Logout) => client::forget().map(|had| json!({ "loggedOut": had })),
+        Some(Cmd::Healthcheck) => healthcheck().await,
         Some(cmd) => match Client::connect(url, token) {
             Ok(c) => remote(&c, cmd).await,
             Err(e) => Err(e),
@@ -448,6 +454,39 @@ async fn token_cmd(t: TokenCmd) -> CliResult<Value> {
     }
 }
 
+// --- health check --------------------------------------------------------------------------
+
+/// Where to reach a server listening on `bind` from the same machine: 0.0.0.0 and :: mean
+/// every address, so ask the loopback one.
+fn local_address(bind: &str) -> String {
+    let (host, port) = bind.rsplit_once(':').unwrap_or((bind, "7575"));
+    let host = match host {
+        "0.0.0.0" | "" => "127.0.0.1",
+        "[::]" => "[::1]",
+        h => h,
+    };
+    format!("http://{host}:{port}")
+}
+
+async fn healthcheck() -> CliResult<Value> {
+    let bind = crate::config::Config::from_env()?.bind;
+    let url = format!("{}/healthz", local_address(&bind));
+    let res = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .map_err(|e| e.to_string())?
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("{url} didn't answer: {e}"))?;
+    let status = res.status();
+    let body = res.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!("{url} answered {status}: {}", body.trim()));
+    }
+    Ok(json!({ "healthy": true }))
+}
+
 // --- logging in ------------------------------------------------------------------------------
 
 async fn login(address: String, token: Option<String>, user: Option<String>, password: Option<String>, name: String) -> CliResult<Value> {
@@ -507,7 +546,7 @@ async fn remote(c: &Client, cmd: Cmd) -> CliResult<Value> {
         Cmd::Apps(a) => apps(c, a).await,
         Cmd::Integrations(i) => integrations(c, i).await,
         Cmd::Api { method, path, body } => api(c, &method, &path, body).await,
-        Cmd::Serve | Cmd::Token(_) | Cmd::Login { .. } | Cmd::Logout => unreachable!("handled in main"),
+        Cmd::Serve | Cmd::Token(_) | Cmd::Login { .. } | Cmd::Logout | Cmd::Healthcheck => unreachable!("handled in main"),
     }
 }
 
@@ -748,6 +787,14 @@ mod tests {
     fn no_command_means_serve() {
         let cli = Cli::try_parse_from(["hearth"]).unwrap();
         assert!(cli.cmd.is_none());
+    }
+
+    #[test]
+    fn health_check_asks_the_loopback_address() {
+        assert_eq!(local_address("0.0.0.0:7575"), "http://127.0.0.1:7575");
+        assert_eq!(local_address("[::]:8080"), "http://[::1]:8080");
+        assert_eq!(local_address("127.0.0.1:7577"), "http://127.0.0.1:7577");
+        assert_eq!(local_address("192.168.1.5:80"), "http://192.168.1.5:80");
     }
 
     #[test]
