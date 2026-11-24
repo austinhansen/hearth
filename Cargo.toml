@@ -25,7 +25,9 @@ tower-http = { version = "0.6", default-features = false, features = ["compressi
 
 [profile.release]
 opt-level = 3
-lto = true
-codegen-units = 1
+# Thin LTO with the default 16 codegen units lets the final build use every core. Fat LTO
+# with one unit took about 4.5 minutes per CI run, mostly on a single core, for a slightly
+# smaller binary.
+lto = "thin"
 panic = "abort"
 strip = true
