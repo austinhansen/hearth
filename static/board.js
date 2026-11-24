@@ -45,10 +45,17 @@
     const searchIcon = searchMode === "icon"
       ? h("button.icon-button.glass", { type: "button", title: "Search (F)", "aria-label": "Search", onclick: openSpotlight }, icon("search"))
       : null;
-    return h(`header.board-header.title-${titleMode}.search-${searchMode}` + (a.headerAlign === "center" ? ".centred" : "") + (a.headerSize === "slim" ? ".slim" : ""),
+    // The weather sits by the buttons, or on the left: after the title, or beside the search
+    // bar when the title is in the middle.
+    const weather = headerWeather();
+    const left = a.headerWeatherSide === "left";
+    const centred = a.headerAlign === "center";
+    const start = left && centred && weather ? h("div.header-start", searchBar, weather) : null;
+    return h(`header.board-header.title-${titleMode}.search-${searchMode}` + (centred ? ".centred" : "") + (a.headerSize === "slim" ? ".slim" : ""),
       titleMode === "hidden" ? null : h("a.board-title", { href: "/" }, logo, h("span", title)),
-      searchBar,
-      h("div.header-tools", headerWeather(), searchIcon, editBtn, userMenu()),
+      start || (left ? weather : null),
+      start ? null : searchBar,
+      h("div.header-tools", left ? null : weather, searchIcon, editBtn, userMenu()),
     );
   }
 
@@ -59,7 +66,9 @@
     const head = el.closest(".board-header");
     if (!head) return;
     const title = head.querySelector(".board-title > span:last-child");
-    const crowded = () => head.scrollWidth > head.clientWidth + 1 || (title && title.scrollWidth > title.clientWidth + 1);
+    const side = el.parentElement; // the buttons, the title's row, or the centred header's left column
+    const crowded = () => head.scrollWidth > head.clientWidth + 1 || side.scrollWidth > side.clientWidth + 1
+      || (title && title.scrollWidth > title.clientWidth + 1);
     droppable.forEach((p) => (p.hidden = false));
     for (const p of droppable) {
       if (!crowded()) break;

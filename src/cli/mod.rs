@@ -189,6 +189,7 @@ enum BoardsCmd {
         columnCount (1-24), itemRadius (xs|sm|md|lg|xl), customCss, disableStatus,\n\
         headerTitle (full|compact|hidden), headerSearch (bar|icon|hidden), headerAlign\n\
         (left|center), headerSize (normal|slim), headerWeather (off|now|forecast),\n\
+        headerWeatherSide (right|left),\n\
         headerWeatherOptions (JSON: location {name, latitude, longitude},\n\
         isFormatFahrenheit, forecastDayCount), and\n\
         public (true|false). scene is one of the names `boards show` lists under scenes,\n\

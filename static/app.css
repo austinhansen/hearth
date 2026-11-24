@@ -286,6 +286,9 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 }
 
 .panel { display: grid; gap: 16px; padding: clamp(20px, 3vw, 28px); border-radius: var(--r-panel); }
+/* Settings that show and hide together inside a panel, spaced like the panel's own rows. */
+.fields-group { display: grid; gap: 16px; }
+.fields-group[hidden] { display: none; }
 .panel h2 { margin: 0; font: 400 23px/1.2 var(--serif); font-variation-settings: "opsz" 72; }
 .panel h3 { margin: 12px 0 -4px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .hint { margin: 0; color: var(--ink-2); font-size: 14px; max-width: 64ch; }
@@ -412,6 +415,8 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .search-trigger:hover { --lift: 0.05; color: var(--ink); }
 .search-trigger kbd { margin-left: auto; }
 .header-tools { display: flex; gap: 8px; align-items: center; }
+/* Buttons and the weather keep their size; when space runs out the weather drops details instead. */
+.header-tools > *, .header-weather { flex-shrink: 0; }
 /* Without the search bar to push them over, the buttons keep to the right. */
 .board-header:not(.search-bar) .header-tools { margin-left: auto; }
 /* A compact title: one line of smaller type and a smaller mark. */
@@ -426,7 +431,7 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 /* The title gives way last: the search bar shrinks and the weather drops details first (see
  * fitHeaderWeather). Only a very long title is cut short. */
 .board-header .search-trigger { min-width: 150px; }
-.board-header .board-title { flex-shrink: 0; max-width: 45%; }
+.board-header:not(.centred) .board-title { flex-shrink: 0; max-width: 45%; }
 .header-weather b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .hw-now { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 .hw-day { display: flex; align-items: center; gap: 5px; color: var(--ink-2); }
@@ -453,10 +458,17 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .board-header.slim:not(.title-compact) .board-title span:last-child { font-size: clamp(22px, 2.4vw, 28px); }
 .board-header.slim:not(.title-compact) .board-logo { width: 32px; height: 32px; }
 /* Title in the middle: search on the left, the buttons on the right. */
-.board-header.centred { display: grid; grid-template-columns: 1fr auto 1fr; }
+/* The side columns stay equal, so the title stays in the middle and neither side can run under
+ * it; the weather trims itself to fit its side (see fitHeaderWeather). */
+.board-header.centred { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .board-header.centred .board-title { grid-column: 2; grid-row: 1; }
 .board-header.centred .search-trigger { grid-column: 1; grid-row: 1; width: min(380px, 100%); margin-left: 0; }
-.board-header.centred .header-tools { grid-column: 3; grid-row: 1; justify-self: end; }
+.board-header.centred .header-tools { grid-column: 3; grid-row: 1; min-width: 0; }
+/* Pushed right by a spacer rather than justify-content, so anything too wide spills rightwards,
+ * where fitHeaderWeather can measure it, instead of under the title. */
+.board-header.centred .header-tools::before { content: ""; flex: 1 1 0; }
+.board-header.centred .header-start { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.board-header.centred .header-start .search-trigger { flex: 0 1 380px; width: auto; }
 .avatar { font: 600 15px/1 var(--sans); }
 
 .menu-wrap { position: relative; }
@@ -850,6 +862,7 @@ kbd { font: 500 12px/1 var(--sans); color: var(--ink-3); padding: 5px 8px; borde
   /* A centred title keeps the middle on a phone, unless the search bar needs its own row. */
   .board-header.centred.search-bar { display: flex; }
   .board-header.centred .search-trigger { width: auto; }
+  .board-header.centred .header-start { display: contents; }
   .search-trigger kbd { display: none; }
   .hw-day, .hw-uv { display: none; }
   .header-tools { margin-left: auto; }

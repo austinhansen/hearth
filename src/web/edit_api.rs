@@ -85,7 +85,7 @@ fn merge_appearance(current: Appearance, changes: Map<String, Value>) -> Result<
                 return Err(format!("scene is one of: {}, random, or custom (with backgroundImageUrl).", ids.join(", ")));
             }
         }
-        for (key, choices) in [("headerTitle", boards::HEADER_TITLE), ("headerSearch", boards::HEADER_SEARCH), ("headerAlign", boards::HEADER_ALIGN), ("headerSize", boards::HEADER_SIZE), ("headerWeather", boards::HEADER_WEATHER)] {
+        for (key, choices) in [("headerTitle", boards::HEADER_TITLE), ("headerSearch", boards::HEADER_SEARCH), ("headerAlign", boards::HEADER_ALIGN), ("headerSize", boards::HEADER_SIZE), ("headerWeather", boards::HEADER_WEATHER), ("headerWeatherSide", boards::HEADER_WEATHER_SIDE)] {
             if k == key && !choices.contains(&v.as_str().unwrap_or("")) {
                 return Err(format!("{key} is one of: {}.", choices.join(", ")));
             }
@@ -744,6 +744,7 @@ mod tests {
         assert_eq!((old.header_title.as_str(), old.header_search.as_str(), old.header_align.as_str()), ("full", "bar", "left"));
         assert_eq!(old.header_size, "normal");
         assert_eq!(old.header_weather, "off");
+        assert_eq!(old.header_weather_side, "right");
         // The header weather's options come as an object, or as JSON text from the command line.
         let mut c = Map::new();
         c.insert("headerWeather".into(), json!("forecast"));
