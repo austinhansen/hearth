@@ -345,8 +345,8 @@
   // their row count, and rows there are much taller than on the desktop the board was laid out
   // on. Items end up far taller than what they show. So on a narrowed grid (outside edit mode)
   // rows become a few pixels tall and each item takes the height of its content, never more
-  // than it would have had. The saved layout is untouched, and comes back at full width or in
-  // edit mode.
+  // than it would have had (except bookmarks, which reflow into more rows and grow to show every
+  // link). The saved layout is untouched, and comes back at full width or in edit mode.
 
   const FIT_ROW = 4; // px
   const rowHeight = (g) => Math.round((g.cellWidth() / ROWS_PER_CELL) * 10) / 10;
@@ -392,7 +392,8 @@
           card.classList.add("measuring");
           const natural = card.offsetHeight;
           card.classList.remove("measuring");
-          if (natural > 0) px = Math.min(most, natural + gap);
+          // Bookmarks reflow into more rows when narrow, so they may grow to show every link.
+          if (natural > 0) px = m?.item.kind === "bookmarks" ? natural + gap : Math.min(most, natural + gap);
         }
         const rows = Math.max(1, Math.ceil(px / FIT_ROW));
         if (m) m.fitted = true;
