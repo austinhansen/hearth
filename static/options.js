@@ -54,7 +54,7 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
   }
 
   function appList(value) {
-    let ids = Array.isArray(value) ? [...value] : [];
+    const ids = Array.isArray(value) ? [...value] : [];
     const list = h("ul.sortable");
     const draw = () => {
       list.replaceChildren(...ids.map((id, i) => {
@@ -71,7 +71,7 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
   }
 
   function multiText(value) {
-    let vals = Array.isArray(value) ? [...value] : [];
+    const vals = Array.isArray(value) ? [...value] : [];
     const list = h("div.multi-text");
     const draw = () => {
       list.replaceChildren(...vals.map((v, i) => {

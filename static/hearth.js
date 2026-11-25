@@ -2,6 +2,7 @@
 // element builder, an API client, icons, formatting, dialogs and form fields.
 "use strict";
 
+/* exported Hearth */
 const Hearth = (() => {
   // --- DOM -------------------------------------------------------------------------------
 

@@ -7,7 +7,7 @@ Hearth.widget("downloads", {
     const o = ctx.options;
     const cols = new Set(o.columns || []);
     const results = ctx.data || [];
-    let items = results.flatMap((r) => (r.data ? r.data.items.map((i) => ({ ...i, integration: r.integration })) : []));
+    const items = results.flatMap((r) => (r.data ? r.data.items.map((i) => ({ ...i, integration: r.integration })) : []));
     const sortKey = o.defaultSort;
     items.sort((a, b) => {
       const va = a[sortKey] ?? 0, vb = b[sortKey] ?? 0;

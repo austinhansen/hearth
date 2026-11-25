@@ -24,7 +24,7 @@
   Hearth.widget("llamacpp", {
     render(ctx) {
       const { h, icon, bytes } = Hearth;
-      const { pending, note, needsIntegrations, iconImg } = Hearth.W;
+      const { pending, needsIntegrations, iconImg } = Hearth.W;
       if (needsIntegrations(ctx) || pending(ctx)) return;
       const r = (ctx.data || [])[0];
       if (!r) return;

@@ -133,6 +133,7 @@ This builds and runs Hearth in Docker (the only requirement) at http://127.0.0.1
 - `dev/run.sh --local` uses the Rust toolchain on your machine instead, which builds faster. Install [watchexec](https://github.com/watchexec/watchexec) (`brew install watchexec`) for rebuild-on-save.
 - `dev/run.sh --once` builds and runs once, without watching. Any other arguments (like `--release`) go to cargo.
 - Run the tests with `cargo test`.
+- Lint the browser JavaScript (`static/`, the widgets, and inline scripts in `templates/`) with `npm install` once, then `npm run lint` (`npm run lint:fix` fixes what it can). The rules live in `eslint.config.js`; CI runs them on every push and pull request.
 
 **Dev container:** open the repo in VS Code (or anything else that supports dev containers) and choose *Reopen in Container*. You get the same development image (Rust and watchexec) with rust-analyzer, already configured. Inside the container, run `dev/run.sh` for rebuild-on-save and live reload. Port 7575 is forwarded to your machine.
 

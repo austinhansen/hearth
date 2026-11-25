@@ -3,7 +3,7 @@
 Hearth.widget("vpn", {
   render(ctx) {
     const { h, icon } = Hearth;
-    const { pending, errors, needsIntegrations, note, sized, put } = Hearth.W;
+    const { pending, needsIntegrations, note, sized, put } = Hearth.W;
     if (needsIntegrations(ctx) || pending(ctx)) return;
     sized(ctx);
     const results = ctx.data || [];

@@ -146,9 +146,9 @@
         const upper = pts.map((p, i) => lower[i] + p[k]);
         const x = (i) => (pts.length === 1 ? W / 2 : (i / (pts.length - 1)) * W);
         const y = (v) => (H - (scale(v) / max) * H).toFixed(2);
-        const top = upper.map((v, i) => `${x(i).toFixed(2)},${y(v)}`);
+        const upperEdge = upper.map((v, i) => `${x(i).toFixed(2)},${y(v)}`);
         const bottom = lower.map((v, i) => `${x(i).toFixed(2)},${y(v)}`).reverse();
-        shapes.push(`<polygon points="${top.concat(bottom).join(" ")}" fill="var(--wz-${k})" fill-opacity="0.75"/>`);
+        shapes.push(`<polygon points="${upperEdge.concat(bottom).join(" ")}" fill="var(--wz-${k})" fill-opacity="0.75"/>`);
         lower = upper;
       }
     }

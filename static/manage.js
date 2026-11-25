@@ -185,10 +185,10 @@
         const shuffleOptions = h("div.shuffle-options", field("Pick from", from), field("Change", every));
         shuffleOptions.hidden = a.scene !== "random";
         randomRadio.addEventListener("change", () => { a.scene = "random"; shuffleOptions.hidden = false; preview(); });
-        const groups = [...new Set(scenes.map((s) => s.group))].map((group) => h("section.scene-group",
+        const sceneGroups = [...new Set(scenes.map((s) => s.group))].map((group) => h("section.scene-group",
           h("h3", group),
           h("div.scenes", scenes.filter((s) => s.group === group).map(scenePick))));
-        groups.splice(-1, 0, h("section.scene-group", h("h3", "Random"), h("div.scenes", randomPick), shuffleOptions));
+        sceneGroups.splice(-1, 0, h("section.scene-group", h("h3", "Random"), h("div.scenes", randomPick), shuffleOptions));
         const bg = imageField("backgroundImageUrl", "Background image", "Paste an image address or upload a file, then choose “Your image” above.");
         bg.input.addEventListener("change", () => { if (a.backgroundImageUrl) { a.scene = "custom"; draw(); applyScene(scenes.at(-1)); } });
         // Frost, tint and dim follow the scene, each set so text stays readable on it, until the
@@ -241,7 +241,7 @@
         node = panel(h("h2", "Appearance"),
           h("div.wallpaper-heading", h("h3", "Wallpaper theme"),
             h("a", { href: "/assets/wallpapers/credits.txt", target: "_blank", rel: "noopener" }, "Image credits")),
-          h("div.wallpaper-groups", groups), bg.node,
+          h("div.wallpaper-groups", sceneGroups), bg.node,
           check("Use my own glass settings", ownGlass, "Each wallpaper has its own frost, tint and dim, set so text on the glass stays easy to read. Moving a slider switches this on."),
           h("div.sliders", slider("blur", "Frost", 0, 40), slider("glass", "Glass tint", 0, 90), slider("dim", "Dim the background", 0, 90)),
           h("div.row", check("Use my own accent colour", useAccent), accent),
@@ -256,16 +256,16 @@
         const cols = h("input", { type: "number", min: 1, max: 24, value: a.columnCount });
         cols.addEventListener("input", () => (a.columnCount = Number(cols.value)));
         // Like field(), but a div: a label would pass clicks on its text to the first button.
-        const row = (label, input, help) => h("div.field", h("span", label), input, help ? h("small", help) : null);
+        const fieldRow = (label, input, help) => h("div.field", h("span", label), input, help ? h("small", help) : null);
         // One choice from a few, as a row of buttons.
         const choice = (key, options) => {
           const group = h("div.segmented", { role: "radiogroup" }, options.map(([v, l]) => {
-            const b = h("button", { type: "button", role: "radio", "aria-checked": String(a[key] === v), class: a[key] === v ? "active" : null }, l);
-            b.addEventListener("click", () => {
+            const btn = h("button", { type: "button", role: "radio", "aria-checked": String(a[key] === v), class: a[key] === v ? "active" : null }, l);
+            btn.addEventListener("click", () => {
               a[key] = v;
-              group.querySelectorAll("button").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-checked", String(x === b)); });
+              group.querySelectorAll("button").forEach((x) => { x.classList.toggle("active", x === btn); x.setAttribute("aria-checked", String(x === btn)); });
             });
-            return b;
+            return btn;
           }));
           return group;
         };
@@ -282,19 +282,19 @@
         ], { location: wo.location || null, showFeelsLike: wo.showFeelsLike !== false, showTodayRange: wo.showTodayRange !== false, showUv: wo.showUv !== false, isFormatFahrenheit: !!wo.isFormatFahrenheit, forecastDayCount: wo.forecastDayCount || 3 });
         // Title position only matters while there's a title to place.
         const titleChoice = choice("headerTitle", [["full", "Full"], ["compact", "Compact"], ["hidden", "Hidden"]]);
-        const titlePosition = row("Title position", choice("headerAlign", [["left", "Left"], ["center", "Centre"]]));
+        const titlePosition = fieldRow("Title position", choice("headerAlign", [["left", "Left"], ["center", "Centre"]]));
         titlePosition.hidden = a.headerTitle === "hidden";
         titleChoice.addEventListener("click", () => { titlePosition.hidden = a.headerTitle === "hidden"; });
         const weatherMore = h("div.fields-group",
-          row("Weather position", choice("headerWeatherSide", [["left", "Left"], ["right", "Right"]]), "Left puts it after the title, or beside the search bar when the title is in the middle."),
+          fieldRow("Weather position", choice("headerWeatherSide", [["left", "Left"], ["right", "Right"]]), "Left puts it after the title, or beside the search bar when the title is in the middle."),
           weatherForm.node);
         node = panel(h("h2", "Layout"), field("Columns on wide screens", cols, "Items are sized in columns. Narrow screens use fewer."),
           h("h3", "Header"),
-          row("Height", choice("headerSize", [["normal", "Normal"], ["slim", "Slim"]]), "Slim uses smaller buttons and less space, so the board starts higher."),
-          row("Board title", titleChoice),
+          fieldRow("Height", choice("headerSize", [["normal", "Normal"], ["slim", "Slim"]]), "Slim uses smaller buttons and less space, so the board starts higher."),
+          fieldRow("Board title", titleChoice),
           titlePosition,
-          row("Search", choice("headerSearch", [["bar", "Bar"], ["icon", "Icon only"], ["hidden", "Hidden"]]), "F, ⌘K or / opens search however it's shown."),
-          row("Weather", weatherChoice), weatherMore,
+          fieldRow("Search", choice("headerSearch", [["bar", "Bar"], ["icon", "Icon only"], ["hidden", "Hidden"]]), "F, ⌘K or / opens search however it's shown."),
+          fieldRow("Weather", weatherChoice), weatherMore,
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => {
             a.headerWeatherOptions = { ...(a.headerWeatherOptions || {}), ...weatherForm.values() };
             save().catch((x) => toast(x.message));
@@ -334,14 +334,14 @@
   /** Per-user and per-group permissions for a board or integration. */
   function grantsPanel(url, levels, intro) {
     const box = panel(h("h2", "People and groups"), h("p.hint", intro), h("div.skeleton"));
-    const users = D.users || [];
-    const groups = D.groups || [];
+    const allUsers = D.users || [];
+    const allGroups = D.groups || [];
     api("GET", url).then((grants) => {
       const rows = h("div.grants");
       const add = (g) => {
         const who = h("select",
-          h("optgroup", { label: "Groups" }, groups.map((x) => h("option", { value: "g:" + (x.id || x.group?.id), selected: g.groupId === (x.id || x.group?.id) }, x.name || x.group?.name))),
-          h("optgroup", { label: "Users" }, users.map((u) => h("option", { value: "u:" + u.id, selected: g.userId === u.id }, u.name))));
+          h("optgroup", { label: "Groups" }, allGroups.map((x) => h("option", { value: "g:" + (x.id || x.group?.id), selected: g.groupId === (x.id || x.group?.id) }, x.name || x.group?.name))),
+          h("optgroup", { label: "Users" }, allUsers.map((u) => h("option", { value: "u:" + u.id, selected: g.userId === u.id }, u.name))));
         const level = h("select", levels.map(([v, l]) => h("option", { value: v, selected: g.permission === v }, l)));
         const r = h("div.grant-row", who, level, h("button.icon-button.small", { type: "button", title: "Remove", onclick: () => r.remove() }, icon("x")));
         rows.append(r);
@@ -591,9 +591,9 @@
       body: [field("Username", name), field("Email", email), u ? null : field("Password", pw, "At least 8 characters. They can change it under their profile."),
         u ? h("p.hint", "Change group membership on the Groups page.") : h("fieldset.group", h("legend", "Groups"), groupBoxes.length ? groupBoxes : h("p.hint", "No groups yet."))],
       actions: [{ label: "Cancel" }, { spacer: true }, { label: u ? "Save" : "Create user", primary: true, onClick: async () => {
-        const groups = groupBoxes.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => c.value);
+        const memberOf = groupBoxes.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => c.value);
         if (u) await api("PUT", `/api/users/${u.id}`, { name: name.value, email: email.value });
-        else await api("POST", "/api/users", { name: name.value, email: email.value, password: pw.value, groups });
+        else await api("POST", "/api/users", { name: name.value, email: email.value, password: pw.value, groups: memberOf });
         reload();
       } }] });
   }

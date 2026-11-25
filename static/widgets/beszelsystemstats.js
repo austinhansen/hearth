@@ -63,7 +63,7 @@
     for (let k = c.series.length - 1; k >= 0; k--) {
       const color = c.series[k].color;
       const top = [], bottom = [];
-      let segments = [];
+      const segments = [];
       bands.forEach((row, i) => {
         const b = row[k];
         if (!b || b[1] === null || b[1] === undefined) { if (top.length) segments.push([top.splice(0), bottom.splice(0)]); return; }

@@ -2,7 +2,7 @@
 Hearth.widget("dnsHoleControls", {
   render(ctx) {
     const { h, icon, toast, sheet, field } = Hearth;
-    const { pending, errors, needsIntegrations, iconImg } = Hearth.W;
+    const { pending, needsIntegrations, iconImg } = Hearth.W;
     if (needsIntegrations(ctx) || pending(ctx)) return;
     const results = ctx.data || [];
     const send = async (payload) => { try { await ctx.action(payload); } catch (e) { toast(e.message); } };

@@ -1,0 +1,16 @@
+{
+  "name": "hearth-js-tooling",
+  "private": true,
+  "description": "Development tooling for Hearth's browser JavaScript. Not needed to build or run Hearth.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "eslint-plugin-html": "^8.2.1",
+    "globals": "^17.14.0"
+  }
+}

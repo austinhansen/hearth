@@ -4,7 +4,7 @@
 "use strict";
 
 (() => {
-  const { h, $, $$, api, toast, icon, sheet, field, check, iconImg } = Hearth;
+  const { h, $, $$, api, toast, icon, sheet, field, iconImg } = Hearth;
   const D = Hearth.data();
   const board = D.board;
   const canModify = D.access === "modify" || D.access === "full";
@@ -358,7 +358,7 @@
     if (!fitPending.size) requestAnimationFrame(() => {
       const gs = [...fitPending];
       fitPending.clear();
-      gs.forEach((g) => fitGrid(g));
+      gs.forEach((grid) => fitGrid(grid));
     });
     fitPending.add(g);
   }
@@ -375,9 +375,8 @@
       g.cellHeight(rowH);
       for (const n of g.engine.nodes) {
         const m = mounted.get(n.id);
-        const h = savedH(n.id) ?? n.h;
         if (m) m.fitted = false;
-        g.update(n.el, { h, minH: defs[m?.item.kind]?.minSize[1] });
+        g.update(n.el, { h: savedH(n.id) ?? n.h, minH: defs[m?.item.kind]?.minSize[1] });
       }
     } else {
       fitted.add(g);
@@ -395,9 +394,9 @@
           card.classList.remove("measuring");
           if (natural > 0) px = Math.min(most, natural + gap);
         }
-        const h = Math.max(1, Math.ceil(px / FIT_ROW));
+        const rows = Math.max(1, Math.ceil(px / FIT_ROW));
         if (m) m.fitted = true;
-        if (n.h !== h || n.minH !== 1) g.update(n.el, { h, minH: 1 });
+        if (n.h !== rows || n.minH !== 1) g.update(n.el, { h: rows, minH: 1 });
       }
     }
     g.batchUpdate(false);
@@ -505,7 +504,7 @@
   function openPicker() {
     const list = h("div.picker-list");
     const search = h("input", { type: "search", placeholder: "Find a widget", autocomplete: "off" });
-    const draw = () => {
+    const drawList = () => {
       const q = search.value.trim().toLowerCase();
       list.replaceChildren(...Object.values(defs)
         .filter((d) => !q || d.name.toLowerCase().includes(q) || d.description.toLowerCase().includes(q) || d.kind.toLowerCase().includes(q))
@@ -516,9 +515,9 @@
               !usable ? h("small.warn", "Add an integration for it under Manage first.") : null));
         }));
     };
-    search.addEventListener("input", draw);
+    search.addEventListener("input", drawList);
     const s = sheet({ title: "Add an item", body: [search, list], wide: true, actions: [{ label: "Close" }] });
-    draw();
+    drawList();
   }
 
   function addItem(def) {
