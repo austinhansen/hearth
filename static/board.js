@@ -225,7 +225,9 @@
     return {
       el: m.body,
       // Widgets get their current size in square cells (so a height can be 1.5).
-      item: { ...m.item, w: m.el.gridstackNode?.w ?? m.item.w, h: (m.el.gridstackNode?.h ?? m.item.h) / ROWS_PER_CELL },
+      // A fitted item (see fitGrid) draws as if it had its saved height, so fitting it doesn't
+      // make it drop details and shrink again.
+      item: { ...m.item, w: m.el.gridstackNode?.w ?? m.item.w, h: ((m.fitted ? savedH(m.item.id) : m.el.gridstackNode?.h) ?? m.item.h) / ROWS_PER_CELL },
       options: opts,
       data: m.data,
       error: m.error,
@@ -324,13 +326,81 @@
         columnOpts: { columnMax: columns, breakpointForWindow: true, breakpoints: [{ w: 640, c: Math.min(columns, 2) }, { w: 960, c: Math.min(columns, 6) }] },
       }, gridEl);
       new ResizeObserver(() => {
-        const rowH = Math.round((g.cellWidth() / ROWS_PER_CELL) * 10) / 10;
-        if (rowH > 0 && Math.abs(rowH - g.getCellHeight()) >= 0.5) g.cellHeight(rowH);
+        const rowH = rowHeight(g);
+        if (!fitted.has(g) && rowH > 0 && Math.abs(rowH - g.getCellHeight()) >= 0.5) g.cellHeight(rowH);
+        scheduleFit(g);
       }).observe(gridEl);
+      // Widgets draw (and redraw) after their data arrives, so fit again when they do.
+      new MutationObserver(() => scheduleFit(g)).observe(gridEl, { childList: true, subtree: true, characterData: true });
+      gridEl.addEventListener("load", () => scheduleFit(g), true);
       g.on("change added removed", () => { if (editing) scheduleSave(); });
       g.on("resizestop", (_e, el) => { const m = mounted.get(el.getAttribute("gs-id")); if (m) renderItem(m); });
       grids.set(s.id, g);
     }
+  }
+
+  // --- fitting items on narrow screens ---------------------------------------------------------
+  //
+  // On a phone the grid drops to two columns, so most items span the full width while keeping
+  // their row count, and rows there are much taller than on the desktop the board was laid out
+  // on. Items end up far taller than what they show. So on a narrowed grid (outside edit mode)
+  // rows become a few pixels tall and each item takes the height of its content, never more
+  // than it would have had. The saved layout is untouched, and comes back at full width or in
+  // edit mode.
+
+  const FIT_ROW = 4; // px
+  const rowHeight = (g) => Math.round((g.cellWidth() / ROWS_PER_CELL) * 10) / 10;
+  const savedH = (id) => content.items.find((i) => i.id === id)?.h;
+  const fitted = new Set(); // grids drawn with fitted rows
+  const fitPending = new Set();
+
+  function scheduleFit(g) {
+    if (!fitPending.size) requestAnimationFrame(() => {
+      const gs = [...fitPending];
+      fitPending.clear();
+      gs.forEach((g) => fitGrid(g));
+    });
+    fitPending.add(g);
+  }
+
+  function fitGrid(g, editMode = editing) {
+    if (!g.el.isConnected) return;
+    const narrow = g.getColumn() < columns && !editMode;
+    if (!narrow && !fitted.has(g)) return; // at full width the grid's own sizes stand
+    const rowH = rowHeight(g);
+    if (!(rowH > 0)) return;
+    g.batchUpdate();
+    if (!narrow) {
+      fitted.delete(g);
+      g.cellHeight(rowH);
+      for (const n of g.engine.nodes) {
+        const m = mounted.get(n.id);
+        const h = savedH(n.id) ?? n.h;
+        if (m) m.fitted = false;
+        g.update(n.el, { h, minH: defs[m?.item.kind]?.minSize[1] });
+      }
+    } else {
+      fitted.add(g);
+      if (g.getCellHeight() !== FIT_ROW) g.cellHeight(FIT_ROW);
+      for (const n of g.engine.nodes) {
+        const m = mounted.get(n.id);
+        const card = n.el.firstElementChild;
+        const most = (savedH(n.id) ?? 1) * rowH; // what it would have had
+        let px = most;
+        // Frames, videos and the like have no height of their own to fit to.
+        if (card && !card.querySelector("iframe, video, .embed, .video")) {
+          const gap = n.el.offsetHeight - card.offsetHeight; // the grid's margin around the card
+          card.classList.add("measuring");
+          const natural = card.offsetHeight;
+          card.classList.remove("measuring");
+          if (natural > 0) px = Math.min(most, natural + gap);
+        }
+        const h = Math.max(1, Math.ceil(px / FIT_ROW));
+        if (m) m.fitted = true;
+        if (n.h !== h || n.minH !== 1) g.update(n.el, { h, minH: 1 });
+      }
+    }
+    g.batchUpdate(false);
   }
 
   function render() {
@@ -353,10 +423,13 @@
   }
 
   function setEditing(on) {
+    // Back to the grid's own sizes before edit mode starts, so that isn't taken as a change.
+    if (on) for (const g of grids.values()) fitGrid(g, true);
     editing = on;
     document.body.classList.toggle("editing", on);
     $$("[data-edit-toggle]").forEach((b) => b.setAttribute("aria-pressed", String(on)));
     for (const g of grids.values()) g.setStatic(!on);
+    if (!on) for (const g of grids.values()) fitGrid(g);
     for (const m of mounted.values()) renderItem(m);
     if (!on) flushSave();
     if (on && !content.items.length) draw();

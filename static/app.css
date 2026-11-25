@@ -526,6 +526,9 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   display: flex; flex-direction: column; border-radius: var(--item-radius, 15px);
   transition: border-color 0.15s ease;
 }
+/* Measuring an item's natural height on a narrow screen (see fitGrid in board.js). */
+.grid-stack > .grid-stack-item > .grid-stack-item-content.measuring { bottom: auto; height: auto; }
+.measuring > .item-body { flex: none; overflow: visible; }
 .item-title { padding: 10px 14px 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .item-body { position: relative; flex: 1; min-height: 0; padding: 12px 14px; overflow: auto; scrollbar-width: thin; }
 .item-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 3; }
