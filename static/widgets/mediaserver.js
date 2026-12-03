@@ -16,25 +16,29 @@ Hearth.widget("mediaServer", {
       const t = Math.floor(ms / 1000), hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60), ss = String(t % 60).padStart(2, "0");
       return hh > 0 ? `${hh}:${String(mm).padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
     };
-    const typeIcon = { audio: "music", movie: "film", tv: "tv", video: "video" };
+    const typeIcon = { audio: "music", movie: "film", tv: "tv", video: "video", book: "book", audiobook: "headphones" };
+    // OrbitWatch's books have no transcoding, only reading or listening.
+    const bookStatus = { book: "Reading", audiobook: "Listening" };
     const facts = (s) => {
       const p = s.currentlyPlaying;
       const pos = p.playback.positionMs, dur = p.playback.durationMs;
       const remaining = pos !== null && pos !== undefined && dur ? Math.max(0, Math.round((dur - pos) / 60000)) : null;
+      const percent = p.playback.percent;
       return {
-        p, pos, dur, remaining,
+        p, pos, dur, remaining, percent,
         paused: p.playback.state === "paused",
-        progress: pos !== null && pos !== undefined && dur > 0 ? Math.min(100, (pos / dur) * 100) : null,
-        status: p.transcoding ? "Transcoding" : "Direct play",
-        subtitle: [p.episodeName, p.seasonName, p.albumName].filter(Boolean).join(" · "),
+        progress: pos !== null && pos !== undefined && dur > 0 ? Math.min(100, (pos / dur) * 100) : percent ?? null,
+        status: bookStatus[p.type] || (p.transcoding ? "Transcoding" : "Direct play"),
+        subtitle: [p.authorName, p.episodeName, p.seasonName, p.albumName].filter(Boolean).join(" · "),
       };
     };
     const detailEntries = (s) => {
       const f = facts(s);
       const endsAt = !f.paused && f.remaining !== null ? new Date(Date.now() + f.remaining * 60000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null;
       return [
-        ["Episode", f.p.episodeName], ["Album", f.p.albumName],
-        ["Progress", clock(f.pos) && clock(f.dur) ? `${clock(f.pos)} / ${clock(f.dur)}` : null],
+        ["Author", f.p.authorName], ["Episode", f.p.episodeName], ["Album", f.p.albumName],
+        ["Progress", clock(f.pos) && clock(f.dur) ? `${clock(f.pos)} / ${clock(f.dur)}` : f.percent !== null && f.percent !== undefined ? `${Math.round(f.percent)}%` : null],
+        ["Position", !f.dur ? clock(f.pos) : null], ["Page", f.p.pageNumber],
         ["Ends at", endsAt], ["Bitrate", bitrate(f.p.bitrateKbps)],
       ].filter(([, v]) => v);
     };

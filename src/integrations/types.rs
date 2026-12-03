@@ -192,7 +192,7 @@ pub struct SessionUser {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NowPlaying {
-    /// "audio", "video", "tv", "movie"
+    /// "audio", "video", "tv", "movie", or for OrbitWatch "book" and "audiobook"
     #[serde(rename = "type")]
     pub kind: String,
     pub name: String,
@@ -200,6 +200,12 @@ pub struct NowPlaying {
     pub episode_name: Option<String>,
     pub album_name: Option<String>,
     pub episode_count: Option<u32>,
+    /// A book's author.
+    #[serde(default)]
+    pub author_name: Option<String>,
+    /// The page a reader is on.
+    #[serde(default)]
+    pub page_number: Option<u32>,
     pub playback: Playback,
     /// "lan" or "wan"
     pub location: Option<String>,
@@ -214,6 +220,9 @@ pub struct Playback {
     pub state: Option<String>,
     pub position_ms: Option<f64>,
     pub duration_ms: Option<f64>,
+    /// 0..100, for sources that know how far along it is but not the duration.
+    #[serde(default)]
+    pub percent: Option<f64>,
 }
 
 // --- media requests ------------------------------------------------------------------------

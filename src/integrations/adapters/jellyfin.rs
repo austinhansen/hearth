@@ -199,10 +199,12 @@ pub fn map_session(
                 ),
                 position_ms: ticks_to_ms(&s["PlayState"]["PositionTicks"]),
                 duration_ms: ticks_to_ms(&item["RunTimeTicks"]),
+                percent: None,
             },
             location: parse_location(&s["RemoteEndPoint"]),
             bitrate_kbps: bps.map(|b| (b / 1000.0).round()),
             transcoding: Some(!(video_direct && audio_direct)),
+            ..Default::default()
         }
     });
     Some(StreamSession {

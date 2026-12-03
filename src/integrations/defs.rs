@@ -1233,7 +1233,7 @@ pub const DEFS: &[Def] = &[
         icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/png/bookorbit.png",
         secrets: &[&[], &["username", "password"]],
         optional_secrets: &[],
-        categories: &["mediaMonitoring"],
+        categories: &["mediaService", "mediaMonitoring"],
         default_port: 8787,
         default_url: "",
         http_auth: HttpAuth::Modes(&[

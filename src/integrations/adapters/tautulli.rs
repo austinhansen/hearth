@@ -122,6 +122,7 @@ pub fn map_activity(d: &Value, only_playing: bool) -> Vec<StreamSession> {
                         state,
                         position_ms: Some(num(&s["view_offset"])),
                         duration_ms: Some(num(&s["duration"])).filter(|d| *d > 0.0),
+                        percent: None,
                     },
                     location: s["location"]
                         .as_str()
@@ -129,6 +130,7 @@ pub fn map_activity(d: &Value, only_playing: bool) -> Vec<StreamSession> {
                         .map(str::to_string),
                     bitrate_kbps: Some(num(&s["bandwidth"])).filter(|b| *b > 0.0),
                     transcoding: Some(decision == "transcode"),
+                    ..Default::default()
                 }),
             }
         })
