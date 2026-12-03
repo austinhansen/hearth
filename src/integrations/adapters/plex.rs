@@ -115,6 +115,7 @@ fn map_session(m: &Value) -> Option<StreamSession> {
                     .map(str::to_string),
                 position_ms: opt_num(&m["viewOffset"]),
                 duration_ms: opt_num(&m["duration"]),
+                percent: None,
             },
             location: session["location"]
                 .as_str()
@@ -122,6 +123,7 @@ fn map_session(m: &Value) -> Option<StreamSession> {
                 .map(str::to_string),
             bitrate_kbps: opt_num(&session["bandwidth"]).or_else(|| opt_num(&media["bitrate"])),
             transcoding: Some(transcoding),
+            ..Default::default()
         }),
     })
 }

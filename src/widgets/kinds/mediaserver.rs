@@ -1,4 +1,5 @@
-//! The "mediaServer" widget: who is streaming what from Jellyfin, Emby, Plex and Navidrome.
+//! The "mediaServer" widget: who is streaming what from Jellyfin, Emby, Plex, Navidrome and
+//! Tautulli, and who is reading or listening in BookOrbit (through OrbitWatch).
 //! Ported from Homarr's widgets/src/media-server and api/router/widgets/media-server.ts.
 
 use std::sync::Arc;
