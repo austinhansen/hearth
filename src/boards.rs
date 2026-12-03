@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::{FromRow, SqlitePool};
+use sqlx::{AssertSqlSafe, FromRow, SqlitePool};
 
 use crate::db::{self, DbResult, clip, is_safe_url};
 use crate::{fonts, scenes, widgets};
@@ -243,27 +243,29 @@ pub struct Content {
 const BOARD_COLUMNS: &str = "id, name, is_public, creator_id, appearance";
 
 pub async fn list(pool: &SqlitePool) -> DbResult<Vec<BoardRow>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {BOARD_COLUMNS} FROM boards ORDER BY name COLLATE NOCASE"
-    ))
+    )))
     .fetch_all(pool)
     .await
 }
 
 pub async fn by_name(pool: &SqlitePool, name: &str) -> DbResult<Option<BoardRow>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {BOARD_COLUMNS} FROM boards WHERE name = ?"
-    ))
+    )))
     .bind(name)
     .fetch_optional(pool)
     .await
 }
 
 pub async fn by_id(pool: &SqlitePool, id: &str) -> DbResult<Option<BoardRow>> {
-    sqlx::query_as(&format!("SELECT {BOARD_COLUMNS} FROM boards WHERE id = ?"))
-        .bind(id)
-        .fetch_optional(pool)
-        .await
+    sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {BOARD_COLUMNS} FROM boards WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
 pub async fn content(pool: &SqlitePool, board_id: &str) -> DbResult<Content> {
@@ -837,14 +839,15 @@ pub struct Grant {
     pub permission: String,
 }
 
+/// `table` and `column` are `'static` so only names written in the code can reach the SQL.
 pub async fn grants(
     pool: &SqlitePool,
-    table: &str,
-    column: &str,
+    table: &'static str,
+    column: &'static str,
     id: &str,
 ) -> DbResult<Vec<Grant>> {
-    let rows: Vec<(Option<String>, Option<String>, String)> = sqlx::query_as(&format!(
-        "SELECT user_id, group_id, permission FROM {table} WHERE {column} = ?"
+    let rows: Vec<(Option<String>, Option<String>, String)> = sqlx::query_as(AssertSqlSafe(
+        format!("SELECT user_id, group_id, permission FROM {table} WHERE {column} = ?"),
     ))
     .bind(id)
     .fetch_all(pool)
@@ -861,18 +864,20 @@ pub async fn grants(
 
 pub async fn set_grants(
     pool: &SqlitePool,
-    table: &str,
-    column: &str,
+    table: &'static str,
+    column: &'static str,
     id: &str,
     grants: &[Grant],
 ) -> DbResult<()> {
     let mut tx = pool.begin().await?;
-    sqlx::query(&format!("DELETE FROM {table} WHERE {column} = ?"))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(AssertSqlSafe(format!(
+        "DELETE FROM {table} WHERE {column} = ?"
+    )))
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     for g in grants {
-        sqlx::query(&format!("INSERT OR IGNORE INTO {table} ({column}, user_id, group_id, permission) VALUES (?, ?, ?, ?)"))
+        sqlx::query(AssertSqlSafe(format!("INSERT OR IGNORE INTO {table} ({column}, user_id, group_id, permission) VALUES (?, ?, ?, ?)")))
             .bind(id)
             .bind(&g.user_id)
             .bind(&g.group_id)

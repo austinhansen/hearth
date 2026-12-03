@@ -90,7 +90,11 @@ fn plain(html: &str) -> String {
 
 async fn fetch(client: reqwest::Client, url: String) -> integrations::R<FeedOut> {
     let bytes = integrations::send(client.get(&url)).await?.bytes().await?;
-    let feed = feed_rs::parser::parse(&bytes[..]).map_err(|e| Error::Parse(e.to_string()))?;
+    parse(url, &bytes)
+}
+
+fn parse(url: String, bytes: &[u8]) -> integrations::R<FeedOut> {
+    let feed = feed_rs::parser::parse(bytes).map_err(|e| Error::Parse(e.to_string()))?;
     let title = feed.title.map(|t| t.content).unwrap_or_else(|| url.clone());
     let posts = feed
         .entries
@@ -120,7 +124,10 @@ async fn fetch(client: reqwest::Client, url: String) -> integrations::R<FeedOut>
                 link,
                 description,
                 image,
-                published: e.published.or(e.updated),
+                // feed-rs dates are jiff's; the widget sorts and serializes chrono's.
+                published: e.published.or(e.updated).and_then(|z| {
+                    chrono::DateTime::from_timestamp_millis(z.timestamp().as_millisecond())
+                }),
             }
         })
         .collect();
@@ -171,6 +178,20 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_dates() {
+        let rss = br#"<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
+            <item><title>Old</title><pubDate>Tue, 01 Dec 2026 09:30:00 +0100</pubDate></item>
+            <item><title>Undated</title></item>
+            </channel></rss>"#;
+        let out = super::parse("https://example.com/feed".into(), rss).unwrap();
+        assert_eq!(
+            out.posts[0].published.unwrap().to_rfc3339(),
+            "2026-12-01T08:30:00+00:00"
+        );
+        assert!(out.posts[1].published.is_none());
+    }
+
     #[test]
     fn strips_tags() {
         assert_eq!(

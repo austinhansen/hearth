@@ -109,6 +109,8 @@ Hearth supports all 92 of Homarr's integrations:
 - **Networking:** UniFi, OPNsense, Gluetun, Traefik.
 - **And more:** Uptime Kuma, Immich, Paperless-ngx, Nextcloud, ntfy, Gotify, iCal feeds, and about forty services that feed the **Stats** widget.
 
+Two more are Hearth's own, since Homarr has neither: **Tautulli**, for who is streaming from Plex, and **OrbitWatch**, for who is reading or listening in BookOrbit. Both show up in the **Current media server streams** widget and feed the **Stats** widget.
+
 It also has 66 of Homarr's 67 widgets. The one missing is the AI assistant. Find them under **Add item** in edit mode. The kind picker under Manage → Integrations → New integration lists what each integration can show.
 
 Where Hearth differs from Homarr:
