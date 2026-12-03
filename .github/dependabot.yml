@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # Crates. Any Cargo.lock change rebuilds every dependency in CI (the Dockerfile's
+  # dependency layer is keyed on it), so each week's updates land as one grouped PR.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      crates:
+        applies-to: version-updates
+        patterns: ["*"]
+
+  # ESLint and its config, used only by the lint workflow.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+
+  # The actions used by the workflows in .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
