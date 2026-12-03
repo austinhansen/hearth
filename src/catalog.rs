@@ -2,7 +2,7 @@
 //! search engines (used by the search bar).
 
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, SqlitePool};
+use sqlx::{AssertSqlSafe, FromRow, SqlitePool};
 
 use crate::db::{self, DbResult, clip, is_http, is_safe_url};
 
@@ -203,17 +203,17 @@ const ENGINE_COLUMNS: &str =
     "id, name, short, icon_url, description, type, url_template, integration_id";
 
 pub async fn search_engines(pool: &SqlitePool) -> DbResult<Vec<SearchEngine>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {ENGINE_COLUMNS} FROM search_engines ORDER BY name COLLATE NOCASE"
-    ))
+    )))
     .fetch_all(pool)
     .await
 }
 
 pub async fn search_engine(pool: &SqlitePool, id: &str) -> DbResult<Option<SearchEngine>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {ENGINE_COLUMNS} FROM search_engines WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(pool)
     .await

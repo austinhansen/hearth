@@ -10,7 +10,7 @@ use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, header};
 use serde::Serialize;
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::db::{self, DbResult};
 use crate::permissions::{self, Access};
@@ -109,7 +109,8 @@ pub async fn viewer_for(pool: &SqlitePool, user: User) -> DbResult<Viewer> {
         "SELECT permission FROM group_permissions WHERE group_id IN ({})",
         vec!["?"; groups.len()].join(",")
     );
-    let mut q = sqlx::query_scalar::<_, String>(&sql);
+    // Only `?` placeholders are added; the group ids themselves are bound.
+    let mut q = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql));
     for g in &groups {
         q = q.bind(g);
     }
@@ -127,8 +128,8 @@ pub async fn viewer_for(pool: &SqlitePool, user: User) -> DbResult<Viewer> {
 /// The best of the explicit grants a viewer holds on a board or integration.
 async fn explicit_access(
     pool: &SqlitePool,
-    table: &str,
-    column: &str,
+    table: &'static str,
+    column: &'static str,
     id: &str,
     v: &Viewer,
 ) -> DbResult<Option<Access>> {
@@ -137,7 +138,10 @@ async fn explicit_access(
         "SELECT permission FROM {table} WHERE {column} = ? AND (user_id = ? OR group_id IN ({}))",
         vec!["?"; v.groups.len()].join(",")
     );
-    let mut q = sqlx::query_scalar::<_, String>(&sql).bind(id).bind(uid);
+    // `table` and `column` are compile-time constants; every value is bound.
+    let mut q = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql))
+        .bind(id)
+        .bind(uid);
     for g in &v.groups {
         q = q.bind(g);
     }
