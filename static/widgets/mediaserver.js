@@ -29,7 +29,10 @@ Hearth.widget("mediaServer", {
         paused: p.playback.state === "paused",
         progress: pos !== null && pos !== undefined && dur > 0 ? Math.min(100, (pos / dur) * 100) : percent ?? null,
         status: bookStatus[p.type] || (p.transcoding ? "Transcoding" : "Direct play"),
-        subtitle: [p.authorName, p.episodeName, p.seasonName, p.albumName].filter(Boolean).join(" · "),
+        // Books fit on one row: author with the page or listening position, percent beside the title.
+        isBook: Boolean(bookStatus[p.type]),
+        subtitle: [p.authorName, p.pageNumber ? `Page ${p.pageNumber}` : bookStatus[p.type] && !dur ? clock(pos) : null,
+          p.episodeName, p.seasonName, p.albumName].filter(Boolean).join(" · "),
       };
     };
     const detailEntries = (s) => {
@@ -67,14 +70,15 @@ Hearth.widget("mediaServer", {
           h("div.ms-who", h("b", s.user.username || "Unknown user"), h("small", s.sessionName)),
           h("div.ms-what",
             p ? h("div.ms-title", icon(f.paused ? "pause" : typeIcon[p.type] || "video"), h("span", { title: p.name }, p.name),
-              f.paused ? h("small.ms-paused", "Paused") : f.remaining !== null ? h("small", `${f.remaining} min left`) : null) : h("small", s.sessionName),
+              f.paused ? h("small.ms-paused", "Paused") : f.remaining !== null ? h("small", `${f.remaining} min left`)
+                : f.isBook && f.percent !== null && f.percent !== undefined ? h("small", `${Math.round(f.percent)}%`) : null) : h("small", s.sessionName),
             p && f.subtitle ? h("small.ms-sub", f.subtitle) : null,
             f && f.progress !== null ? meter(f.progress, f.paused ? "paused" : "") : null),
           p ? h("div.ms-status",
             h("span.ms-badge" + (p.transcoding ? ".transcode" : ""), f.status),
             location ? h("small", icon(location === "lan" ? "home" : "globe"), location.toUpperCase()) : null,
             rate ? h("small", rate) : null) : null),
-        showStats && p ? grid(detailEntries(s)) : null);
+        showStats && p && !f.isBook ? grid(detailEntries(s)) : null);
     });
 
     const total = o.showBitrate ? bitrate(sessions.reduce((sum, s) => sum + ((s.currentlyPlaying && s.currentlyPlaying.bitrateKbps) || 0), 0)) : null;
