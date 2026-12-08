@@ -225,10 +225,10 @@ async fn models(c: Ctx, args: Value) -> R<Value> {
     if thumbnails {
         for (_, ms) in &all {
             for m in ms {
-                if let Some(p) = m["thumbnailUrl"].as_str() {
-                    if !paths.iter().any(|x| x == p) {
-                        paths.push(p.to_string());
-                    }
+                if let Some(p) = m["thumbnailUrl"].as_str()
+                    && !paths.iter().any(|x| x == p)
+                {
+                    paths.push(p.to_string());
                 }
             }
         }

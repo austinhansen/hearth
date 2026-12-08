@@ -259,10 +259,10 @@ fn merge_episodes(items: Vec<Item>, episodes: &[Episode]) -> Vec<Item> {
     let mut by_season: Vec<(String, &Episode)> = Vec::new();
     let mut by_show: HashMap<&str, &Episode> = HashMap::new();
     for e in episodes {
-        if let Some(pk) = &e.parent_key {
-            if !by_season.iter().any(|(k, _)| k == pk) {
-                by_season.push((pk.clone(), e));
-            }
+        if let Some(pk) = &e.parent_key
+            && !by_season.iter().any(|(k, _)| k == pk)
+        {
+            by_season.push((pk.clone(), e));
         }
         if let Some(gk) = &e.grandparent_key {
             by_show.entry(gk.as_str()).or_insert(e);

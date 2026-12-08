@@ -301,6 +301,7 @@ pub struct WidgetCtx {
     pub viewer: Viewer,
     /// The saved item, when there is one (previews of unsaved items have none).
     pub item_id: Option<String>,
+    #[allow(dead_code)]
     pub board_id: String,
     pub board_access: Access,
     /// Options with defaults applied.

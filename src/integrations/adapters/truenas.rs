@@ -168,10 +168,10 @@ impl Socket {
 
     async fn connect(c: &Ctx) -> R<Socket> {
         let cached = APIS.lock().unwrap().get(&c.integ.id).copied();
-        if let Some(api) = cached {
-            if let Some(s) = Socket::open(c, api).await? {
-                return Ok(s);
-            }
+        if let Some(api) = cached
+            && let Some(s) = Socket::open(c, api).await?
+        {
+            return Ok(s);
         }
         // Connection, TLS and timeout errors propagate; only a missing endpoint falls back.
         for api in [Api::JsonRpc, Api::Legacy] {

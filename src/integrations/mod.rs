@@ -61,6 +61,8 @@ pub struct Def {
     pub optional_secrets: &'static [&'static str],
     pub categories: &'static [&'static str],
     pub default_port: u16,
+    // Carried over from Homarr's definitions for parity; nothing reads it yet.
+    #[allow(dead_code)]
     pub default_url: &'static str,
     pub http_auth: HttpAuth,
 }
@@ -411,12 +413,11 @@ where
     T: Serialize + DeserializeOwned,
     F: Future<Output = R<T>>,
 {
-    if let Some((at, v)) = CACHE.lock().unwrap().get(&key) {
-        if at.elapsed() < ttl {
-            if let Ok(t) = serde_json::from_value(v.clone()) {
-                return Ok(t);
-            }
-        }
+    if let Some((at, v)) = CACHE.lock().unwrap().get(&key)
+        && at.elapsed() < ttl
+        && let Ok(t) = serde_json::from_value(v.clone())
+    {
+        return Ok(t);
     }
     let t = fut.await?;
     if let Ok(v) = serde_json::to_value(&t) {

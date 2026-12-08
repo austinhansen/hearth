@@ -202,14 +202,14 @@ pub async fn create_integration(
     }
     let id = store::create(&st.pool, &st.secrets, &i).await?;
     // The creator gets full access to what they made.
-    if let Some(uid) = viewer.id() {
-        if !viewer.has("integration-full-all") {
-            sqlx::query("INSERT OR IGNORE INTO integration_permissions (integration_id, user_id, permission) VALUES (?, ?, 'full')")
+    if let Some(uid) = viewer.id()
+        && !viewer.has("integration-full-all")
+    {
+        sqlx::query("INSERT OR IGNORE INTO integration_permissions (integration_id, user_id, permission) VALUES (?, ?, 'full')")
                 .bind(&id)
                 .bind(uid)
                 .execute(&st.pool)
                 .await?;
-        }
     }
     Ok(Json(Created { id }))
 }

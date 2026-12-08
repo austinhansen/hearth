@@ -100,10 +100,10 @@ async fn login(c: &Ctx) -> R<Session> {
     let data = auth_response(&body);
 
     if data["status"] == "challengeRequired" || data["challenge"].is_object() {
-        if let Some(kind) = data["challenge"].get("kind").filter(|k| !k.is_null()) {
-            if kind != "totp" {
-                return Err(Error::Other(TOTP_UNSUPPORTED.into()));
-            }
+        if let Some(kind) = data["challenge"].get("kind").filter(|k| !k.is_null())
+            && kind != "totp"
+        {
+            return Err(Error::Other(TOTP_UNSUPPORTED.into()));
         }
         let code = totp_code(c)?;
         if set.is_empty() {

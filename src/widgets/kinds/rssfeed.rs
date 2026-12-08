@@ -166,7 +166,7 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         .flat_map(|f| f["posts"].as_array().cloned().unwrap_or_default())
         .filter_map(|p| serde_json::from_value(p).ok())
         .collect();
-    posts.sort_by(|a, b| b.published.cmp(&a.published));
+    posts.sort_by_key(|p| std::cmp::Reverse(p.published));
     posts.truncate(c.opt_f64("maximumAmountPosts").max(1.0) as usize);
     let errors: Vec<Value> = feeds
         .iter()

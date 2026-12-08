@@ -1332,17 +1332,17 @@ pub mod smart {
             })?;
         let action: Action = serde_json::from_value(v["action"].clone())
             .map_err(|e| Error::Other(format!("That action isn't valid: {e}")))?;
-        if let Action::AlarmArm { mode, .. } = &action {
-            if !["away", "home", "night", "vacation", "custom_bypass"].contains(&mode.as_str()) {
-                return Err(Error::Other(format!("Unknown alarm mode {mode}.")));
-            }
+        if let Action::AlarmArm { mode, .. } = &action
+            && !["away", "home", "night", "vacation", "custom_bypass"].contains(&mode.as_str())
+        {
+            return Err(Error::Other(format!("Unknown alarm mode {mode}.")));
         }
-        if let Action::SetRgbColor { value } = &action {
-            if value.iter().any(|c| !(0..=255).contains(c)) {
-                return Err(Error::Other(
-                    "Colors are three numbers from 0 to 255.".into(),
-                ));
-            }
+        if let Action::SetRgbColor { value } = &action
+            && value.iter().any(|c| !(0..=255).contains(c))
+        {
+            return Err(Error::Other(
+                "Colors are three numbers from 0 to 255.".into(),
+            ));
         }
         Ok((id.to_string(), action))
     }
@@ -1689,7 +1689,7 @@ mod ws {
             loop {
                 let (fin, op, payload) = read_frame(&mut self.s).await.map_err(io)?;
                 match op {
-                    0 | 1 | 2 => {
+                    0..=2 => {
                         buf.extend_from_slice(&payload);
                         if fin {
                             let v: Value = serde_json::from_slice(&buf)?;
