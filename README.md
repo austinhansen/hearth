@@ -156,3 +156,7 @@ Every change the pages make goes through `/api/*` with an `X-Hearth: 1` header, 
 ## Credits
 
 Icons come from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons), loaded from jsDelivr. The fonts are Inter and Fraunces (SIL OFL). The idea and the general shape come from [Homarr](https://homarr.dev) and [Homepage](https://gethomepage.dev).
+
+## License
+
+Hearth is free software under the [GNU Affero General Public License v3.0](LICENSE) or any later version. If you run a modified version for other people over a network, you must offer them its source code. The bundled fonts and wallpapers keep their own licenses; see [`static/vendor/VERSIONS.txt`](static/vendor/VERSIONS.txt) and [`static/wallpapers/credits.txt`](static/wallpapers/credits.txt).

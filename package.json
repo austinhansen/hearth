@@ -1,6 +1,7 @@
 {
   "name": "hearth-js-tooling",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "description": "Development tooling for Hearth's browser JavaScript. Not needed to build or run Hearth.",
   "type": "module",
   "scripts": {
