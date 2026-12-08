@@ -70,9 +70,10 @@ async fn dashboard(c: Ctx) -> R<Value> {
         async move { resources(&c, &format!("/api/{e}")).await }
     });
     let (version, lists) = tokio::join!(version(&c), futures::future::join_all(futs));
-    if version.is_err() && lists.iter().all(Result::is_err) {
-        return Err(version.unwrap_err());
-    }
+    let version = match version {
+        Err(e) if lists.iter().all(Result::is_err) => return Err(e),
+        v => v,
+    };
     let mut failed = Vec::new();
     if version.is_err() {
         failed.push("version");

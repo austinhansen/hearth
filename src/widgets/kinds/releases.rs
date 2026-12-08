@@ -1394,10 +1394,10 @@ impl<'a> Oci<'a> {
 
     async fn image(&self, tag: &str) -> LR<OciImage> {
         let (mut manifest, digest) = self.manifest(tag).await?;
-        if manifest["config"].is_null() {
-            if let Some(platform) = manifest["manifests"][0]["digest"].as_str() {
-                manifest = self.manifest(platform).await?.0;
-            }
+        if manifest["config"].is_null()
+            && let Some(platform) = manifest["manifests"][0]["digest"].as_str()
+        {
+            manifest = self.manifest(platform).await?.0;
         }
         let config_digest = manifest["config"]["digest"].as_str().ok_or_else(|| {
             lookup_err(

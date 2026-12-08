@@ -61,10 +61,8 @@ async fn token(c: &Ctx, fresh: bool) -> R<String> {
     if c.has_secret("apiKey") {
         return Ok(c.secret("apiKey")?.to_string());
     }
-    if !fresh {
-        if let Some(t) = TOKENS.lock().unwrap().get(&c.integ.id) {
-            return Ok(t.clone());
-        }
+    if !fresh && let Some(t) = TOKENS.lock().unwrap().get(&c.integ.id) {
+        return Ok(t.clone());
     }
     login(c).await
 }
@@ -263,10 +261,10 @@ async fn sessions(c: Ctx, q: CurrentSessionsInput) -> R<Vec<StreamSession>> {
 
 /// Episodes only carry their own name, so the show's name is the title.
 fn release_title(item: &Value) -> String {
-    if item["Type"] == "Episode" {
-        if let Some(series) = opt_text(&item["SeriesName"]) {
-            return series;
-        }
+    if item["Type"] == "Episode"
+        && let Some(series) = opt_text(&item["SeriesName"])
+    {
+        return series;
     }
     text(&item["Name"])
 }
@@ -299,10 +297,10 @@ fn episode_subtitle(item: &Value) -> Option<String> {
 fn group_recent_episodes(items: &[Value]) -> HashMap<String, Vec<&Value>> {
     let mut by_series: HashMap<String, Vec<&Value>> = HashMap::new();
     for i in items {
-        if i["Type"] == "Episode" {
-            if let Some(sid) = opt_text(&i["SeriesId"]) {
-                by_series.entry(sid).or_default().push(i);
-            }
+        if i["Type"] == "Episode"
+            && let Some(sid) = opt_text(&i["SeriesId"])
+        {
+            by_series.entry(sid).or_default().push(i);
         }
     }
     for eps in by_series.values_mut() {
@@ -343,10 +341,11 @@ fn collapse(items: &[Value], series: &HashMap<String, Value>) -> Vec<Value> {
             }
             None => {
                 // A single addition shows its newest episode only.
-                if let Some(eps) = recent.get(&sid) {
-                    if eps.len() == 1 && eps[0]["Id"] != item["Id"] {
-                        continue;
-                    }
+                if let Some(eps) = recent.get(&sid)
+                    && eps.len() == 1
+                    && eps[0]["Id"] != item["Id"]
+                {
+                    continue;
                 }
                 out.push(item.clone());
             }

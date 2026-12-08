@@ -188,10 +188,10 @@ async fn authenticate(c: &Context, api: &Endpoint) -> R<String> {
 }
 
 async fn api_token(c: &Context, api: &Endpoint) -> R<String> {
-    if let Some((t, at)) = TOKENS.lock().unwrap().get(&c.integ.id) {
-        if at.elapsed() < TOKEN_TTL {
-            return Ok(t.clone());
-        }
+    if let Some((t, at)) = TOKENS.lock().unwrap().get(&c.integ.id)
+        && at.elapsed() < TOKEN_TTL
+    {
+        return Ok(t.clone());
     }
     let t = authenticate(c, api).await?;
     TOKENS
@@ -1120,6 +1120,8 @@ fn map_vulnerabilities(v: &Value) -> Value {
 
 async fn fim(c: Ctx, a: Value) -> R<Value> {
     let range = norm_range(&a["range"]);
+    // Not unwrap_or: only these three events pass; anything else maps to the default.
+    #[allow(clippy::manual_unwrap_or)]
     let event = match a["event"].as_str() {
         Some(e @ ("added" | "modified" | "deleted")) => e,
         _ => "all",
@@ -1161,6 +1163,8 @@ fn map_fim(v: &Value, range: &str) -> Value {
         .map(|hit| {
             let s = &hit["_source"];
             let sc = &s["syscheck"];
+            // Not unwrap_or: only these three events pass; anything else maps to the default.
+            #[allow(clippy::manual_unwrap_or)]
             let event = match sc["event"].as_str() {
                 Some(e @ ("added" | "modified" | "deleted")) => e,
                 _ => "unknown",

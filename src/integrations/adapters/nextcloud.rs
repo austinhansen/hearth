@@ -101,10 +101,11 @@ fn parse_calendar_list(xml: &str) -> Vec<String> {
                 return None;
             }
             let comps = elements(resp, "supported-calendar-component-set");
-            if let Some(set) = comps.first() {
-                if !set.contains("\"VEVENT\"") && !set.contains("'VEVENT'") {
-                    return None;
-                }
+            if let Some(set) = comps.first()
+                && !set.contains("\"VEVENT\"")
+                && !set.contains("'VEVENT'")
+            {
+                return None;
             }
             elements(resp, "href")
                 .first()

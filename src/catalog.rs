@@ -94,13 +94,6 @@ pub async fn apps(pool: &SqlitePool) -> DbResult<Vec<App>> {
         .await
 }
 
-pub async fn app(pool: &SqlitePool, id: &str) -> DbResult<Option<App>> {
-    sqlx::query_as("SELECT id, name, description, icon_url, href, ping_url FROM apps WHERE id = ?")
-        .bind(id)
-        .fetch_optional(pool)
-        .await
-}
-
 pub async fn create_app(pool: &SqlitePool, a: &AppInput) -> DbResult<String> {
     let id = db::new_id();
     sqlx::query("INSERT INTO apps (id, name, description, icon_url, href, ping_url) VALUES (?, ?, ?, ?, ?, ?)")

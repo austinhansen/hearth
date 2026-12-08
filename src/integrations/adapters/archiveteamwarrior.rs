@@ -46,19 +46,14 @@ async fn status(c: Ctx) -> R<Value> {
     let mut snap = Snapshot::default();
     let mut buf = String::new();
     let deadline = tokio::time::Instant::now() + SNAPSHOT_TIME;
-    loop {
-        match tokio::time::timeout_at(deadline, res.chunk()).await {
-            Ok(Ok(Some(bytes))) => {
-                buf.push_str(&String::from_utf8_lossy(&bytes));
-                while let Some(i) = buf.find('\n') {
-                    let line: String = buf.drain(..=i).collect();
-                    for frame in parse_sockjs(line.trim_end()) {
-                        snap.apply(&frame);
-                    }
-                }
+    // Stops when the stream ends, fails, or the time is up, keeping what arrived.
+    while let Ok(Ok(Some(bytes))) = tokio::time::timeout_at(deadline, res.chunk()).await {
+        buf.push_str(&String::from_utf8_lossy(&bytes));
+        while let Some(i) = buf.find('\n') {
+            let line: String = buf.drain(..=i).collect();
+            for frame in parse_sockjs(line.trim_end()) {
+                snap.apply(&frame);
             }
-            // The stream ended, failed, or the time is up: keep what arrived.
-            Ok(Ok(None)) | Ok(Err(_)) | Err(_) => break,
         }
     }
     Ok(snap.finish())
@@ -222,10 +217,10 @@ impl Snapshot {
                     "item.fail" => "failed",
                     _ => "canceled",
                 };
-                if let Some(id) = m["item_id"].as_str() {
-                    if let Some((_, item)) = self.items.iter_mut().find(|(k, _)| k == id) {
-                        item["status"] = status.into();
-                    }
+                if let Some(id) = m["item_id"].as_str()
+                    && let Some((_, item)) = self.items.iter_mut().find(|(k, _)| k == id)
+                {
+                    item["status"] = status.into();
                 }
             }
             "bandwidth" if m.is_object() => self.bandwidth = m.clone(),

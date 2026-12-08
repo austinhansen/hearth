@@ -75,7 +75,7 @@ impl Machine {
         if elapsed >= sysinfo::MINIMUM_CPU_UPDATE_INTERVAL {
             st.sys.refresh_cpu_usage();
             st.sys.refresh_memory();
-            let _ = st.nets.refresh(true);
+            st.nets.refresh(true);
             let secs = elapsed.as_secs_f64().max(0.001);
             let (rx, tx) = st.nets.iter().fold((0u64, 0u64), |(r, t), (_, n)| {
                 (r + n.received(), t + n.transmitted())

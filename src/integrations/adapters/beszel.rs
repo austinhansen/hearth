@@ -128,10 +128,10 @@ async fn login(c: &Ctx) -> R<Session> {
 async fn session(c: &Ctx) -> R<Session> {
     let key = session_key(c);
     let now = chrono::Utc::now().timestamp_millis();
-    if let Some(s) = SESSIONS.lock().unwrap().get(&key).cloned() {
-        if !is_expired(&s, now) {
-            return Ok(s);
-        }
+    if let Some(s) = SESSIONS.lock().unwrap().get(&key).cloned()
+        && !is_expired(&s, now)
+    {
+        return Ok(s);
     }
     let s = login(c).await?;
     SESSIONS.lock().unwrap().insert(key, s.clone());
@@ -329,7 +329,7 @@ pub fn history_notifications(
         );
     }
     let mut out: Vec<Notification> = by_id.into_values().collect();
-    out.sort_by(|a, b| b.time.cmp(&a.time));
+    out.sort_by_key(|n| std::cmp::Reverse(n.time));
     out.truncate(50);
     out
 }

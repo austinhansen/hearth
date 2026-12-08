@@ -93,10 +93,10 @@ pub fn expand<'a>(granted: impl IntoIterator<Item = &'a str>) -> BTreeSet<String
     let mut out = BTreeSet::new();
     let mut todo: Vec<String> = granted.into_iter().map(str::to_string).collect();
     while let Some(p) = todo.pop() {
-        if out.insert(p.clone()) {
-            if let Some((_, more)) = IMPLIES.iter().find(|(k, _)| *k == p) {
-                todo.extend(more.iter().map(|s| s.to_string()));
-            }
+        if out.insert(p.clone())
+            && let Some((_, more)) = IMPLIES.iter().find(|(k, _)| *k == p)
+        {
+            todo.extend(more.iter().map(|s| s.to_string()));
         }
     }
     out
