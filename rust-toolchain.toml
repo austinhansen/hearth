@@ -1,0 +1,6 @@
+# Pinned so a new Rust release can't turn CI red by itself (new clippy lints).
+# patrick_steward opens a PR to move this to the latest stable each month.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
