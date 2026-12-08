@@ -2,3 +2,4 @@ Inter 5.3.0, and the display fonts a board can choose: Bricolage Grotesque, Outf
 Geist, Fraunces, Newsreader, Literata and Instrument Serif (Google Fonts variable WOFF2, latin
 subsets, fetched November 2026). All SIL Open Font License.
 gridstack 12.3.3 (gridstack-all.js, gridstack.min.css), MIT License, https://gridstackjs.com
+License texts and copyright lines: LICENSES/ and THIRD_PARTY_NOTICES.md in the repository root.

@@ -155,8 +155,8 @@ Every change the pages make goes through `/api/*` with an `X-Hearth: 1` header, 
 
 ## Credits
 
-Icons come from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons), loaded from jsDelivr. The fonts are Inter and Fraunces (SIL OFL). The idea and the general shape come from [Homarr](https://homarr.dev) and [Homepage](https://gethomepage.dev).
+Hearth is a port of [Homarr](https://homarr.dev) (Apache License 2.0): its integrations and widgets follow Homarr's source, rewritten in Rust. Some of the idea comes from [Homepage](https://gethomepage.dev) too. The board grid is [Gridstack.js](https://gridstackjs.com) (MIT). Icons come from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons), loaded from jsDelivr. The fonts are Inter, Bricolage Grotesque, Outfit, Manrope, Geist, Fraunces, Newsreader, Literata and Instrument Serif (SIL Open Font License). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for copyrights and licenses.
 
 ## License
 
-Hearth is free software under the [GNU Affero General Public License v3.0](LICENSE) or any later version. If you run a modified version for other people over a network, you must offer them its source code. The bundled fonts and wallpapers keep their own licenses; see [`static/vendor/VERSIONS.txt`](static/vendor/VERSIONS.txt) and [`static/wallpapers/credits.txt`](static/wallpapers/credits.txt).
+Hearth is free software under the [GNU Affero General Public License v3.0](LICENSE) or any later version. If you run a modified version for other people over a network, you must offer them its source code. The code it is ported from, and the bundled library, fonts and wallpapers, keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
