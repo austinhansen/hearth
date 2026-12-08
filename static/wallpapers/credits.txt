@@ -55,24 +55,24 @@ https://commons.wikimedia.org/wiki/File:A_Sunday_on_La_Grande_Jatte,_Georges_Seu
 
 OMARCHY
 -------
-Wallpapers from the Omarchy project's theme collections. The source repository
-is MIT licensed; individual source paths are retained below.
+Wallpapers from the Omarchy project's theme backgrounds, MIT licensed,
+Copyright (c) David Heinemeier Hansson. License text: LICENSES/MIT-omarchy.txt
 
 Project and license:
-https://github.com/omacom/omarchy
-https://github.com/omacom/omarchy/blob/quattro/LICENSE
+https://github.com/omacom/omarchy-themes-backgrounds
+https://github.com/omacom/omarchy-themes-backgrounds/blob/master/LICENSE
 
 Tokyo Night — 4-sunset-lake.webp
-https://github.com/omacom/omarchy/blob/quattro/themes/tokyo-night/backgrounds/4-sunset-lake.webp
+https://github.com/omacom/omarchy-themes-backgrounds/blob/master/tokyo-night/4-sunset-lake.webp
 
 Catppuccin — 2-waves.webp
-https://github.com/omacom/omarchy/blob/quattro/themes/catppuccin/backgrounds/2-waves.webp
+https://github.com/omacom/omarchy-themes-backgrounds/blob/master/catppuccin/2-waves.webp
 
 Everforest — 1-tree-tops.webp
-https://github.com/omacom/omarchy/blob/quattro/themes/everforest/backgrounds/1-tree-tops.webp
+https://github.com/omacom/omarchy-themes-backgrounds/blob/master/everforest/1-tree-tops.webp
 
 Kanagawa — 1-kanagawa.jpg
-https://github.com/omacom/omarchy/blob/quattro/themes/kanagawa/backgrounds/1-kanagawa.jpg
+https://github.com/omacom/omarchy-themes-backgrounds/blob/master/kanagawa/1-kanagawa.jpg
 
 Rosé Pine — 1-funky-shapes.webp
-https://github.com/omacom/omarchy/blob/quattro/themes/rose-pine/backgrounds/1-funky-shapes.webp
+https://github.com/omacom/omarchy-themes-backgrounds/blob/master/rose-pine/1-funky-shapes.webp
