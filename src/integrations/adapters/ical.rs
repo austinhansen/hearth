@@ -580,10 +580,7 @@ impl RRule {
                 return false;
             }
         }
-        if !self.by_day.is_empty() && !self.by_day.iter().any(|(_, wd)| *wd == d.weekday()) {
-            return false;
-        }
-        true
+        self.by_day.is_empty() || self.by_day.iter().any(|(_, wd)| *wd == d.weekday())
     }
 }
 
