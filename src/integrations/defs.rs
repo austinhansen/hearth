@@ -803,6 +803,20 @@ pub const DEFS: &[Def] = &[
         },
     },
     Def {
+        kind: "dockhand",
+        name: "Dockhand",
+        icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/png/dockhand.png",
+        secrets: &[&["apiKey"], &[]],
+        optional_secrets: &[],
+        categories: &["miscellaneous", "notifications"],
+        default_port: 3000,
+        default_url: "",
+        http_auth: HttpAuth::Modes(&[
+            (&["apiKey"], HttpAuth::Bearer("apiKey")),
+            (&[], HttpAuth::None),
+        ]),
+    },
+    Def {
         kind: "ntfy",
         name: "ntfy",
         icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/svg/ntfy.svg",
