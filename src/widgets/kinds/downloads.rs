@@ -81,6 +81,21 @@ pub fn register(r: &mut Registry) {
                 "Show finished HTTP downloads (aria2, slskd)",
                 true,
             ))
+            .opt(
+                Opt::switch("includeArchivedHistory", "Include archived history", false)
+                    .help("SABnzbd only: also list finished jobs SABnzbd has archived."),
+            )
+            .opt(
+                Opt::number(
+                    "historyWindowDays",
+                    "History window (days)",
+                    7.0,
+                    1.0,
+                    3650.0,
+                )
+                .help("SABnzbd only: how far back to list finished jobs.")
+                .when("includeArchivedHistory"),
+            )
             .opt(Opt::number(
                 "activeTorrentThreshold",
                 "Hide finished torrents uploading slower than (KiB/s)",
@@ -238,11 +253,22 @@ fn traffic(items: &[DownloadClientItem], s: &Selection, apply_filter: bool) -> (
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let limit = c.opt_f64("limitPerIntegration").clamp(1.0, 1000.0) as usize;
-    let q = DownloadsQuery { limit: FETCH_ALL };
+    let archived = c.opt_bool("includeArchivedHistory");
+    let days = c.opt_f64("historyWindowDays").clamp(1.0, 3650.0) as u32;
+    let q = DownloadsQuery {
+        limit: FETCH_ALL,
+        include_archived_history: archived,
+        history_window_days: days,
+    };
+    let cache_key = if archived {
+        format!("downloads:all:archive:{days}")
+    } else {
+        "downloads:all".to_string()
+    };
     let mut out = c
         .each(
             &REGISTRY.downloads,
-            "downloads:all",
+            &cache_key,
             Duration::from_secs(3),
             |f, ctx| f(ctx, q.clone()),
         )

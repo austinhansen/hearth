@@ -77,10 +77,16 @@ pub struct CalendarLink {
 
 // --- downloads -----------------------------------------------------------------------------
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadsQuery {
     pub limit: usize,
+    /// SABnzbd: also page through its archived history (Homarr's `includeArchivedHistory`).
+    #[serde(default)]
+    pub include_archived_history: bool,
+    /// SABnzbd: how many days of finished jobs to show when `include_archived_history` is on.
+    #[serde(default)]
+    pub history_window_days: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
