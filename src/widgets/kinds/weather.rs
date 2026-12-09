@@ -132,13 +132,18 @@ pub fn header_resolve(saved: &Value) -> Value {
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    let loc = &c.options["location"];
+    let f = c.opt_bool("isFormatFahrenheit");
+    let mph = c.opt_bool("useImperialSpeed");
+    at_location(&c, &c.options["location"], f, mph).await
+}
+
+/// The weather at a place (a location option's value) from Open-Meteo, cached for ten minutes
+/// by coordinates and units. The clock's weather corner shares it.
+pub async fn at_location(c: &WidgetCtx, loc: &Value, f: bool, mph: bool) -> Result<Value, String> {
     let (lat, lon) = (
         loc["latitude"].as_f64().ok_or("Choose a place.")?,
         loc["longitude"].as_f64().ok_or("Choose a place.")?,
     );
-    let f = c.opt_bool("isFormatFahrenheit");
-    let mph = c.opt_bool("useImperialSpeed");
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}\
          &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,uv_index\
