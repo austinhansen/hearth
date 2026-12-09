@@ -551,9 +551,9 @@ mod tests {
             }
         }
         // Options people see in the form don't say "hidden" at all.
-        let clock = serde_json::to_value(&REGISTRY.def("clock").unwrap().options).unwrap();
+        let weather = serde_json::to_value(&REGISTRY.def("weather").unwrap().options).unwrap();
         assert!(
-            clock
+            weather
                 .as_array()
                 .unwrap()
                 .iter()

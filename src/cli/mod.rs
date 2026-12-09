@@ -125,7 +125,7 @@ enum Cmd {
         long_about = "Call any of Hearth's API endpoints and print the answer.\n\n\
         `hearth api GET /api/openapi.json` describes the API. Changes take a JSON body\n\
         (inline, @file, or - for stdin), for example:\n\
-          hearth api PATCH /api/boards/home/items/abcd '{\"options\":{\"showSeconds\":true}}'\n\
+          hearth api PATCH /api/boards/home/items/abcd '{\"options\":{\"showWeather\":true}}'\n\
           hearth api PUT /api/server-settings '{\"homeBoardId\":\"...\",\"statusInterval\":30}'\n\
           hearth api POST /api/users '{\"name\":\"sam\",\"password\":\"...\",\"groups\":[]}'\n\
         `hearth api GET /api/manage` shows users, groups, search engines and settings."
