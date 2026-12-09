@@ -29,7 +29,7 @@ pub fn register(r: &mut Registry) {
             .integrations(KINDS)
             .optional_integrations()
             .size(2, 2)
-            .refresh(10)
+            .refresh_interval(10)
             .opt(Opt::switch("showTemperatureIfAvailable", "Show temperature if available", true))
             .opt(Opt::select(
                 "displayMode",

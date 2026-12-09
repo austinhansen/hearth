@@ -17,7 +17,7 @@ pub fn register(r: &mut Registry) {
             .integration_categories(&["downloadClient"])
             .size(4, 2)
             .min(2, 1)
-            .refresh(5)
+            .refresh_interval(10)
             .opt(Opt::multi_select(
                 "columns",
                 "Columns",

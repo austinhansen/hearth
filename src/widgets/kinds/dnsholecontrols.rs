@@ -13,7 +13,7 @@ pub fn register(r: &mut Registry) {
             .describe("Turn ad blocking off for a few minutes, or back on.")
             .integration_categories(&["dnsHole"])
             .size(2, 1)
-            .refresh(30)
+            .refresh_interval(10)
             .opt(Opt::switch(
                 "showToggleAllButtons",
                 "Show buttons for all at once",
