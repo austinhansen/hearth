@@ -693,6 +693,19 @@ a.app-tile:hover .app-icon { transform: translateY(-1px) scale(1.03); }
 .countdown-value, .timer-value { font: 300 clamp(28px, 3.6vw, 46px)/1 var(--display); font-variation-settings: "opsz" 144; font-variant-numeric: tabular-nums; }
 .countdown-sub { font-size: 12.5px; color: var(--ink-3); }
 .countdown .meter-bar { width: 100%; margin-top: 6px; }
+.countdown { overflow-y: auto; }
+.countdown-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.countdown-badge { font-size: 10.5px; padding: 1px 6px; border: 1px solid var(--line, currentColor); border-radius: 999px; color: var(--ink-3); }
+.countdown-list { width: 100%; margin-top: 10px; display: grid; gap: 6px; }
+.countdown-list h4 { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.countdown-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.countdown-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
+.countdown-list li small { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink-3); }
+.countdown-list li .meter-bar { grid-column: 1 / -1; margin-top: 2px; }
+.countdown-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.countdown-list b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.event-list { display: grid; gap: 8px; }
+.event-card .inline input:first-child { flex: 1; }
 
 /* Stats */
 .stats { display: grid; gap: 12px; }

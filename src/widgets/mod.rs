@@ -224,8 +224,12 @@ pub enum Input {
     Apps,
     /// An IANA time zone name.
     Timezone,
-    /// A date and time (ISO 8601).
-    DateTime,
+    /// A list of up to `max` dated events, each
+    /// `{ id, label, targetUtc, timeZone, startUtc?, recurrence: "none" | "yearly" }`
+    /// (Homarr's dateTimeEventList). The kind's `clean` checks them.
+    DateTimeEventList {
+        max: usize,
+    },
     /// A JSON value edited as text. `check` names a client-side check that renderers
     /// register (`Hearth.jsonChecks[check]`); the server checks with the kind's `clean`.
     Json {
@@ -326,8 +330,8 @@ impl Opt {
     pub fn timezone(key: &'static str, label: &'static str, default: &str) -> Self {
         Self::new(key, label, Input::Timezone, json!(default))
     }
-    pub fn date_time(key: &'static str, label: &'static str) -> Self {
-        Self::new(key, label, Input::DateTime, Value::Null)
+    pub fn date_time_event_list(key: &'static str, label: &'static str, max: usize) -> Self {
+        Self::new(key, label, Input::DateTimeEventList { max }, json!([]))
     }
     pub fn json(
         key: &'static str,
