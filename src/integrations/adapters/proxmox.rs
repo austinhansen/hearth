@@ -9,6 +9,9 @@ use super::util::{expect_array, num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("proxmox", AdapterAuth::Dynamic(http_auth));
     r.test.insert("proxmox", |c| Box::pin(test(c)));
     r.health_cluster.insert("proxmox", |c| Box::pin(cluster(c)));
     r.stats.insert("proxmox", |c| Box::pin(stats(c)));
@@ -129,6 +132,20 @@ fn storage(r: &Value) -> Value {
         "total": num(&r["maxdisk"]),
         "used": num(&r["disk"]),
         "isShared": r["shared"] == 1,
+    })
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        let token = format!(
+            "PVEAPIToken={}@{}!{}={}",
+            c.secret("username")?,
+            c.secret("realm")?,
+            c.secret("tokenId")?,
+            c.secret("apiKey")?
+        );
+        Ok(req.header("Authorization", token))
     })
 }
 

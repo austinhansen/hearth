@@ -16,6 +16,9 @@ use super::util::{date, num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("technitiumDns", AdapterAuth::Dynamic(http_auth));
     r.test.insert("technitiumDns", |c| Box::pin(test(c)));
     r.dns_summary
         .insert("technitiumDns", |c| Box::pin(summary(c)));
@@ -316,6 +319,17 @@ async fn toggle(c: Ctx, t: DnsToggle) -> R<()> {
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     Ok(summary(c).await?.stats())
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        let (s, token) = acquire(&c).await?;
+        Ok(match s.version {
+            Version::V15 => req.bearer_auth(token),
+            Version::Legacy => req.query(&[("token", token)]),
+        })
+    })
 }
 
 #[cfg(test)]

@@ -11,6 +11,9 @@ use super::util::{date, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("nextcloud", AdapterAuth::Dynamic(http_auth));
     r.test.insert("nextcloud", |c| Box::pin(test(c)));
     r.calendar
         .insert("nextcloud", |c, q| Box::pin(calendar(c, q)));
@@ -323,6 +326,16 @@ fn base64url(bytes: &[u8]) -> String {
         }
     }
     out
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        // OCS endpoints answer only requests that say they are API requests.
+        Ok(req
+            .basic_auth(c.secret("username")?, Some(c.secret("password")?))
+            .header("OCS-APIRequest", "true"))
+    })
 }
 
 #[cfg(test)]

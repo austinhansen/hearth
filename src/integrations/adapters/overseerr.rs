@@ -16,6 +16,15 @@ pub fn register(r: &mut Registry) {
 
 /// Register the Overseerr API for a kind (Overseerr, Jellyseerr, Seerr).
 pub fn register_kind(r: &mut Registry, kind: &'static str) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        kind,
+        AdapterAuth::Static(HttpAuth::Header {
+            name: "X-Api-Key",
+            prefix: "",
+            secret: "apiKey",
+        }),
+    );
     r.test.insert(kind, |c| Box::pin(test(c)));
     r.media_requests.insert(kind, |c| Box::pin(requests(c)));
     r.media_request_stats

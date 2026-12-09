@@ -10,6 +10,15 @@ use super::util::num;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "adGuardHome",
+        AdapterAuth::Static(HttpAuth::Basic {
+            user: "username",
+            fixed_user: "",
+            pass: "password",
+        }),
+    );
     r.test.insert("adGuardHome", |c| Box::pin(test(c)));
     r.dns_summary
         .insert("adGuardHome", |c| Box::pin(summary(c)));

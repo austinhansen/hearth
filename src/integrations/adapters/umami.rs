@@ -16,6 +16,8 @@ use super::util::{num, text, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert("umami", AdapterAuth::Dynamic(http_auth));
     r.test.insert("umami", |c| Box::pin(test(c)));
     r.stats.insert("umami", |c| Box::pin(stats(c)));
     r.extra.insert(("umami", "websites"), |c, _| {
@@ -503,6 +505,11 @@ async fn widget(c: Ctx, args: Value) -> R<Value> {
         "topPages": pages,
         "topReferrers": referrers,
     }))
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move { Ok(req.headers(auth(&c).await?)) })
 }
 
 #[cfg(test)]

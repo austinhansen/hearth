@@ -12,6 +12,11 @@ use super::util::{num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "speedtestTracker",
+        AdapterAuth::Static(HttpAuth::Bearer("apiKey")),
+    );
     r.test.insert("speedtestTracker", |c| Box::pin(test(c)));
     r.extra.insert(("speedtestTracker", "dashboard"), |c, _| {
         Box::pin(dashboard(c))

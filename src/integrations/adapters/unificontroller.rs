@@ -19,6 +19,9 @@ use super::util::{num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("unifiController", AdapterAuth::Dynamic(http_auth));
     r.test.insert("unifiController", |c| Box::pin(test(c)));
     r.network_controller
         .insert("unifiController", |c| Box::pin(summary(c)));
@@ -277,6 +280,18 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
             format!("{} ms", thousands(num(&s["www"]["latency"]))),
         ),
     ])
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        let s = session(&c, false).await?;
+        let mut req = req.header("Cookie", s.cookie);
+        if let Some(t) = s.csrf {
+            req = req.header("X-CSRF-Token", t);
+        }
+        Ok(req)
+    })
 }
 
 #[cfg(test)]
