@@ -6,9 +6,15 @@ Hearth.widget("rssFeed", {
     if (pending(ctx)) return;
     const o = ctx.options;
     const posts = ctx.data.posts || [];
+    const thumbW = Number(o.thumbnailWidth) || 140;
+    const thumbH = Number(o.thumbnailHeight) || 140;
+    const imageAttrs = { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" };
     const list = h("ol.feed", { dir: o.enableRtl ? "rtl" : null }, posts.map((p) => h("li",
       h("a.feed-post", { href: p.link, target: "_blank", rel: "noopener" },
-        o.showPosterImage && p.image ? h("img.feed-image", { src: p.image, alt: "", loading: "lazy", referrerPolicy: "no-referrer" }) : null,
+        !o.hideBackgroundImage && p.image ? h("img.feed-bg", { ...imageAttrs, src: p.image, fetchPriority: "low" }) : null,
+        o.showPosterImage && p.image
+          ? h("img.feed-image", { ...imageAttrs, src: p.image, style: { width: `${thumbW}px`, aspectRatio: `${thumbW} / ${thumbH}` } })
+          : null,
         h("span.feed-text",
           h("span.feed-meta", o.hideFeedTitle ? null : p.feed, p.published ? h("time", { datetime: p.published }, ago(p.published)) : null),
           h("b.feed-title", p.title),

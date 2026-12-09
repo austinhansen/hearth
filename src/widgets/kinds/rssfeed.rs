@@ -10,6 +10,11 @@ use serde_json::Value;
 use crate::integrations::{self, Error};
 use crate::widgets::{Opt, Registry, WidgetCtx, WidgetDef, to_value};
 
+const DEFAULT_DESCRIPTION_LENGTH: usize = 250;
+const MAX_DESCRIPTION_LENGTH: usize = 5000;
+/// Titles aren't limited by an option, but a broken feed shouldn't send pages of one.
+const MAX_TITLE_LENGTH: usize = 1000;
+
 pub fn register(r: &mut Registry) {
     r.add(
         WidgetDef::new("rssFeed", "RSS feeds", "rss")
@@ -20,7 +25,7 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::number(
                 "maximumAmountPosts",
                 "Posts to show",
-                40.0,
+                100.0,
                 1.0,
                 200.0,
             ))
@@ -31,9 +36,32 @@ pub fn register(r: &mut Registry) {
                 1.0,
                 50.0,
             ))
+            .opt(
+                Opt::number(
+                    "descriptionMaxLength",
+                    "Description length",
+                    DEFAULT_DESCRIPTION_LENGTH as f64,
+                    1.0,
+                    MAX_DESCRIPTION_LENGTH as f64,
+                )
+                .help("The most characters of each post's description to keep."),
+            )
             .opt(Opt::switch("hideDescription", "Hide descriptions", false))
             .opt(Opt::switch("hideFeedTitle", "Hide the feed name", false))
-            .opt(Opt::switch("showPosterImage", "Show images", true))
+            .opt(Opt::switch(
+                "hideBackgroundImage",
+                "Hide the faded image behind posts",
+                false,
+            ))
+            .opt(Opt::switch("showPosterImage", "Show images", false))
+            .opt(
+                Opt::slider("thumbnailWidth", "Image width", 140.0, 40.0, 400.0, 10.0)
+                    .when("showPosterImage"),
+            )
+            .opt(
+                Opt::slider("thumbnailHeight", "Image height", 140.0, 40.0, 400.0, 10.0)
+                    .when("showPosterImage"),
+            )
             .opt(Opt::switch("enableRtl", "Right-to-left text", false)),
     );
     r.data.insert("rssFeed", |c| Box::pin(data(c)));
@@ -80,20 +108,27 @@ fn plain(html: &str) -> String {
         .replace("&#39;", "'")
         .replace("&lt;", "<")
         .replace("&gt;", ">");
-    out.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(1000)
-        .collect()
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-async fn fetch(client: reqwest::Client, url: String) -> integrations::R<FeedOut> {
+/// At most `max` characters of `s`, with an ellipsis when some were cut.
+fn clip(s: String, max: usize) -> String {
+    match s.char_indices().nth(max) {
+        None => s,
+        Some((end, _)) => format!("{}…", s[..end].trim_end()),
+    }
+}
+
+async fn fetch(
+    client: reqwest::Client,
+    url: String,
+    description_length: usize,
+) -> integrations::R<FeedOut> {
     let bytes = integrations::send(client.get(&url)).await?.bytes().await?;
-    parse(url, &bytes)
+    parse(url, &bytes, description_length)
 }
 
-fn parse(url: String, bytes: &[u8]) -> integrations::R<FeedOut> {
+fn parse(url: String, bytes: &[u8], description_length: usize) -> integrations::R<FeedOut> {
     let feed = feed_rs::parser::parse(bytes).map_err(|e| Error::Parse(e.to_string()))?;
     let title = feed.title.map(|t| t.content).unwrap_or_else(|| url.clone());
     let posts = feed
@@ -105,7 +140,7 @@ fn parse(url: String, bytes: &[u8]) -> integrations::R<FeedOut> {
                 .summary
                 .map(|s| s.content)
                 .or_else(|| e.content.and_then(|c| c.body))
-                .map(|d| plain(&d))
+                .map(|d| clip(plain(&d), description_length))
                 .unwrap_or_default();
             let image = e
                 .media
@@ -120,7 +155,10 @@ fn parse(url: String, bytes: &[u8]) -> integrations::R<FeedOut> {
                 .next();
             Post {
                 feed: title.clone(),
-                title: e.title.map(|t| plain(&t.content)).unwrap_or_default(),
+                title: e
+                    .title
+                    .map(|t| clip(plain(&t.content), MAX_TITLE_LENGTH))
+                    .unwrap_or_default(),
                 link,
                 description,
                 image,
@@ -147,12 +185,19 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     if urls.is_empty() {
         return Err("Add a feed address in this widget's settings.".into());
     }
+    let description_length =
+        (c.opt_f64("descriptionMaxLength") as usize).clamp(1, MAX_DESCRIPTION_LENGTH);
     let feeds = join_all(urls.into_iter().map(|u| {
         let client = c.st.client.clone();
-        let key = format!("rss:{u}");
+        // Descriptions are cut when the feed is read, so the length is part of the key.
+        let key = format!("rss:{description_length}:{u}");
         async move {
-            match integrations::cached(key, Duration::from_secs(600), fetch(client, u.clone()))
-                .await
+            match integrations::cached(
+                key,
+                Duration::from_secs(600),
+                fetch(client, u.clone(), description_length),
+            )
+            .await
             {
                 Ok(f) => serde_json::json!({ "url": u, "title": f.title, "posts": f.posts }),
                 Err(e) => serde_json::json!({ "url": u, "error": e.to_string() }),
@@ -184,7 +229,7 @@ mod tests {
             <item><title>Old</title><pubDate>Tue, 01 Dec 2026 09:30:00 +0100</pubDate></item>
             <item><title>Undated</title></item>
             </channel></rss>"#;
-        let out = super::parse("https://example.com/feed".into(), rss).unwrap();
+        let out = super::parse("https://example.com/feed".into(), rss, 250).unwrap();
         assert_eq!(
             out.posts[0].published.unwrap().to_rfc3339(),
             "2026-12-01T08:30:00+00:00"
@@ -198,5 +243,24 @@ mod tests {
             super::plain("<p>Hello <b>you</b> &amp; me</p>"),
             "Hello you & me"
         );
+    }
+
+    #[test]
+    fn clips_descriptions() {
+        let rss = r#"<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
+            <item><title>A</title><description>Grüße aus Köln, wie geht's?</description></item>
+            <item><title>B</title><description>Short</description></item>
+            </channel></rss>"#;
+        let out = super::parse("https://example.com/feed".into(), rss.as_bytes(), 10).unwrap();
+        // Ten characters, not bytes, then an ellipsis; trailing space dropped.
+        assert_eq!(out.posts[0].description, "Grüße aus…");
+        assert_eq!(out.posts[1].description, "Short");
+    }
+
+    #[test]
+    fn clips_on_character_boundaries() {
+        assert_eq!(super::clip("ééé".into(), 2), "éé…");
+        assert_eq!(super::clip("ééé".into(), 3), "ééé");
+        assert_eq!(super::clip(String::new(), 1), "");
     }
 }
