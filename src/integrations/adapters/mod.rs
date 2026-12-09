@@ -98,6 +98,7 @@ pub mod wazuh;
 pub mod wud;
 pub mod xteve;
 pub mod yourspotify;
+pub mod youtarr;
 pub mod yuvomi;
 
 use super::Registry;
@@ -112,6 +113,7 @@ pub fn register_all(r: &mut Registry) {
     netalertx::register(r);
     jackett::register(r);
     yourspotify::register(r);
+    youtarr::register(r);
     romm::register(r);
     homebox::register(r);
     mealie::register(r);
