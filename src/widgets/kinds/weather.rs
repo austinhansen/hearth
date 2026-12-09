@@ -57,6 +57,80 @@ pub fn register(r: &mut Registry) {
     r.data.insert("weather", |c| Box::pin(data(c)));
 }
 
+// --- the weather in a board's header -----------------------------------------------------------
+//
+// The header shows the weather widget's data with the widget's own options, so anything the
+// widget gains, the header gains: its settings are built from the widget's options here, and
+// the `header_draws_every_option` test fails until static/board.js draws a new one.
+
+/// Weather widget options the header does another way: whether there's a forecast is the
+/// header's own setting (now, or now and the days ahead).
+const HEADER_SKIPS: &[&str] = &["hasForecast"];
+
+/// The header weather's settings, as the settings form takes them: every weather widget option
+/// but `HEADER_SKIPS`, with defaults that suit a one-line bar, then the header's own options.
+pub fn header_options() -> Vec<Value> {
+    let def = crate::widgets::REGISTRY
+        .def("weather")
+        .expect("the weather widget is registered");
+    let mut out: Vec<Value> = def
+        .options
+        .iter()
+        .filter(|o| !HEADER_SKIPS.contains(&o.key))
+        .map(|o| {
+            let mut v = serde_json::to_value(o).unwrap_or_default();
+            // Shown only while a skipped switch is on: the header has no such switch.
+            if v["when"]
+                .as_str()
+                .is_some_and(|w| HEADER_SKIPS.contains(&w))
+            {
+                v.as_object_mut().map(|m| m.remove("when"));
+            }
+            match o.key {
+                // No place until one is chosen: the header stays hidden until then.
+                "location" => {
+                    v["default"] = Value::Null;
+                    v["help"] = json!("Where the header's weather is for.");
+                }
+                // Whole degrees fit the bar.
+                "disableTemperatureDecimals" => v["default"] = json!(true),
+                // The short weekday alone fits the bar, and is what it always showed.
+                "dateFormat" => {
+                    v["default"] = json!("ddd");
+                    if let Some(c) = v["choices"].as_array_mut() {
+                        c.insert(0, json!(["ddd", "Mon"]));
+                    }
+                }
+                _ => {}
+            }
+            v
+        })
+        .collect();
+    for (key, label) in [
+        ("showFeelsLike", "Show what it feels like"),
+        ("showTodayRange", "Show today's high and low"),
+        ("showUv", "Show the UV index"),
+    ] {
+        out.push(serde_json::to_value(Opt::switch(key, label, true)).unwrap_or_default());
+    }
+    out
+}
+
+/// Saved header weather options with the header's defaults filled in and unknown keys dropped.
+pub fn header_resolve(saved: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    for o in header_options() {
+        let key = o["key"].as_str().unwrap_or_default().to_string();
+        let v = saved
+            .get(&key)
+            .filter(|v| !v.is_null())
+            .cloned()
+            .unwrap_or_else(|| o["default"].clone());
+        out.insert(key, v);
+    }
+    Value::Object(out)
+}
+
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let loc = &c.options["location"];
     let (lat, lon) = (
@@ -116,4 +190,52 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         },
         "forecast": forecast,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    /// Options the server applies when it loads the weather, so the header gets them for free.
+    const APPLIED_BY_THE_LOADER: &[&str] = &["location", "isFormatFahrenheit", "useImperialSpeed"];
+
+    /// Every option the weather widget has reaches the header: when this fails, a new weather
+    /// widget option needs drawing in the header too (headerWeather in static/board.js), or a
+    /// place in HEADER_SKIPS if the header does it another way.
+    #[test]
+    fn header_draws_every_option() {
+        let board_js = include_str!("../../../static/board.js");
+        for o in super::header_options() {
+            let key = o["key"].as_str().unwrap();
+            if APPLIED_BY_THE_LOADER.contains(&key) {
+                continue;
+            }
+            assert!(
+                board_js.contains(&format!("o.{key}")),
+                "The header weather (static/board.js) doesn't use the weather option “{key}”."
+            );
+        }
+    }
+
+    #[test]
+    fn header_options_suit_a_bar() {
+        let opts = super::header_options();
+        let keys: Vec<&str> = opts.iter().map(|o| o["key"].as_str().unwrap()).collect();
+        assert!(!keys.contains(&"hasForecast"));
+        assert!(keys.contains(&"animateIcons") && keys.contains(&"showUv"));
+        // forecastDayCount was shown only with hasForecast; the header always offers it.
+        let days = opts
+            .iter()
+            .find(|o| o["key"] == "forecastDayCount")
+            .unwrap();
+        assert!(days.get("when").is_none());
+
+        let a = super::header_resolve(&json!({ "showUv": false, "junk": 1 }));
+        assert_eq!(a["showUv"], false);
+        assert_eq!(a["showFeelsLike"], true);
+        assert_eq!(a["disableTemperatureDecimals"], true);
+        assert_eq!(a["dateFormat"], "ddd");
+        assert!(a["location"].is_null());
+        assert!(a.get("junk").is_none());
+    }
 }

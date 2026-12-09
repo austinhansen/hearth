@@ -91,7 +91,9 @@
   }
 
   /** The weather in the header, when the board asks for it: now, or now and the days ahead.
-   *  It loads after the page and refreshes every ten minutes, as the weather widget does. */
+   *  It loads after the page and refreshes every ten minutes, as the weather widget does.
+   *  Its options are the weather widget's (see header_options in widgets/kinds/weather.rs, whose
+   *  test fails until a new widget option is used here), already filled in with defaults. */
   let weatherTimer = null;
   function headerWeather() {
     const a = board.appearance;
@@ -99,7 +101,7 @@
     const { WEATHER, WEATHER_TEXT, WEATHER_DATE, WEATHER_ANIMATION, icon: wicon } = Hearth.W;
     const el = h("div.header-weather.glass", { "aria-live": "polite" });
     const o = a.headerWeatherOptions || {};
-    const t = (v) => Math.round(v) + "°";
+    const t = (v) => (o.disableTemperatureDecimals ? Math.round(v) : Number(v).toFixed(1)) + "°";
     // As in the weather widget: animated when asked for (weather.css stops it for reduced motion).
     const wx = (code, isDay) => {
       const svg = wicon(WEATHER(code, isDay), "hw-icon");
@@ -121,15 +123,19 @@
           ? h("span.hw-range", { title: "Today's high and low" }, h("span", "↑" + t(today.max)), h("span", "↓" + t(today.min)))
           : null;
         const uv = o.showUv !== false && c.uv != null ? uvBadge(c.uv, today.uvMax) : null;
+        const city = o.showCity && d.place ? h("span.hw-place", String(d.place).split(",")[0]) : null;
+        const humidity = o.showHumidity && c.humidity != null
+          ? h("span.hw-wind", { title: "Humidity" }, wicon("drop", "hw-icon"), h("b", `${c.humidity}%`))
+          : null;
         const wind = o.showCurrentWindSpeed && c.wind != null
           ? h("span.hw-wind", { title: "Wind speed" }, wicon("wind", "hw-icon"), h("b", String(Math.round(c.wind))), ` ${d.speedUnit}`)
           : null;
         const feels = o.showFeelsLike !== false && c.feels != null
           ? h("span.hw-feels", { title: "Feels like" }, "feels ", h("b", t(c.feels)))
           : null;
-        el.replaceChildren(h("span.hw-now", wx(c.code, c.isDay), h("b", t(c.temp))), feels, range, wind, uv, ...days);
+        el.replaceChildren(h("span.hw-now", wx(c.code, c.isDay), h("b", t(c.temp))), city, feels, range, humidity, wind, uv, ...days);
         el.hidden = false;
-        fitWeather = () => fitHeaderWeather(el, [...days].reverse().concat([uv, wind, feels, range].filter(Boolean)));
+        fitWeather = () => fitHeaderWeather(el, [...days].reverse().concat([uv, wind, humidity, feels, range, city].filter(Boolean)));
         fitWeather();
       } catch {
         el.hidden = true; // No place set yet, or Open-Meteo can't be reached: leave the header as it was.

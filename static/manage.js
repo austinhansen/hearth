@@ -101,7 +101,7 @@
     const full = b.access === "full";
     const body = document.body;
 
-    const tabs = [["general", "General"], ["appearance", "Appearance"], ["layout", "Layout"], ["css", "Custom CSS"], ...(full ? [["access", "Access"], ["danger", "Delete or rename"]] : [])];
+    const tabs = [["general", "General"], ["appearance", "Appearance"], ["layout", "Layout"], ["weather", "Weather"], ["css", "Custom CSS"], ...(full ? [["access", "Access"], ["danger", "Delete or rename"]] : [])];
     let tab = location.hash.slice(1) || "general";
     const content = h("div");
     const tabBar = h("nav.tabs", tabs.map(([id, label]) => h("a.tab", { href: "#" + id, onclick: () => setTimeout(draw), class: id === tab ? "active" : null, "data-label": label }, label)));
@@ -125,6 +125,20 @@
       const saved = await api("PUT", `/api/boards/${b.id}/appearance`, a);
       Object.assign(a, saved);
       toast("Saved");
+    };
+    // Like field(), but a div: a label would pass clicks on its text to the first button.
+    const fieldRow = (label, input, help) => h("div.field", h("span", label), input, help ? h("small", help) : null);
+    // One choice from a few, as a row of buttons.
+    const choice = (key, options) => {
+      const group = h("div.segmented", { role: "radiogroup" }, options.map(([v, l]) => {
+        const btn = h("button", { type: "button", role: "radio", "aria-checked": String(a[key] === v), class: a[key] === v ? "active" : null }, l);
+        btn.addEventListener("click", () => {
+          a[key] = v;
+          group.querySelectorAll("button").forEach((x) => { x.classList.toggle("active", x === btn); x.setAttribute("aria-checked", String(x === btn)); });
+        });
+        return btn;
+      }));
+      return group;
     };
 
     // The scene behind the page now: its colours and, unless the board has its own, its glass.
@@ -255,54 +269,30 @@
       } else if (tab === "layout") {
         const cols = h("input", { type: "number", min: 1, max: 24, value: a.columnCount });
         cols.addEventListener("input", () => (a.columnCount = Number(cols.value)));
-        // Like field(), but a div: a label would pass clicks on its text to the first button.
-        const fieldRow = (label, input, help) => h("div.field", h("span", label), input, help ? h("small", help) : null);
-        // One choice from a few, as a row of buttons.
-        const choice = (key, options) => {
-          const group = h("div.segmented", { role: "radiogroup" }, options.map(([v, l]) => {
-            const btn = h("button", { type: "button", role: "radio", "aria-checked": String(a[key] === v), class: a[key] === v ? "active" : null }, l);
-            btn.addEventListener("click", () => {
-              a[key] = v;
-              group.querySelectorAll("button").forEach((x) => { x.classList.toggle("active", x === btn); x.setAttribute("aria-checked", String(x === btn)); });
-            });
-            return btn;
-          }));
-          return group;
-        };
-        // Weather beside the header buttons: the weather widget's own place picker and units.
-        const wo = a.headerWeatherOptions || {};
-        const weatherChoice = choice("headerWeather", [["off", "Off"], ["now", "Now"], ["forecast", "Now + forecast"]]);
-        const weatherForm = Hearth.optionsForm([
-          { key: "location", input: "location", label: "Place", help: "Where the header's weather is for." },
-          { key: "showFeelsLike", input: "switch", label: "Show what it feels like", default: true },
-          { key: "showTodayRange", input: "switch", label: "Show today's high and low", default: true },
-          { key: "showUv", input: "switch", label: "Show the UV index", default: true },
-          { key: "showCurrentWindSpeed", input: "switch", label: "Show wind speed", default: false },
-          { key: "useImperialSpeed", input: "switch", label: "Wind in mph", default: false, when: "showCurrentWindSpeed" },
-          { key: "isFormatFahrenheit", input: "switch", label: "Fahrenheit", default: false },
-          { key: "animateIcons", input: "switch", label: "Animate weather icons", default: false },
-          { key: "forecastDayCount", input: "slider", label: "Forecast days", min: 1, max: 7, step: 1, default: 3 },
-          // The header is one line, so its forecast days default to the short weekday alone.
-          { key: "dateFormat", input: "select", label: "Forecast date format", default: "ddd", choices: [
-            ["ddd", "Mon"], ["dddd, MMMM D", "Monday, January 31"], ["dddd, D MMMM", "Monday, 31 January"], ["MMM D", "Jan 31"],
-            ["D MMM", "31 Jan"], ["DD/MM/YYYY", "31/01/2026"], ["MM/DD/YYYY", "01/31/2026"], ["DD/MM", "31/01"], ["MM/DD", "01/31"],
-          ] },
-        ], { location: wo.location || null, showFeelsLike: wo.showFeelsLike !== false, showTodayRange: wo.showTodayRange !== false, showUv: wo.showUv !== false, showCurrentWindSpeed: !!wo.showCurrentWindSpeed, useImperialSpeed: !!wo.useImperialSpeed, isFormatFahrenheit: !!wo.isFormatFahrenheit, animateIcons: !!wo.animateIcons, forecastDayCount: wo.forecastDayCount || 3, dateFormat: wo.dateFormat || "ddd" });
         // Title position only matters while there's a title to place.
         const titleChoice = choice("headerTitle", [["full", "Full"], ["compact", "Compact"], ["hidden", "Hidden"]]);
         const titlePosition = fieldRow("Title position", choice("headerAlign", [["left", "Left"], ["center", "Centre"]]));
         titlePosition.hidden = a.headerTitle === "hidden";
         titleChoice.addEventListener("click", () => { titlePosition.hidden = a.headerTitle === "hidden"; });
-        const weatherMore = h("div.fields-group",
-          fieldRow("Weather position", choice("headerWeatherSide", [["left", "Left"], ["right", "Right"]]), "Left puts it after the title, or beside the search bar when the title is in the middle."),
-          weatherForm.node);
         node = panel(h("h2", "Layout"), field("Columns on wide screens", cols, "Items are sized in columns. Narrow screens use fewer."),
           h("h3", "Header"),
           fieldRow("Height", choice("headerSize", [["normal", "Normal"], ["slim", "Slim"]]), "Slim uses smaller buttons and less space, so the board starts higher."),
           fieldRow("Board title", titleChoice),
           titlePosition,
           fieldRow("Search", choice("headerSearch", [["bar", "Bar"], ["icon", "Icon only"], ["hidden", "Hidden"]]), "F, ⌘K or / opens search however it's shown."),
-          fieldRow("Weather", weatherChoice), weatherMore,
+          h("p.hint", "Weather in the header has its own tab: ", h("a", { href: "#weather", onclick: () => setTimeout(draw) }, "Weather"), "."),
+          h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => save().catch((x) => toast(x.message)) }, "Save")));
+      } else if (tab === "weather") {
+        // The weather in the header: the weather widget's options (the server sends them, so a
+        // new widget option shows here by itself), plus where the bar sits.
+        const weatherChoice = choice("headerWeather", [["off", "Off"], ["now", "Now"], ["forecast", "Now + forecast"]]);
+        const weatherForm = Hearth.optionsForm(D.headerWeatherOptions || [], a.headerWeatherOptions || {});
+        const weatherMore = h("div.fields-group",
+          fieldRow("Position", choice("headerWeatherSide", [["left", "Left"], ["right", "Right"]]), "Left puts it after the title, or beside the search bar when the title is in the middle."),
+          weatherForm.node);
+        node = panel(h("h2", "Weather"),
+          h("p.hint", "Weather in the header, beside the buttons. It has the same options as the weather item, so it can show the same things."),
+          fieldRow("Show", weatherChoice), weatherMore,
           h("div.toolbar", h("button.button.primary", { type: "button", onclick: () => {
             a.headerWeatherOptions = { ...(a.headerWeatherOptions || {}), ...weatherForm.values() };
             save().catch((x) => toast(x.message));
