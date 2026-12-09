@@ -9,4 +9,6 @@
 .res-sub:has(.res-core).res-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
 .res-core { display: grid; gap: 3px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .res-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.res-row .res-label { min-width: 0; }
+/* Narrow cells (grid and horizontal layouts) wrap the value under its label instead of overlapping it. */
+.res-list .res-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px; }
+.res-list .res-row .meter-bar { flex-basis: 100%; }
