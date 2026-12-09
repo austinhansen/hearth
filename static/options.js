@@ -115,6 +115,8 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
 
   for (const o of options) {
     const v = values[o.key] ?? o.default;
+    // Set by the widget itself (a table's column layout, …): keep it as it is.
+    if (o.hidden) { getters[o.key] = () => v; continue; }
     let node;
     let get;
     switch (o.input) {

@@ -2,7 +2,8 @@
 // folder is bundled into /assets/widgets.js by build.rs, in name order (this one first).
 //
 // ctx: { el, item, options, data, error, loading, integrations, integrationDefs, apps,
-//        status, board, viewer, editing, canModify, refresh(), action(payload), onCleanup(fn) }
+//        status, board, viewer, editing, canModify, refresh(), action(payload),
+//        saveOptions(changes), onCleanup(fn) }
 "use strict";
 
 Hearth.widgets = {};

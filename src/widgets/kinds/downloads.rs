@@ -88,7 +88,8 @@ pub fn register(r: &mut Registry) {
                 50.0,
                 1.0,
                 1000.0,
-            )),
+            ))
+            .opts(Opt::table_layout()),
     );
     r.data.insert("downloads", |c| Box::pin(data(c)));
     r.actions.insert("downloads", |c, p| Box::pin(action(c, p)));

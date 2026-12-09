@@ -26,6 +26,21 @@ Hearth.widget("downloads", {
       h("span.dl-count", `${items.length} item${items.length === 1 ? "" : "s"}`),
       anyInteract ? h("button.button.small", { type: "button", onclick: () => Promise.all(results.filter((r) => r.integration.interact).map((r) => act(r.integration, { action: allPaused ? "resumeQueue" : "pauseQueue" }))) },
         icon(allPaused ? "play" : "pause"), allPaused ? "Resume all" : "Pause all") : null);
+    // Hearth shows downloads as a list, not Homarr's table, so there's nothing to drag or size;
+    // a column order saved in Homarr (or through the API) still orders each row's details.
+    const layout = Hearth.tableLayout(ctx, ["name", "progress", "size", "downSpeed", "upSpeed", "time", "state", "added", "ratio", "received", "sent", "category", "integration", "index", "type", "actions"]);
+    const DETAILS = [
+      { key: "state", cell: (i) => h("span", state(i.state)) },
+      { key: "progress", cell: (i) => h("span", `${Math.floor(i.progress * 1000) / 10}%`) },
+      { key: "size", cell: (i) => h("span", bytes(i.size)) },
+      { key: "downSpeed", cell: (i) => (i.downSpeed ? h("span", icon("arrowDown"), speed(i.downSpeed)) : null) },
+      { key: "upSpeed", cell: (i) => (i.upSpeed ? h("span", icon("arrowUp"), speed(i.upSpeed)) : null) },
+      { key: "ratio", cell: (i) => (i.sent !== undefined && i.size ? h("span", `ratio ${(i.sent / i.size).toFixed(2)}`) : null) },
+      { key: "category", cell: (i) => (i.category ? h("span", i.category.join(", ")) : null) },
+      { key: "time", cell: (i) => (i.time > 0 ? h("span", duration(i.time) + " left") : null) },
+      { key: "added", cell: (i) => (i.added ? h("span", Hearth.ago(i.added)) : null) },
+    ];
+    const details = layout.arrange(DETAILS.filter((d) => cols.has(d.key)));
     const state = (s) => ({ leeching: "Downloading", seeding: "Seeding", stalled: "Stalled", paused: "Paused", downloading: "Downloading", queued: "Queued", completed: "Done", failed: "Failed", processing: "Processing" })[s] || "Unknown";
     const rows = items.map((i) => {
       const paused = i.state === "paused";
@@ -37,16 +52,7 @@ Hearth.widget("downloads", {
             h("button.icon-button.tiny", { type: "button", title: paused ? "Resume" : "Pause", onclick: () => act(i.integration, { action: paused ? "resumeItem" : "pauseItem", id: i.id }) }, icon(paused ? "play" : "pause")),
             h("button.icon-button.tiny", { type: "button", title: "Remove (keeps files)", onclick: () => act(i.integration, { action: "deleteItem", id: i.id, fromDisk: false }) }, icon("x"))) : null),
         cols.has("progress") ? meter(i.progress * 100, i.state) : null,
-        h("div.dl-meta",
-          cols.has("state") ? h("span", state(i.state)) : null,
-          cols.has("progress") ? h("span", `${Math.floor(i.progress * 1000) / 10}%`) : null,
-          cols.has("size") ? h("span", bytes(i.size)) : null,
-          cols.has("downSpeed") && i.downSpeed ? h("span", icon("arrowDown"), speed(i.downSpeed)) : null,
-          cols.has("upSpeed") && i.upSpeed ? h("span", icon("arrowUp"), speed(i.upSpeed)) : null,
-          cols.has("ratio") && i.sent !== undefined && i.size ? h("span", `ratio ${(i.sent / i.size).toFixed(2)}`) : null,
-          cols.has("category") && i.category ? h("span", i.category.join(", ")) : null,
-          cols.has("time") && i.time > 0 ? h("span", duration(i.time) + " left") : null,
-          cols.has("added") && i.added ? h("span", Hearth.ago(i.added)) : null));
+        h("div.dl-meta", details.map((d) => d.cell(i))));
     });
     Hearth.W.put(ctx.el, h("div.downloads", head, rows.length ? h("ul.dl-list", rows) : note("Nothing downloading.")), errors(results));
   },

@@ -184,7 +184,7 @@
     return frame(`${titles[t.kind] || "Top"} · ${RANGE_LABEL[o.range]}`, null, h("span", { title: `${t.total} matching alerts` }, count(t.total)), body, footer);
   }
 
-  function agents(ov, o, L) {
+  function agents(ov, o, L, ctx) {
     const c = ov.counts;
     const tiles = h("div.wz-tiles", [["active", "Active", c.active], ["disconnected", "Disconnected", c.disconnected], ["never_connected", "Never connected", c.neverConnected], ["pending", "Pending", c.pending]]
       .map(([k, label, n]) => h("div.wz-tile.a-" + k, h("b", count(n)), h("small", label))));
@@ -205,20 +205,29 @@
     list = list.slice().sort(sorters[o.agentSortBy] || sorters.status);
     const newest = ov.agents.reduce((m, a) => (a.version && cmpVer(a.version, m) > 0 ? a.version : m), null);
     const shortOs = (n) => (n ? n.replace(/^Microsoft\s+/i, "").replace(/\s*GNU\/Linux/i, "").replace(/\s*\(.*\)\s*$/, "").trim() : "");
-    const rows = list.map((a) => h("tr",
-      h("td", h("i.wz-dot.a-" + a.status, { title: STATUS_LABEL[a.status] })),
-      h("td.wz-name", link(L && L.agent(a.id), a.name)),
-      h("td.wz-mono", a.ip || ""),
-      h("td", { title: [a.osName, a.osVersion].filter(Boolean).join(" ") }, shortOs(a.osName)),
-      o.showVersion ? h("td.wz-mono" + (newest && a.version && cmpVer(a.version, newest) < 0 ? ".wz-old" : ""), newest && a.version && cmpVer(a.version, newest) < 0 ? { title: `Older than the newest agent version (${newest})` } : {}, a.version || "") : null,
-      h("td.wz-dim", a.lastKeepAlive ? Hearth.ago(a.lastKeepAlive) : ""),
-      o.showGroups ? h("td", a.groups.map((g) => chip(g))) : null));
-    const head = h("tr", h("th"), h("th", "Name"), h("th", "IP"), h("th", "OS"), o.showVersion ? h("th", "Version") : null, h("th", "Keepalive"), o.showGroups ? h("th", "Groups") : null);
+    const older = (a) => newest && a.version && cmpVer(a.version, newest) < 0;
+    // Homarr's agent columns and default widths; people can move and resize them.
+    const COLUMNS = [
+      { key: "status", width: 26, label: "", td: (a) => h("td", h("i.wz-dot.a-" + a.status, { title: STATUS_LABEL[a.status] })) },
+      { key: "name", width: 170, label: "Name", td: (a) => h("td.wz-name", link(L && L.agent(a.id), a.name)) },
+      { key: "ip", width: 110, label: "IP", td: (a) => h("td.wz-mono", a.ip || "") },
+      { key: "os", width: 160, label: "OS", td: (a) => h("td", { title: [a.osName, a.osVersion].filter(Boolean).join(" ") }, shortOs(a.osName)) },
+      { key: "version", width: 80, label: "Version", show: o.showVersion,
+        td: (a) => h("td.wz-mono" + (older(a) ? ".wz-old" : ""), older(a) ? { title: `Older than the newest agent version (${newest})` } : {}, a.version || "") },
+      { key: "lastKeepAlive", width: 90, label: "Keepalive", td: (a) => h("td.wz-dim", a.lastKeepAlive ? Hearth.ago(a.lastKeepAlive) : "") },
+      { key: "groups", width: 110, label: "Groups", show: o.showGroups, td: (a) => h("td", a.groups.map((g) => chip(g))) },
+    ];
+    const layout = Hearth.tableLayout(ctx, COLUMNS.map((col) => col.key));
+    const shown = layout.arrange(COLUMNS.filter((col) => col.show !== false));
+    const rows = list.map((a) => h("tr", shown.map((col) => col.td(a))));
+    const head = h("tr", shown.map((col) => h("th", { data: { col: col.key }, "aria-label": col.label ? null : "Status" }, col.label)));
     const age = Date.now() - new Date(ov.asOf).getTime();
     const source = ov.source === "api" ? chip("Live", "green") : chip(`Snapshot ${Hearth.ago(ov.asOf).replace(/ ago$/, "")} old`, age < 20 * 60000 ? "green" : age < 2 * 3600000 ? "amber" : "red",
       age >= 2 * 3600000 ? `The agent snapshot from ${new Date(ov.asOf).toLocaleString()} is outdated. Check that the Wazuh dashboard monitoring job is running, or add server API credentials.`
         : `Read from the Wazuh dashboard's agent snapshot (wazuh-monitoring) taken at ${new Date(ov.asOf).toLocaleString()}. Add server API credentials for live data.`);
-    const body = h("div.wz-agents", tiles, list.length ? h("div.wz-scroll", h("table.wz-table", h("thead", head), h("tbody", rows)))
+    const table = h("table.wz-table", h("thead", head), h("tbody", rows));
+    layout.attach(table, shown);
+    const body = h("div.wz-agents", tiles, list.length ? h("div.wz-scroll", table)
       : empty(filter === "disconnected" ? "All agents are connected" : "No agents match this filter", filter === "disconnected"));
     return frame("Agents", L && L.agents, [h("small", `${count(c.total)} agents`), source], body);
   }
@@ -306,7 +315,7 @@
       if (!result) panel = h("div.skeleton");
       else if (result.error) panel = h("div.wz-empty.wz-error", icon("shield-off"), h("span", result.error));
       else {
-        try { panel = RENDER[view](result.data, o, L); } catch (e) { console.error(e); panel = note("This tab couldn't be drawn.", "error"); }
+        try { panel = RENDER[view](result.data, o, L, ctx); } catch (e) { console.error(e); panel = note("This tab couldn't be drawn.", "error"); }
       }
       const tabs = visible.length > 1 ? h("nav.wz-tabs.no-drag", { role: "tablist", "aria-label": "Wazuh" }, visible.map(([k, label, ic]) =>
         h("button.wz-tab" + (k === view ? ".on" : ""), {
