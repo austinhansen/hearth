@@ -60,7 +60,8 @@ pub fn register(r: &mut Registry) {
                 "Sort direction",
                 "asc",
                 &[("asc", "Ascending"), ("desc", "Descending")],
-            )),
+            ))
+            .opts(Opt::table_layout()),
     );
     r.data
         .insert("beszelSystemTable", |c| Box::pin(systems_data(c)));

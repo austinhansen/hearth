@@ -75,35 +75,40 @@ Hearth.widget("dockerContainers", {
         confirmButton("Remove", `Remove ${selected.length}?`, () => run("remove", selected), "button small danger")) : null) : null;
 
     const allSel = list.length > 0 && list.every((c) => el._dkSel.has(c.id));
+    // Columns people can move and resize; widths are Homarr's defaults.
+    const COLUMNS = [
+      { key: "name", width: 180, th: () => sortable("name", "Name"),
+        td: (c) => h("td", h("span.dk-name", { title: `${c.image}\n${c.status || ""}` }, iconImg(c.iconUrl, c.name, "tiny"), h("span", c.name))) },
+      { key: "state", width: 80, th: () => sortable("state", "State"), td: (c) => h("td", h("span.dk-state." + c.state, STATE[c.state] || c.state)) },
+      { key: "host", width: 100, th: () => h("th", "Host"), td: (c) => h("td.dk-dim", c.host) },
+      { key: "cpuUsage", width: 64, th: () => sortable("cpuUsage", "CPU"), td: (c, running) => h("td.dk-num", running ? `${c.cpuUsage.toFixed(2)}%` : "–") },
+      { key: "memoryUsage", width: 80, th: () => sortable("memoryUsage", "Memory"), td: (c, running) => h("td.dk-num", running ? bytes(c.memoryUsage) : "–") },
+      { key: "actions", width: 60, th: () => h("th", { "aria-label": "Actions" }), td: (c, running) => h("td.dk-actions.no-drag",
+        h("button.icon-button.tiny", { type: "button", title: running ? "Stop" : "Start", onclick: () => run(running ? "stop" : "start", [c.id]) }, icon(running ? "pause" : "play")),
+        h("button.icon-button.tiny", { type: "button", title: "Restart", onclick: () => run("restart", [c.id]) }, icon("refresh"))) },
+    ];
+    // The selection boxes stay first, outside the layout.
+    const layout = Hearth.tableLayout(ctx, COLUMNS.map((c) => c.key));
+    const shown = layout.arrange(COLUMNS.filter((c) => cols.has(c.key)));
     const head = h("tr",
       cols.has("actions") ? h("th.dk-check", h("input.no-drag", { type: "checkbox", checked: allSel, title: "Select all",
         onchange: (e) => { list.forEach((c) => (e.target.checked ? el._dkSel.add(c.id) : el._dkSel.delete(c.id))); rerender(); } })) : null,
-      cols.has("name") ? sortable("name", "Name") : null,
-      cols.has("state") ? sortable("state", "State") : null,
-      cols.has("host") ? h("th", "Host") : null,
-      cols.has("cpuUsage") ? sortable("cpuUsage", "CPU") : null,
-      cols.has("memoryUsage") ? sortable("memoryUsage", "Memory") : null,
-      cols.has("actions") ? h("th", "") : null);
+      shown.map((col) => { const th = col.th(); th.dataset.col = col.key; return th; }));
     const rows = list.map((c) => {
       const running = c.state === "running";
       return h("tr",
         cols.has("actions") ? h("td.dk-check", h("input.no-drag", { type: "checkbox", checked: el._dkSel.has(c.id),
           onchange: (e) => { e.target.checked ? el._dkSel.add(c.id) : el._dkSel.delete(c.id); rerender(); } })) : null,
-        cols.has("name") ? h("td", h("span.dk-name", { title: `${c.image}\n${c.status || ""}` }, iconImg(c.iconUrl, c.name, "tiny"), h("span", c.name))) : null,
-        cols.has("state") ? h("td", h("span.dk-state." + c.state, STATE[c.state] || c.state)) : null,
-        cols.has("host") ? h("td.dk-dim", c.host) : null,
-        cols.has("cpuUsage") ? h("td.dk-num", running ? `${c.cpuUsage.toFixed(2)}%` : "–") : null,
-        cols.has("memoryUsage") ? h("td.dk-num", running ? bytes(c.memoryUsage) : "–") : null,
-        cols.has("actions") ? h("td.dk-actions.no-drag",
-          h("button.icon-button.tiny", { type: "button", title: running ? "Stop" : "Start", onclick: () => run(running ? "stop" : "start", [c.id]) }, icon(running ? "pause" : "play")),
-          h("button.icon-button.tiny", { type: "button", title: "Restart", onclick: () => run("restart", [c.id]) }, icon("refresh"))) : null);
+        shown.map((col) => col.td(c, running)));
     });
     const running = list.filter((c) => c.state === "running");
     const foot = h("footer.dk-foot",
       h("small", `Total ${total} containers`),
       cols.has("cpuUsage") ? h("small", `Total CPU: ${running.reduce((s, c) => s + c.cpuUsage, 0).toFixed(2)}%`) : null,
       cols.has("memoryUsage") ? h("small", `Total Mem: ${bytes(running.reduce((s, c) => s + c.memoryUsage, 0))}`) : null);
+    const table = h("table.dk-table", h("thead", head), h("tbody", rows));
+    layout.attach(table, shown);
     Hearth.W.put(ctx.el, h("div.docker-containers", toolbar,
-      rows.length ? h("div.dk-scroll", h("table.dk-table", h("thead", head), h("tbody", rows))) : note("No containers found"), foot));
+      rows.length ? h("div.dk-scroll", table) : note("No containers found"), foot));
   },
 });

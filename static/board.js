@@ -246,8 +246,31 @@
         loadData(m, true);
         return r;
       },
+      saveOptions: (changes) => saveItemOptions(m, changes),
       onCleanup: (fn) => m.cleanups.push(fn),
     };
+  }
+
+  /** Change some of an item's options from inside its widget, like a table's column layout.
+   *  It shows at once; for people who may modify the board it's saved for everyone too. */
+  function saveItemOptions(m, changes) {
+    m.item.options = { ...m.item.options, ...changes };
+    const it = content.items.find((i) => i.id === m.item.id);
+    if (it && it !== m.item) it.options = { ...it.options, ...changes };
+    renderItem(m);
+    if (!canModify || !m.item.id) return;
+    // Dragging can change things quickly: send the last state once it settles.
+    m.pendingOptions = { ...m.pendingOptions, ...changes };
+    clearTimeout(m.optionsTimer);
+    m.optionsTimer = setTimeout(async () => {
+      const options = m.pendingOptions;
+      m.pendingOptions = null;
+      try {
+        await api("PATCH", `/api/boards/${board.id}/items/${m.item.id}`, { options });
+      } catch (e) {
+        toast(`Not saved: ${e.message}`, 6000);
+      }
+    }, 350);
   }
 
   function renderItem(m) {

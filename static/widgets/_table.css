@@ -1,0 +1,11 @@
+/* Column layouts arranged in the widget: see _table.js. */
+table.tl-fixed { table-layout: fixed; }
+table.tl-fixed th, table.tl-fixed td { overflow: hidden; text-overflow: ellipsis; max-width: none; }
+table.tl-live th[data-col] { position: relative; cursor: grab; user-select: none; }
+table.tl-live th.tl-dragging { opacity: 0.5; }
+table.tl-live th.tl-over { box-shadow: inset 2px 0 0 var(--accent); }
+.tl-handle { position: absolute; top: 0; right: -4px; bottom: 0; width: 8px; z-index: 1; cursor: col-resize; touch-action: none; }
+.tl-handle::after { content: ""; position: absolute; top: 20%; bottom: 20%; left: 3px; width: 2px; border-radius: 1px; background: var(--edge); opacity: 0; transition: opacity 120ms ease; }
+table.tl-live th:hover .tl-handle::after, .tl-handle:hover::after { opacity: 1; }
+body.tl-resizing, body.tl-resizing * { cursor: col-resize !important; user-select: none; }
+@media (prefers-reduced-motion: reduce) { .tl-handle::after { transition: none; } }

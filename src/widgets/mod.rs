@@ -110,6 +110,10 @@ impl WidgetDef {
         self.options.push(o);
         self
     }
+    pub fn opts(mut self, os: impl IntoIterator<Item = Opt>) -> Self {
+        self.options.extend(os);
+        self
+    }
 
     /// Options as saved, with defaults filled in and unknown keys dropped.
     pub fn resolve_options(&self, saved: &Value) -> Value {
@@ -140,6 +144,9 @@ pub struct Opt {
     /// Show only when another (switch) option is on: the key of that option.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<&'static str>,
+    /// Not in the settings form: the widget sets it itself (a table's column layout, …).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 #[derive(Serialize)]
@@ -187,6 +194,7 @@ impl Opt {
             default,
             input,
             when: None,
+            hidden: false,
         }
     }
     pub fn switch(key: &'static str, label: &'static str, default: bool) -> Self {
@@ -280,6 +288,22 @@ impl Opt {
     pub fn when(mut self, switch_key: &'static str) -> Self {
         self.when = Some(switch_key);
         self
+    }
+    pub fn hidden(mut self) -> Self {
+        self.hidden = true;
+        self
+    }
+    /// Homarr's hidden `columnOrder` and `columnWidths`: a table's column layout as people
+    /// arrange it in the widget (static/widgets/_table.js), as JSON text.
+    pub fn table_layout() -> [Self; 2] {
+        [
+            Self::text("columnOrder", "Column order", "")
+                .help("A JSON list of column keys, in order.")
+                .hidden(),
+            Self::text("columnWidths", "Column widths", "")
+                .help("A JSON object of column keys and widths in pixels.")
+                .hidden(),
+        ]
     }
 }
 
@@ -462,5 +486,37 @@ mod tests {
             .opt(Opt::text("b", "B", "x"));
         let v = d.resolve_options(&json!({ "b": "y", "junk": 1 }));
         assert_eq!(v, json!({ "a": true, "b": "y" }));
+    }
+
+    #[test]
+    fn table_layouts_are_hidden_options() {
+        for kind in [
+            "downloads",
+            "dockerContainers",
+            "beszelSystemTable",
+            "wazuh",
+        ] {
+            let d = REGISTRY.def(kind).unwrap();
+            let shown = serde_json::to_value(&d.options).unwrap();
+            for key in ["columnOrder", "columnWidths"] {
+                let o = shown
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|o| o["key"] == key)
+                    .unwrap_or_else(|| panic!("{kind} lacks {key}"));
+                assert_eq!(o["hidden"], true, "{kind}.{key}");
+                assert_eq!(o["default"], "");
+            }
+        }
+        // Options people see in the form don't say "hidden" at all.
+        let clock = serde_json::to_value(&REGISTRY.def("clock").unwrap().options).unwrap();
+        assert!(
+            clock
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|o| o.get("hidden").is_none())
+        );
     }
 }

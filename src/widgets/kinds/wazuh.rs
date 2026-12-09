@@ -150,7 +150,9 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::switch("includeRegistry", "Include Windows registry events", true))
             // Authentication failures tab
             .opt(Opt::number("authLimit", "Authentication failure agents", 6.0, 1.0, 25.0))
-            .opt(Opt::switch("showSourceIps", "Show top source IPs", true)),
+            .opt(Opt::switch("showSourceIps", "Show top source IPs", true))
+            // The agents table's column layout
+            .opts(Opt::table_layout()),
     );
     r.data.insert("wazuh", |c| Box::pin(data(c)));
 }

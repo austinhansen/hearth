@@ -68,7 +68,8 @@ pub fn register(r: &mut Registry) {
             .opt(
                 Opt::switch("filterAllowWildcards", "Allow wildcards", false)
                     .help("Use * for zero or more characters."),
-            ),
+            )
+            .opts(Opt::table_layout()),
     );
     r.data.insert("dockerContainers", |c| Box::pin(data(c)));
     r.actions
