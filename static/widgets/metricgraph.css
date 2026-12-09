@@ -1,0 +1,19 @@
+/* Metric graph: cards with a line each, or one combined chart. */
+.metric-graph { display: grid; gap: 8px; height: 100%; min-height: 0; }
+.metric-graph.cards.vertical { grid-auto-rows: 1fr; }
+.metric-graph.cards.horizontal { grid-auto-flow: column; grid-auto-columns: 1fr; }
+.metric-graph.cards.grid { grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; }
+.mg-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; padding: 8px 10px; border-radius: 12px; background: var(--well); }
+.metric-graph.shadow .mg-card { box-shadow: 0 2px 10px rgb(0 0 0 / 0.22); }
+.mg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mg-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-value { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mg-chart { flex: 1; min-height: 24px; }
+.mg-svg { display: block; width: 100%; height: 100%; }
+.mg-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.mg-key { display: inline-flex; align-items: center; gap: 6px; }
+.mg-key > i { width: 8px; height: 8px; border-radius: 50%; }
+
+.mg-entries { display: grid; gap: 6px; }
+.mg-entry { flex: 1; display: grid; gap: 6px; min-width: 0; }
+.mg-entries-editor > .inline { margin-top: 8px; }
