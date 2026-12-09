@@ -8,10 +8,18 @@ Hearth.widget("downloads", {
     const cols = new Set(o.columns || []);
     const results = ctx.data || [];
     const items = results.flatMap((r) => (r.data ? r.data.items.map((i) => ({ ...i, integration: r.integration })) : []));
+    // Each client's list arrives filtered, sorted and limited by the server; this merges them
+    // with the same keys (unknown time left last).
     const sortKey = o.defaultSort;
+    const keyOf = (i) => {
+      if (sortKey === "ratio") return i.sent !== undefined && i.size ? i.sent / i.size : 0;
+      if (sortKey === "received") return i.received ?? i.size * i.progress;
+      if (sortKey === "time" && !i.time) return Infinity;
+      return i[sortKey] ?? 0;
+    };
     items.sort((a, b) => {
-      const va = a[sortKey] ?? 0, vb = b[sortKey] ?? 0;
-      const c = typeof va === "string" ? va.localeCompare(vb) : va - vb;
+      const va = keyOf(a), vb = keyOf(b);
+      const c = typeof va === "string" ? va.localeCompare(vb) : va === vb ? 0 : va < vb ? -1 : 1;
       return o.descendingDefaultSort ? -c : c;
     });
     const act = async (integration, action) => {
@@ -19,10 +27,14 @@ Hearth.widget("downloads", {
     };
     const totalDown = results.reduce((s, r) => s + (r.data ? r.data.status.rates.down : 0), 0);
     const totalUp = results.reduce((s, r) => s + (r.data ? r.data.status.rates.up || 0 : 0), 0);
+    // Share ratio across torrent clients (the server applies the category filter if asked).
+    const traffic = results.reduce((t, r) => (r.data && r.data.status.totalDown !== undefined
+      ? { up: t.up + r.data.status.totalUp, down: t.down + r.data.status.totalDown } : t), { up: 0, down: 0 });
     const anyInteract = results.some((r) => r.integration.interact && r.data);
     const allPaused = results.every((r) => !r.data || r.data.status.paused);
     const head = h("header.dl-head",
       h("span", icon("arrowDown"), speed(totalDown)), h("span", icon("arrowUp"), speed(totalUp)),
+      traffic.down > 0 ? h("span.dl-ratio", { title: "Share ratio" }, `ratio ${(traffic.up / traffic.down).toFixed(2)}`) : null,
       h("span.dl-count", `${items.length} item${items.length === 1 ? "" : "s"}`),
       anyInteract ? h("button.button.small", { type: "button", onclick: () => Promise.all(results.filter((r) => r.integration.interact).map((r) => act(r.integration, { action: allPaused ? "resumeQueue" : "pauseQueue" }))) },
         icon(allPaused ? "play" : "pause"), allPaused ? "Resume all" : "Pause all") : null);
@@ -36,6 +48,7 @@ Hearth.widget("downloads", {
       { key: "downSpeed", cell: (i) => (i.downSpeed ? h("span", icon("arrowDown"), speed(i.downSpeed)) : null) },
       { key: "upSpeed", cell: (i) => (i.upSpeed ? h("span", icon("arrowUp"), speed(i.upSpeed)) : null) },
       { key: "ratio", cell: (i) => (i.sent !== undefined && i.size ? h("span", `ratio ${(i.sent / i.size).toFixed(2)}`) : null) },
+      { key: "type", cell: (i) => h("span", ({ torrent: "Torrent", usenet: "Usenet", miscellaneous: "HTTP" })[i.type] || i.type) },
       { key: "category", cell: (i) => (i.category ? h("span", i.category.join(", ")) : null) },
       { key: "time", cell: (i) => (i.time > 0 ? h("span", duration(i.time) + " left") : null) },
       { key: "added", cell: (i) => (i.added ? h("span", Hearth.ago(i.added)) : null) },

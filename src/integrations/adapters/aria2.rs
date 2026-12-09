@@ -197,7 +197,14 @@ async fn action(c: Ctx, a: DownloadAction) -> R<()> {
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let data = downloads(c, DownloadsQuery { limit: 1 }).await?;
+    let data = downloads(
+        c,
+        DownloadsQuery {
+            limit: 1,
+            ..Default::default()
+        },
+    )
+    .await?;
     Ok(super::sabnzbd::download_stats(&data.status))
 }
 

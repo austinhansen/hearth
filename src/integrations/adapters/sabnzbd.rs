@@ -87,7 +87,7 @@ fn time_left_ms(s: &str) -> f64 {
 
 fn map(
     queue: &Value,
-    history: &Value,
+    history_slots: &[Value],
     limit: usize,
     now_ms: f64,
 ) -> R<DownloadClientJobsAndStatus> {
@@ -124,33 +124,83 @@ fn map(
             }
         })
         .collect();
-    items.extend(
-        history["history"]["slots"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .map(|(index, s)| {
-                let completed = num(&s["completed"]);
-                DownloadClientItem {
-                    id: text(&s["nzo_id"]),
-                    index,
-                    name: text(&s["name"]),
-                    kind: "usenet".into(),
-                    size: num(&s["bytes"]),
-                    time: completed * 1000.0 - now_ms,
-                    added: Some(
-                        (completed - num(&s["download_time"]) - num(&s["postproc_time"])) * 1000.0,
-                    ),
-                    state: history_state(s["status"].as_str().unwrap_or("")).into(),
-                    progress: 1.0,
-                    category: category(&s["category"]),
-                    ..Default::default()
-                }
-            }),
-    );
+    items.extend(history_slots.iter().enumerate().map(|(index, s)| {
+        let completed = num(&s["completed"]);
+        DownloadClientItem {
+            id: text(&s["nzo_id"]),
+            index,
+            name: text(&s["name"]),
+            kind: "usenet".into(),
+            size: num(&s["bytes"]),
+            time: completed * 1000.0 - now_ms,
+            added: Some((completed - num(&s["download_time"]) - num(&s["postproc_time"])) * 1000.0),
+            state: history_state(s["status"].as_str().unwrap_or("")).into(),
+            progress: 1.0,
+            category: category(&s["category"]),
+            ..Default::default()
+        }
+    }));
     items.truncate(limit);
     Ok(DownloadClientJobsAndStatus { status, items })
+}
+
+const ARCHIVED_HISTORY_PAGE_SIZE: usize = 100;
+const MAX_ARCHIVED_HISTORY_PAGES: usize = 100;
+
+fn slots(history: &Value) -> Vec<Value> {
+    history["history"]["slots"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn is_processing(slot: &Value) -> bool {
+    !matches!(slot["status"].as_str(), Some("Completed" | "Failed"))
+}
+
+/// Homarr's `getSabnzbdHistorySlotsAsync`: page through SABnzbd's archived history (100 slots
+/// a page, at most 100 pages) until a page is short or entirely older than the window, then
+/// list processing jobs first and finished jobs within the window newest first, without
+/// repeating an `nzo_id`.
+async fn history_with_archive<F, Fut>(
+    active: Vec<Value>,
+    window_days: u32,
+    now_ms: f64,
+    mut fetch_page: F,
+) -> R<Vec<Value>>
+where
+    F: FnMut(usize, usize) -> Fut,
+    Fut: std::future::Future<Output = R<Vec<Value>>>,
+{
+    let cutoff = (now_ms / 1000.0).floor() - f64::from(window_days) * 86_400.0;
+    let mut archived = Vec::new();
+    for page in 0..MAX_ARCHIVED_HISTORY_PAGES {
+        let slots = fetch_page(
+            page * ARCHIVED_HISTORY_PAGE_SIZE,
+            ARCHIVED_HISTORY_PAGE_SIZE,
+        )
+        .await?;
+        let done = slots.len() < ARCHIVED_HISTORY_PAGE_SIZE
+            || slots.iter().all(|s| num(&s["completed"]) < cutoff);
+        archived.extend(slots);
+        if done {
+            break;
+        }
+    }
+    let mut finished: Vec<Value> = active
+        .iter()
+        .chain(&archived)
+        .filter(|s| !is_processing(s) && num(&s["completed"]) >= cutoff)
+        .cloned()
+        .collect();
+    finished.sort_by(|a, b| num(&b["completed"]).total_cmp(&num(&a["completed"])));
+    let mut seen = std::collections::HashSet::new();
+    Ok(active
+        .into_iter()
+        .filter(is_processing)
+        .chain(finished)
+        .filter(|s| seen.insert(text(&s["nzo_id"])))
+        .collect())
 }
 
 async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> {
@@ -158,12 +208,26 @@ async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> 
     let params = [("limit", limit.as_str())];
     let (queue, history) =
         tokio::try_join!(call(&c, "queue", &params), call(&c, "history", &params))?;
-    map(
-        &queue,
-        &history,
-        q.limit,
-        chrono::Utc::now().timestamp_millis() as f64,
-    )
+    let now = chrono::Utc::now().timestamp_millis() as f64;
+    let mut history_slots = slots(&history);
+    if q.include_archived_history {
+        let days = q.history_window_days.max(1);
+        history_slots = history_with_archive(history_slots, days, now, |start, limit| {
+            let c = c.clone();
+            async move {
+                let (start, limit) = (start.to_string(), limit.to_string());
+                let page = call(
+                    &c,
+                    "history",
+                    &[("archive", "1"), ("start", &start), ("limit", &limit)],
+                )
+                .await?;
+                Ok(slots(&page))
+            }
+        })
+        .await?;
+    }
+    map(&queue, &history_slots, q.limit, now)
 }
 
 async fn action(c: Ctx, a: DownloadAction) -> R<()> {
@@ -203,7 +267,14 @@ async fn action(c: Ctx, a: DownloadAction) -> R<()> {
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let data = downloads(c, DownloadsQuery { limit: 1 }).await?;
+    let data = downloads(
+        c,
+        DownloadsQuery {
+            limit: 1,
+            ..Default::default()
+        },
+    )
+    .await?;
     Ok(download_stats(&data.status))
 }
 
@@ -228,7 +299,7 @@ mod tests {
               "nzo_id": "SABnzbd_nzo_3", "postproc_time": 40, "name": "Done", "bytes": 5000 }
         ]}});
         let now = 1_700_000_100_000.0;
-        let d = map(&queue, &history, 10, now).unwrap();
+        let d = map(&queue, &slots(&history), 10, now).unwrap();
         assert!(!d.status.paused);
         assert_eq!(d.status.rates.down, (1024.5f64 * 1024.0).floor());
         assert_eq!(d.items.len(), 3);
@@ -250,7 +321,7 @@ mod tests {
         assert_eq!(h.added, Some((1_700_000_000.0 - 100.0) * 1000.0));
         assert_eq!(h.category, Some(vec!["tv".to_string()]));
 
-        let limited = map(&queue, &history, 2, now).unwrap();
+        let limited = map(&queue, &slots(&history), 2, now).unwrap();
         assert_eq!(limited.items.len(), 2);
     }
 
@@ -275,5 +346,109 @@ mod tests {
         assert_eq!(st.len(), 2);
         assert_eq!(st[0].value, "2.0 KB/s");
         assert_eq!(st[1].value, "Yes");
+    }
+
+    // Ported from Homarr's sabnzbd-history.spec.ts.
+    const NOW: f64 = 1_786_320_000_000.0; // 2026-08-10 UTC
+
+    fn slot(id: &str, days_ago: u32) -> Value {
+        json!({
+            "category": "test", "download_time": 60, "status": "Completed",
+            "completed": (NOW / 1000.0) as i64 - i64::from(days_ago) * 86_400,
+            "nzo_id": id, "postproc_time": 30, "name": id, "bytes": 1000,
+        })
+    }
+
+    fn ids(v: &[Value]) -> Vec<String> {
+        v.iter().map(|s| text(&s["nzo_id"])).collect()
+    }
+
+    /// Runs the merge with pages from `pages` (the last one repeats); returns the result and
+    /// the (start, limit) of every request.
+    async fn run(
+        active: Vec<Value>,
+        days: u32,
+        pages: Vec<Vec<Value>>,
+    ) -> (Vec<Value>, Vec<(usize, usize)>) {
+        let calls = std::cell::RefCell::new(Vec::new());
+        let out = history_with_archive(active, days, NOW, |start, limit| {
+            calls.borrow_mut().push((start, limit));
+            let n = calls.borrow().len() - 1;
+            let page = pages[n.min(pages.len() - 1)].clone();
+            async move { Ok(page) }
+        })
+        .await
+        .unwrap();
+        (out, calls.into_inner())
+    }
+
+    #[tokio::test]
+    async fn merges_filters_sorts_and_dedupes() {
+        let (out, _) = run(
+            vec![slot("active", 1), slot("duplicate", 3)],
+            10,
+            vec![vec![
+                slot("archived", 2),
+                slot("duplicate", 3),
+                slot("expired", 11),
+            ]],
+        )
+        .await;
+        assert_eq!(ids(&out), ["active", "archived", "duplicate"]);
+    }
+
+    #[tokio::test]
+    async fn includes_the_exact_cutoff() {
+        for days in [1, 2, 7, 14, 28] {
+            let (out, _) = run(
+                vec![],
+                days,
+                vec![vec![slot("inside", days), slot("outside", days + 1)]],
+            )
+            .await;
+            assert_eq!(ids(&out), ["inside"], "{days} days");
+        }
+    }
+
+    #[tokio::test]
+    async fn requests_another_page_when_full() {
+        let first = (0..100).map(|i| slot(&format!("p1-{i}"), 1)).collect();
+        let (_, calls) = run(vec![], 10, vec![first, vec![slot("page-2", 2)]]).await;
+        assert_eq!(calls, [(0, 100), (100, 100)]);
+    }
+
+    #[tokio::test]
+    async fn stops_after_a_full_page_outside_the_window() {
+        let expired = (0..100).map(|i| slot(&format!("e-{i}"), 11)).collect();
+        let (_, calls) = run(vec![], 10, vec![expired]).await;
+        assert_eq!(calls.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn stops_after_a_partial_page() {
+        let (_, calls) = run(vec![], 10, vec![vec![slot("archived", 1)]]).await;
+        assert_eq!(calls.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn keeps_processing_jobs_first() {
+        let mut processing = slot("processing", 0);
+        processing["status"] = json!("Extracting");
+        processing["completed"] = json!(0);
+        let (out, _) = run(
+            vec![processing, slot("expired", 8)],
+            7,
+            vec![vec![slot("archived", 1)]],
+        )
+        .await;
+        assert_eq!(ids(&out), ["processing", "archived"]);
+    }
+
+    #[tokio::test]
+    async fn bounds_requests() {
+        let recent = (0..100).map(|i| slot(&format!("r-{i}"), 1)).collect();
+        let (_, calls) = run(vec![], 7, vec![recent]).await;
+        assert_eq!(calls.len(), 100);
+        assert_eq!(calls.last(), Some(&(9900, 100)));
     }
 }

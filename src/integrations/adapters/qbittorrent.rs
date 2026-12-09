@@ -210,7 +210,14 @@ async fn action(c: Ctx, a: DownloadAction) -> R<()> {
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let data = downloads(c, DownloadsQuery { limit: 1000 }).await?;
+    let data = downloads(
+        c,
+        DownloadsQuery {
+            limit: 1000,
+            ..Default::default()
+        },
+    )
+    .await?;
     let leeching = data.items.iter().filter(|i| i.state == "leeching").count();
     let seeding = data.items.iter().filter(|i| i.state == "seeding").count();
     Ok(vec![
