@@ -56,6 +56,44 @@ Hearth.W = (() => {
   const WEATHER_TEXT = (code) => ({ 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Fog" })[code]
     || (code >= 95 ? "Thunderstorm" : code >= 85 ? "Snow showers" : code >= 80 ? "Showers" : code >= 71 ? "Snow" : code >= 61 ? "Rain" : code >= 51 ? "Drizzle" : "–");
 
+  /** Homarr's formatWeatherDate: a forecast day (YYYY-MM-DD) in one of the weather widget's
+   *  dateFormat patterns, with names in the browser's language. "ddd" (the header's default)
+   *  is the short weekday alone. */
+  function WEATHER_DATE(value, pattern = "dddd, MMMM D") {
+    const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value || "") ? `${value}T00:00:00Z` : value);
+    if (!value || Number.isNaN(date.getTime())) return "?";
+    if (pattern === "ddd") return date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" });
+    const p = {};
+    for (const part of new Intl.DateTimeFormat(undefined, {
+      weekday: "long",
+      year: "numeric",
+      month: pattern.includes("MMMM") ? "long" : pattern.includes("MMM") ? "short" : "2-digit",
+      day: pattern.includes("DD") ? "2-digit" : "numeric",
+      timeZone: "UTC",
+    }).formatToParts(date)) if (part.type !== "literal") p[part.type] = part.value;
+    switch (pattern) {
+      case "dddd, D MMMM": return `${p.weekday}, ${p.day} ${p.month}`;
+      case "MMM D": return `${p.month} ${p.day}`;
+      case "D MMM": return `${p.day} ${p.month}`;
+      case "DD/MM/YYYY": return `${p.day}/${p.month}/${p.year}`;
+      case "MM/DD/YYYY": return `${p.month}/${p.day}/${p.year}`;
+      case "DD/MM": return `${p.day}/${p.month}`;
+      case "MM/DD": return `${p.month}/${p.day}`;
+      default: return `${p.weekday}, ${p.month} ${p.day}`;
+    }
+  }
+  /** Homarr's animated-icon: the motion a weather code gets (a .wx-anim-* class in
+   *  weather.css), or null. The moon stays still. */
+  function WEATHER_ANIMATION(code, isDay = true) {
+    if (code === 0) return isDay ? "sun" : null;
+    if ([1, 2, 3].includes(code)) return "cloud";
+    if ([45, 48].includes(code)) return "fog";
+    if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return "rain";
+    if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow";
+    if ([95, 96, 99].includes(code)) return "storm";
+    return null;
+  }
+
   /** A horizontal meter. */
   const meter = (pct, cls = "") => h("span.meter-bar" + (cls ? "." + cls : ""), h("i", { style: { width: `${Math.max(0, Math.min(100, pct || 0))}%` } }));
 
@@ -72,5 +110,5 @@ Hearth.W = (() => {
   /** replaceChildren that skips null/false and flattens arrays. */
   const put = (el, ...nodes) => el.replaceChildren(...nodes.flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false));
 
-  return { put, note, pending, needsIntegrations, badge, errors, WEATHER, WEATHER_TEXT, meter, sized, icon, iconImg };
+  return { put, note, pending, needsIntegrations, badge, errors, WEATHER, WEATHER_TEXT, WEATHER_DATE, WEATHER_ANIMATION, meter, sized, icon, iconImg };
 })();

@@ -278,8 +278,14 @@
           { key: "showTodayRange", input: "switch", label: "Show today's high and low", default: true },
           { key: "showUv", input: "switch", label: "Show the UV index", default: true },
           { key: "isFormatFahrenheit", input: "switch", label: "Fahrenheit", default: false },
+          { key: "animateIcons", input: "switch", label: "Animate weather icons", default: false },
           { key: "forecastDayCount", input: "slider", label: "Forecast days", min: 1, max: 7, step: 1, default: 3 },
-        ], { location: wo.location || null, showFeelsLike: wo.showFeelsLike !== false, showTodayRange: wo.showTodayRange !== false, showUv: wo.showUv !== false, isFormatFahrenheit: !!wo.isFormatFahrenheit, forecastDayCount: wo.forecastDayCount || 3 });
+          // The header is one line, so its forecast days default to the short weekday alone.
+          { key: "dateFormat", input: "select", label: "Forecast date format", default: "ddd", choices: [
+            ["ddd", "Mon"], ["dddd, MMMM D", "Monday, January 31"], ["dddd, D MMMM", "Monday, 31 January"], ["MMM D", "Jan 31"],
+            ["D MMM", "31 Jan"], ["DD/MM/YYYY", "31/01/2026"], ["MM/DD/YYYY", "01/31/2026"], ["DD/MM", "31/01"], ["MM/DD", "01/31"],
+          ] },
+        ], { location: wo.location || null, showFeelsLike: wo.showFeelsLike !== false, showTodayRange: wo.showTodayRange !== false, showUv: wo.showUv !== false, isFormatFahrenheit: !!wo.isFormatFahrenheit, animateIcons: !!wo.animateIcons, forecastDayCount: wo.forecastDayCount || 3, dateFormat: wo.dateFormat || "ddd" });
         // Title position only matters while there's a title to place.
         const titleChoice = choice("headerTitle", [["full", "Full"], ["compact", "Compact"], ["hidden", "Hidden"]]);
         const titlePosition = fieldRow("Title position", choice("headerAlign", [["left", "Left"], ["center", "Centre"]]));
