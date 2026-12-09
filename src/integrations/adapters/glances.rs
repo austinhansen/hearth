@@ -16,6 +16,9 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("glances", |c| Box::pin(test(c)));
     r.health_system.insert("glances", |c| Box::pin(system(c)));
+    r.stats.insert("glances", |c| {
+        Box::pin(async move { Ok(super::util::system_stats(&system(c).await?)) })
+    });
 }
 
 static VERSIONS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);

@@ -20,6 +20,9 @@ pub fn register(r: &mut Registry) {
     r.test.insert("openmediavault", |c| Box::pin(test(c)));
     r.health_system
         .insert("openmediavault", |c| Box::pin(system_info(c)));
+    r.stats.insert("openmediavault", |c| {
+        Box::pin(async move { Ok(super::util::system_stats(&system_info(c).await?)) })
+    });
 }
 
 #[derive(Clone, Debug, PartialEq)]

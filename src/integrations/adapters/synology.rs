@@ -17,6 +17,9 @@ pub fn register(r: &mut Registry) {
     r.test.insert("synology", |c| Box::pin(test(c)));
     r.health_system
         .insert("synology", |c| Box::pin(system_info(c)));
+    r.stats.insert("synology", |c| {
+        Box::pin(async move { Ok(super::util::system_stats(&system_info(c).await?)) })
+    });
 }
 
 const AUTH_API: &str = "SYNO.API.Auth";

@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use crate::integrations::{Ctx, Error, R};
+use crate::integrations::{Ctx, Error, R, Stat, SystemHealthMonitoring, metric};
 
 /// A number from JSON that may be an integer, a float, or a numeric string.
 pub fn num(v: &Value) -> f64 {
@@ -92,9 +92,73 @@ pub fn expect_array(v: Value, what: &str) -> R<Vec<Value>> {
     }
 }
 
+/// Homarr's stats metrics for the system health integrations (Dash., Glances,
+/// OpenMediaVault, Synology, TrueNAS, Unraid), from their system info. None of them report
+/// network speeds here, so those two are null, as in Homarr when `network` is missing.
+pub fn system_stats(s: &SystemHealthMonitoring) -> Vec<Stat> {
+    let total = s.mem_used_in_bytes + s.mem_available_in_bytes;
+    let percent = (total > 0.0).then(|| s.mem_used_in_bytes / total * 100.0);
+    vec![
+        metric("cpu", "CPU", "percent", Some(s.cpu_utilization)),
+        metric(
+            "memoryUsed",
+            "Memory used",
+            "bytes",
+            Some(s.mem_used_in_bytes),
+        ),
+        metric(
+            "memoryAvailable",
+            "Memory available",
+            "bytes",
+            Some(s.mem_available_in_bytes),
+        ),
+        metric("memoryPercent", "Memory", "percent", percent),
+        metric("networkDown", "Network download", "bytesPerSecond", None),
+        metric("networkUp", "Network upload", "bytesPerSecond", None),
+        metric("cpuTemp", "CPU temperature", "celsius", s.cpu_temp),
+        metric("uptime", "Uptime", "seconds", Some(s.uptime)),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_stats_follow_homarr() {
+        let s = SystemHealthMonitoring {
+            cpu_utilization: 12.5,
+            mem_used_in_bytes: 3.0,
+            mem_available_in_bytes: 1.0,
+            uptime: 90.0,
+            cpu_temp: Some(48.0),
+            ..Default::default()
+        };
+        let stats = system_stats(&s);
+        let keys: Vec<&str> = stats.iter().map(|m| m.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "cpu",
+                "memoryUsed",
+                "memoryAvailable",
+                "memoryPercent",
+                "networkDown",
+                "networkUp",
+                "cpuTemp",
+                "uptime"
+            ]
+        );
+        assert_eq!(stats[3].raw, Some(serde_json::json!(75.0)));
+        assert_eq!(stats[3].label, "Memory");
+        assert_eq!(stats[4].raw, Some(Value::Null));
+        assert_eq!(stats[7].unit, "seconds");
+
+        // No memory reported: the percentage is unknown, not a division by zero.
+        let empty = system_stats(&SystemHealthMonitoring::default());
+        assert_eq!(empty[3].raw, Some(Value::Null));
+        assert_eq!(empty[6].raw, Some(Value::Null));
+    }
 
     #[test]
     fn formats() {

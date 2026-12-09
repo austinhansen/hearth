@@ -16,6 +16,9 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("dashDot", |c| Box::pin(test(c)));
     r.health_system.insert("dashDot", |c| Box::pin(system(c)));
+    r.stats.insert("dashDot", |c| {
+        Box::pin(async move { Ok(super::util::system_stats(&system(c).await?)) })
+    });
 }
 
 /// Per-integration CPU samples (average load across cores), newest first.

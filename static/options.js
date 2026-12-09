@@ -284,7 +284,15 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
         get = () => o.choices.map(([val]) => val).filter((val) => chosen.has(val));
         break;
       }
-      case "json": { const x = json(o, v); node = x.node; get = x.get; break; }
+      case "json": {
+        // Renderers can offer a proper editor for their JSON option:
+        // `Hearth.jsonEditors[check] = (option, value, ctx) => ({ node, get })`.
+        const editor = (Hearth.jsonEditors || {})[o.check];
+        const x = editor ? editor(o, v, ctx) : json(o, v);
+        node = editor ? field(o.label, x.node, o.help) : x.node;
+        get = x.get;
+        break;
+      }
       case "multiText": { const x = multiText(v); node = field(o.label, x.node, o.help); get = x.get; break; }
       case "location": { const x = location(v); node = field(o.label, x.node, o.help); get = x.get; break; }
       case "app": { const x = appSelect(v); node = field(o.label, x.node, o.help); get = x.get; break; }

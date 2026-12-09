@@ -9,6 +9,9 @@ use crate::integrations::*;
 pub fn register(r: &mut Registry) {
     r.test.insert("unraid", |c| Box::pin(test(c)));
     r.health_system.insert("unraid", |c| Box::pin(system(c)));
+    r.stats.insert("unraid", |c| {
+        Box::pin(async move { Ok(super::util::system_stats(&system(c).await?)) })
+    });
 }
 
 const TEST_QUERY: &str = "query { info { os { platform } } }";

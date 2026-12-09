@@ -10,7 +10,7 @@ use std::sync::{LazyLock, Mutex};
 
 use serde_json::{Value, json};
 
-use super::util::{num, text, thousands};
+use super::util::{num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
@@ -148,14 +148,5 @@ async fn toggle(c: Ctx, t: DnsToggle) -> R<()> {
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let s = summary(c).await?;
-    Ok(vec![
-        stat("Queries", thousands(s.dns_queries_today)),
-        stat("Blocked", thousands(s.ads_blocked_today)),
-        stat(
-            "Blocked %",
-            format!("{:.1}%", s.ads_blocked_today_percentage),
-        ),
-        stat("Blocklist", thousands(s.domains_being_blocked)),
-    ])
+    Ok(summary(c).await?.stats())
 }
