@@ -224,8 +224,9 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
   }
 
   // Options that only apply while a switch is on ("key") or a select has a value ("key=value",
-  // "key!=value"). Hidden options keep their values.
-  const holds = (cond) => {
+  // "key!=value"), or several of these joined by "&". Hidden options keep their values.
+  const holds = (cond) => cond.split("&").every(holdsOne);
+  const holdsOne = (cond) => {
     const m = /^([^!=]+)(!=|=)(.*)$/.exec(cond);
     const el = deciders[m ? m[1] : cond];
     if (!el) return true;

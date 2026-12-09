@@ -142,7 +142,8 @@ pub struct Opt {
     #[serde(flatten)]
     pub input: Input,
     /// Show only while another option allows it: `"key"` while that switch is on,
-    /// `"key=value"` / `"key!=value"` while that select has (or hasn't) that value.
+    /// `"key=value"` / `"key!=value"` while that select has (or hasn't) that value. Join
+    /// several with `&` for all of them at once (`"mode!=custom&grouped"`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<&'static str>,
     /// Not in the settings form: the widget sets it itself (a table's column layout, …).

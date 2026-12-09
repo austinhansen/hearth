@@ -1056,6 +1056,11 @@ fn normalize_devices(devices: &[Value]) -> Vec<Record> {
         let hidden = d["hidden"] == true;
         let name = text(&d["name"]);
         let zone = opt_text(&d["zone"]);
+        let device_ref = |entity_name: Option<String>| smart::EntityDevice {
+            id: text(&d["id"]),
+            name: name.clone(),
+            entity_name,
+        };
         let role = primary_role(d);
         let mut primary = role.and_then(|r| build_primary(d, r));
         let mut primary_role = role;
@@ -1091,6 +1096,7 @@ fn normalize_devices(devices: &[Value]) -> Vec<Record> {
                     domain: p.domain.into(),
                     name: name.clone(),
                     area_id: zone.clone(),
+                    device: Some(device_ref(None)),
                     state: if available {
                         p.state
                     } else {
@@ -1135,6 +1141,7 @@ fn normalize_devices(devices: &[Value]) -> Vec<Record> {
                     // The capability comes first so truncated names of one device's sensors stay distinguishable.
                     name: format!("{title} · {name}"),
                     area_id: zone.clone(),
+                    device: Some(device_ref(Some(title.clone()))),
                     state: if available {
                         s.state
                     } else {
@@ -1944,6 +1951,16 @@ mod tests {
             .find(|r| r.entity.id == "sensor.dev_1_measure_power")
             .unwrap();
         assert_eq!(power.entity.name, "Power · Desk lamp");
+        // Both belong to the lamp: the light is the device itself, the power its own reading.
+        let lamp = |entity_name: Option<&str>| {
+            Some(smart::EntityDevice {
+                id: "dev-1".into(),
+                name: "Desk lamp".into(),
+                entity_name: entity_name.map(str::to_string),
+            })
+        };
+        assert_eq!(light.entity.device, lamp(None));
+        assert_eq!(power.entity.device, lamp(Some("Power")));
         assert_eq!(power.entity.state, "7.5");
         assert_eq!(power.entity.device_class.as_deref(), Some("power"));
         assert_eq!(power.entity.state_class.as_deref(), Some("measurement"));
