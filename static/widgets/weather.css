@@ -1,0 +1,17 @@
+/* The "weather" widget: forecast dates and animated icons (the rest is in app.css). */
+.fc-day { min-width: 0; }
+.fc-date { text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
+
+/* Homarr's animated weather icons. */
+.wx-anim { display: inline-flex; }
+.wx-anim-sun { animation: wx-spin 16s linear infinite; transform-origin: center; }
+.wx-anim-cloud, .wx-anim-fog { animation: wx-drift 4s ease-in-out infinite; }
+.wx-anim-rain, .wx-anim-snow { animation: wx-fall 1.6s ease-in-out infinite; }
+.wx-anim-storm { animation: wx-flicker 3s ease-in-out infinite; }
+@keyframes wx-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes wx-drift { 0%, 100% { transform: translateX(-2px); } 50% { transform: translateX(2px); } }
+@keyframes wx-fall { 0% { transform: translateY(-2px); opacity: 0.4; } 50% { opacity: 1; } 100% { transform: translateY(2px); opacity: 0.4; } }
+@keyframes wx-flicker { 0%, 90%, 100% { opacity: 1; } 92%, 96% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) {
+  .wx-anim { animation: none; }
+}

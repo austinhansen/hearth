@@ -19,8 +19,9 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::switch(
                 "disableTemperatureDecimals",
                 "Round temperatures",
-                true,
+                false,
             ))
+            .opt(Opt::switch("animateIcons", "Animate weather icons", false))
             .opt(Opt::switch("showCity", "Show the place name", false))
             .opt(Opt::switch("showHumidity", "Show humidity", false))
             .opt(Opt::switch(
@@ -31,8 +32,26 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::switch("useImperialSpeed", "Wind in mph", false).when("showCurrentWindSpeed"))
             .opt(Opt::switch("hasForecast", "Show a forecast", false))
             .opt(
-                Opt::slider("forecastDayCount", "Forecast days", 5.0, 1.0, 7.0, 1.0)
+                Opt::slider("forecastDayCount", "Forecast days", 3.0, 1.0, 7.0, 1.0)
                     .when("hasForecast"),
+            )
+            .opt(
+                Opt::select(
+                    "dateFormat",
+                    "Forecast date format",
+                    "dddd, MMMM D",
+                    &[
+                        ("dddd, MMMM D", "Monday, January 31"),
+                        ("dddd, D MMMM", "Monday, 31 January"),
+                        ("MMM D", "Jan 31"),
+                        ("D MMM", "31 Jan"),
+                        ("DD/MM/YYYY", "31/01/2026"),
+                        ("MM/DD/YYYY", "01/31/2026"),
+                        ("DD/MM", "31/01"),
+                        ("MM/DD", "01/31"),
+                    ],
+                )
+                .when("hasForecast"),
             ),
     );
     r.data.insert("weather", |c| Box::pin(data(c)));
