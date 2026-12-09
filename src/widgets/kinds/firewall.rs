@@ -1,5 +1,5 @@
 //! The "firewall" widget: CPU, memory, version and interface traffic from firewalls
-//! (OPNsense). Ported from Homarr's firewall widget and its router.
+//! (OPNsense, pfSense). Ported from Homarr's firewall widget and its router.
 
 use std::sync::Arc;
 use std::time::Duration;

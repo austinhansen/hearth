@@ -97,7 +97,7 @@ Every command prints JSON. `hearth --help` explains the grid and lists more exam
 
 ## Integrations and widgets
 
-Hearth supports all 94 of Homarr's integrations:
+Hearth supports all 95 of Homarr's integrations:
 
 - **Downloads:** qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, aria2, slskd.
 - **The *arrs:** Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Jackett, Bazarr and Sportarr.
@@ -106,7 +106,7 @@ Hearth supports all 94 of Homarr's integrations:
 - **Ad blocking:** Pi-hole, AdGuard Home, Technitium.
 - **Smart home:** Home Assistant, Homey.
 - **System health:** Proxmox, TrueNAS, Unraid, Synology, OpenMediaVault, Glances, Dash.
-- **Networking:** UniFi, OPNsense, Gluetun, Traefik.
+- **Networking:** UniFi, OPNsense, pfSense, Gluetun, Traefik.
 - **And more:** Uptime Kuma, Immich, Paperless-ngx, Nextcloud, ntfy, Gotify, iCal feeds, and about forty services that feed the **Stats** widget.
 
 Two more are Hearth's own, since Homarr has neither: **Tautulli**, for who is streaming from Plex, and **OrbitWatch**, for who is reading or listening in BookOrbit. Both show up in the **Current media server streams** widget and feed the **Stats** widget.
