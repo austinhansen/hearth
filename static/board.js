@@ -121,12 +121,15 @@
           ? h("span.hw-range", { title: "Today's high and low" }, h("span", "↑" + t(today.max)), h("span", "↓" + t(today.min)))
           : null;
         const uv = o.showUv !== false && c.uv != null ? uvBadge(c.uv, today.uvMax) : null;
+        const wind = o.showCurrentWindSpeed && c.wind != null
+          ? h("span.hw-wind", { title: "Wind speed" }, wicon("wind", "hw-icon"), h("b", String(Math.round(c.wind))), ` ${d.speedUnit}`)
+          : null;
         const feels = o.showFeelsLike !== false && c.feels != null
           ? h("span.hw-feels", { title: "Feels like" }, "feels ", h("b", t(c.feels)))
           : null;
-        el.replaceChildren(h("span.hw-now", wx(c.code, c.isDay), h("b", t(c.temp))), feels, range, uv, ...days);
+        el.replaceChildren(h("span.hw-now", wx(c.code, c.isDay), h("b", t(c.temp))), feels, range, wind, uv, ...days);
         el.hidden = false;
-        fitWeather = () => fitHeaderWeather(el, [...days].reverse().concat([uv, feels, range].filter(Boolean)));
+        fitWeather = () => fitHeaderWeather(el, [...days].reverse().concat([uv, wind, feels, range].filter(Boolean)));
         fitWeather();
       } catch {
         el.hidden = true; // No place set yet, or Open-Meteo can't be reached: leave the header as it was.
