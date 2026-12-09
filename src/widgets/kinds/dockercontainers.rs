@@ -320,10 +320,7 @@ fn image_name(image: &str) -> String {
 }
 
 fn map_container(c: &Value, host: &str, cpu: f64, memory: f64) -> Value {
-    let name = c["Names"][0]
-        .as_str()
-        .map(|n| n.trim_start_matches('/').to_string())
-        .unwrap_or_else(|| "Unknown".into());
+    let name = container_name(c).unwrap_or("Unknown");
     let image = c["Image"].as_str().unwrap_or("");
     json!({
         "id": c["Id"],
@@ -340,7 +337,7 @@ fn map_container(c: &Value, host: &str, cpu: f64, memory: f64) -> Value {
 }
 
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    if !c.viewer.is_admin() {
+    if !may_use_docker(&c) {
         return Ok(json!({ "admin": false }));
     }
     let host = endpoint().map(|e| e.host()).unwrap_or_default();
@@ -390,9 +387,6 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
 }
 
 async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
-    if !c.viewer.is_admin() {
-        return Err("Only administrators can control Docker containers.".into());
-    }
     let act = p["action"].as_str().unwrap_or("");
     let ids: Vec<String> = p["ids"]
         .as_array()
@@ -400,11 +394,43 @@ async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
         .flatten()
         .filter_map(|v| v.as_str().map(str::to_string))
         .collect();
+    lifecycle(&c, act, &ids).await
+}
+
+/// Is this viewer allowed to see and control Docker containers? Administrators only, as in
+/// Homarr.
+pub fn may_use_docker(c: &WidgetCtx) -> bool {
+    c.viewer.is_admin()
+}
+
+/// Docker's containers (as the Engine API lists them), without stats, for administrators.
+/// `Ok(Err(message))` when Docker can't be reached.
+pub async fn list(c: &WidgetCtx) -> Result<Result<Vec<Value>, String>, String> {
+    if !may_use_docker(c) {
+        return Err("Only administrators can see Docker containers.".into());
+    }
+    match call(c, "GET", "/containers/json?all=true").await {
+        Ok(v) => Ok(Ok(v.as_array().cloned().unwrap_or_default())),
+        Err(DockerError::Unavailable(m)) => Ok(Err(m)),
+        Err(e) => Err(e.message()),
+    }
+}
+
+/// A container's name as people know it, without Docker's leading slash.
+pub fn container_name(c: &Value) -> Option<&str> {
+    c["Names"][0].as_str().map(|n| n.trim_start_matches('/'))
+}
+
+/// Start, stop, restart or remove containers, for administrators only.
+pub async fn lifecycle(c: &WidgetCtx, act: &str, ids: &[String]) -> Result<Value, String> {
+    if !may_use_docker(c) {
+        return Err("Only administrators can control Docker containers.".into());
+    }
     if ids.is_empty() {
         return Err("Choose at least one container.".into());
     }
     let mut errors = Vec::new();
-    for id in &ids {
+    for id in ids {
         if id.is_empty()
             || !id
                 .chars()
@@ -417,7 +443,7 @@ async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
             "remove" => ("DELETE", format!("/containers/{id}")),
             _ => return Err("Unknown action.".into()),
         };
-        if let Err(e) = call(&c, method, &path).await {
+        if let Err(e) = call(c, method, &path).await {
             errors.push(e.message());
         }
     }

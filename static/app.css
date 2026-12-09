@@ -618,6 +618,12 @@ body:not(.editing) .edit-only { display: none !important; }
 .app-name { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-desc { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-tile .dot { position: absolute; top: 2px; right: 2px; }
+/* A linked Docker container's start/stop button, shown on hover or focus (Homarr's container toggle). */
+.app-container-toggle { position: absolute; bottom: 0; right: 0; opacity: 0; transition: opacity 0.15s; }
+.app-tile:hover .app-container-toggle, .app-container-toggle:focus-visible, .item-body:focus-within .app-container-toggle { opacity: 1; }
+@media (hover: none) { .app-container-toggle { opacity: 0.8; } }
+.app-suggest { position: absolute; inset: auto 4px 4px; display: flex; justify-content: center; }
+.app-suggest:empty { display: none; }
 a.app-tile:hover .app-icon { transform: translateY(-1px) scale(1.03); }
 .app-tile .app-icon { transition: transform 0.18s ease; }
 
