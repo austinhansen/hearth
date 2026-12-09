@@ -102,7 +102,11 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
 }
 
 /// The system health with file systems matched to their S.M.A.R.T. data, as `disks`.
-fn system_view(d: SystemHealthMonitoring, visible: &[String], integration_id: &str) -> Value {
+pub(crate) fn system_view(
+    d: SystemHealthMonitoring,
+    visible: &[String],
+    integration_id: &str,
+) -> Value {
     let shown = |name: &str| {
         visible.is_empty()
             || visible
