@@ -133,7 +133,8 @@
         const feels = o.showFeelsLike !== false && c.feels != null
           ? h("span.hw-feels", { title: "Feels like" }, "feels ", h("b", t(c.feels)))
           : null;
-        el.replaceChildren(h("span.hw-now", wx(c.code, c.isDay), h("b", t(c.temp))), city, feels, range, humidity, wind, uv, ...days);
+        // replaceChildren writes a null as the text "null", so leave out the parts that are off.
+        el.replaceChildren(...[h("span.hw-now", wx(c.code, c.isDay), h("b", t(c.temp))), city, feels, range, humidity, wind, uv, ...days].filter(Boolean));
         el.hidden = false;
         fitWeather = () => fitHeaderWeather(el, [...days].reverse().concat([uv, wind, humidity, feels, range, city].filter(Boolean)));
         fitWeather();
