@@ -8,6 +8,9 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("plantit", AdapterAuth::Dynamic(http_auth));
     r.test.insert("plantit", |c| {
         Box::pin(async move { stats(c).await.map(|_| ()) })
     });
@@ -49,6 +52,11 @@ fn map_stats(v: &Value) -> R<Vec<Stat>> {
         stat("Photos", n("imageCount")?),
         stat("Events", n("diaryEntryCount")?),
     ])
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move { Ok(req.bearer_auth(token(&c).await?)) })
 }
 
 #[cfg(test)]

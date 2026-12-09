@@ -11,6 +11,9 @@ use super::util::{num, text, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("navidrome", AdapterAuth::Dynamic(http_auth));
     r.test.insert("navidrome", |c| Box::pin(test(c)));
     r.media_sessions
         .insert("navidrome", |c, q| Box::pin(sessions(c, q)));
@@ -149,6 +152,19 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
         stat("Albums", thousands(num(&d["albumCount"]))),
         stat("Songs", thousands(num(&d["songCount"]))),
     ])
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        Ok(req.query(&[
+            ("u", c.secret("username")?),
+            ("p", c.secret("password")?),
+            ("v", "1.16.1"),
+            ("c", "hearth"),
+            ("f", "json"),
+        ]))
+    })
 }
 
 #[cfg(test)]
