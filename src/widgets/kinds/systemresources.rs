@@ -11,7 +11,7 @@ pub fn register(r: &mut Registry) {
         WidgetDef::new("systemResources", "System resources", "cpu")
             .describe("CPU, memory and network of the machine Hearth runs on.")
             .size(2, 2)
-            .refresh(5)
+            .refresh_interval(10)
             .opt(Opt::multi_select(
                 "visibleCharts",
                 "Show",

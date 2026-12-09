@@ -14,7 +14,7 @@ pub fn register(r: &mut Registry) {
             .describe("Queries, blocked queries and blocklist size from your ad blocker.")
             .integration_categories(&["dnsHole"])
             .size(2, 2)
-            .refresh(30)
+            .refresh_interval(10)
             .opt(Opt::switch(
                 "usePiHoleColors",
                 "Use Pi-hole's colours",

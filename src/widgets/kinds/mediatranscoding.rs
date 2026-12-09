@@ -19,7 +19,7 @@ pub fn register(r: &mut Registry) {
             .integration_categories(&["mediaTranscoding"])
             .max_integrations(1)
             .size(1, 1)
-            .refresh(10)
+            .refresh_interval(10)
             .opt(Opt::select(
                 "defaultView",
                 "Default view",

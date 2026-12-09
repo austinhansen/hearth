@@ -24,7 +24,7 @@ pub fn register(r: &mut Registry) {
         WidgetDef::new("dockerContainers", "Docker stats", "server")
             .describe("Stats of your containers. Only administrators can see and control them.")
             .size(1, 1)
-            .refresh(30)
+            .refresh_interval(30)
             .opt(Opt::multi_select(
                 "columns",
                 "Columns",
