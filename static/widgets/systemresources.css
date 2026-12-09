@@ -1,0 +1,12 @@
+.res-panel { display: grid; gap: 8px; min-width: 0; }
+.res-list { display: grid; gap: 12px; min-width: 0; }
+.res-list.res-horizontal { grid-auto-flow: column; grid-auto-columns: minmax(120px, 1fr); overflow-x: auto; }
+.res-list.res-grid, .res-sub.res-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.res-list.res-shadow > * { padding: 8px 10px; border-radius: 10px; background: rgb(255 255 255 / 0.04); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); }
+.res-group { display: grid; gap: 6px; min-width: 0; }
+.res-sub { display: grid; gap: 8px; min-width: 0; }
+.res-sub.res-horizontal { grid-auto-flow: column; grid-auto-columns: minmax(48px, 1fr); overflow-x: auto; }
+.res-sub:has(.res-core).res-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+.res-core { display: grid; gap: 3px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.res-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-row .res-label { min-width: 0; }

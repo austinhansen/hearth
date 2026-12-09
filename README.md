@@ -122,7 +122,7 @@ Where Hearth differs from Homarr:
 
 Home servers often use self-signed certificates, so status checks and integrations accept any certificate.
 
-The **Docker containers** widget needs the Docker socket mounted, for example `-v /var/run/docker.sock:/var/run/docker.sock`. Only administrators can see it or use it. The **System disks** widget shows a health-monitoring integration's disks when one is attached; otherwise it shows the disks mounted in the container, so mount a host drive read-only to include it.
+The **Docker containers** widget needs the Docker socket mounted, for example `-v /var/run/docker.sock:/var/run/docker.sock`. Only administrators can see it or use it. The **System disks** widget shows a health-monitoring integration's disks when one is attached; otherwise it shows the disks mounted in the container, so mount a host drive read-only to include it. The **System resources** widget charts a health-monitoring integration (Dash., Glances, OpenMediaVault, Synology, TrueNAS or Unraid) when one is attached, and the machine Hearth runs on otherwise.
 
 ## Development
 
