@@ -96,10 +96,16 @@
   function headerWeather() {
     const a = board.appearance;
     if (!a.headerWeather || a.headerWeather === "off") return null;
-    const { WEATHER, WEATHER_TEXT, icon: wicon } = Hearth.W;
+    const { WEATHER, WEATHER_TEXT, WEATHER_DATE, WEATHER_ANIMATION, icon: wicon } = Hearth.W;
     const el = h("div.header-weather.glass", { "aria-live": "polite" });
     const o = a.headerWeatherOptions || {};
     const t = (v) => Math.round(v) + "°";
+    // As in the weather widget: animated when asked for (weather.css stops it for reduced motion).
+    const wx = (code, isDay) => {
+      const svg = wicon(WEATHER(code, isDay), "hw-icon");
+      const anim = o.animateIcons ? WEATHER_ANIMATION(code, isDay) : null;
+      return anim ? h("span.wx-anim.wx-anim-" + anim, svg) : svg;
+    };
     const load = async () => {
       try {
         const { data: d } = await api("GET", `/api/boards/${board.id}/header-weather`);
@@ -108,8 +114,8 @@
         el.title = `${d.place ? String(d.place).split(",")[0] + ": " : ""}${WEATHER_TEXT(c.code)}, ${t(today.max)} / ${t(today.min)}`;
         const days = a.headerWeather === "forecast"
           ? d.forecast.slice(1, 1 + Math.max(1, Math.min(7, o.forecastDayCount || 3))).map((f) => h("span.hw-day",
-            h("small", new Date(f.date + "T12:00").toLocaleDateString(undefined, { weekday: "short" })),
-            wicon(WEATHER(f.code), "hw-icon"), h("b", t(f.max))))
+            h("small", WEATHER_DATE(f.date, o.dateFormat || "ddd")),
+            wx(f.code, true), h("b", t(f.max))))
           : [];
         const range = o.showTodayRange !== false && today.max != null
           ? h("span.hw-range", { title: "Today's high and low" }, h("span", "↑" + t(today.max)), h("span", "↓" + t(today.min)))
@@ -118,7 +124,7 @@
         const feels = o.showFeelsLike !== false && c.feels != null
           ? h("span.hw-feels", { title: "Feels like" }, "feels ", h("b", t(c.feels)))
           : null;
-        el.replaceChildren(h("span.hw-now", wicon(WEATHER(c.code, c.isDay), "hw-icon"), h("b", t(c.temp))), feels, range, uv, ...days);
+        el.replaceChildren(h("span.hw-now", wx(c.code, c.isDay), h("b", t(c.temp))), feels, range, uv, ...days);
         el.hidden = false;
         fitWeather = () => fitHeaderWeather(el, [...days].reverse().concat([uv, feels, range].filter(Boolean)));
         fitWeather();

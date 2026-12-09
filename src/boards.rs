@@ -53,7 +53,8 @@ pub struct Appearance {
     /// Weather in the header: "off", "now" (current conditions) or "forecast" (and the days ahead).
     pub header_weather: String,
     /// The header weather's place and units, as weather widget options: location,
-    /// isFormatFahrenheit, forecastDayCount.
+    /// isFormatFahrenheit, forecastDayCount, animateIcons, dateFormat (the widget's patterns, or
+    /// "ddd" for the short weekday, the header's default).
     pub header_weather_options: Value,
     /// Which side of the header the weather sits on: "right" (by the buttons) or "left".
     pub header_weather_side: String,
