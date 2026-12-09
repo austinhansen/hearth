@@ -13,6 +13,18 @@ pub fn register(r: &mut Registry) {
     r.test.insert("tdarr", |c| Box::pin(test(c)));
     r.transcoding
         .insert("tdarr", |c, input| Box::pin(transcoding(c, input)));
+    r.stats.insert("tdarr", |c| Box::pin(stats(c)));
+}
+
+/// Homarr's Tdarr stats metrics, from the transcoding statistics.
+const STATS: &[(&str, &str)] = &[
+    ("totalFileCount", "Files"),
+    ("totalTranscodeCount", "Transcodes"),
+    ("failedTranscodeCount", "Failed transcodes"),
+];
+
+async fn stats(c: Ctx) -> R<Vec<Stat>> {
+    Ok(count_metrics(&statistics(&c).await?, STATS))
 }
 
 fn with_key(c: &Ctx, req: RequestBuilder) -> RequestBuilder {
@@ -210,6 +222,23 @@ mod tests {
         assert_eq!(s["stagedHealthCheckCount"], 5.0);
         assert_eq!(s["videoCodecs"][0]["name"], "hevc");
         assert_eq!(s["videoContainers"], json!([]));
+        let stats = count_metrics(&s, STATS);
+        let got: Vec<_> = stats
+            .iter()
+            .map(|m| (m.key.as_str(), m.label.as_str(), m.raw.clone()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("totalFileCount", "Files", Some(json!(120.0))),
+                ("totalTranscodeCount", "Transcodes", Some(json!(40.0))),
+                (
+                    "failedTranscodeCount",
+                    "Failed transcodes",
+                    Some(json!(2.0))
+                ),
+            ]
+        );
     }
 
     #[test]

@@ -19,6 +19,17 @@ pub fn register(r: &mut Registry) {
         .insert(("anchor", "getNote"), |c, a| Box::pin(get_note(c, a)));
     r.extra
         .insert(("anchor", "updateNote"), |c, a| Box::pin(update_note(c, a)));
+    r.stats.insert("anchor", |c| Box::pin(stats(c)));
+}
+
+/// Homarr's Anchor stats metric: how many notes the note list returned.
+async fn stats(c: Ctx) -> R<Vec<Stat>> {
+    Ok(note_stats(&list_notes(c, json!({})).await?))
+}
+
+fn note_stats(notes: &Value) -> Vec<Stat> {
+    let n = notes.as_array().map_or(0, Vec::len) as f64;
+    vec![metric("notes", "Retrieved notes", "count", Some(n))]
 }
 
 async fn test(c: Ctx) -> R<()> {
@@ -161,6 +172,16 @@ async fn update_note(c: Ctx, a: Value) -> R<Value> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    #[test]
+    fn counts_retrieved_notes() {
+        let s = super::note_stats(&json!([{ "id": "a" }, { "id": "b" }]));
+        assert_eq!(
+            (s[0].key.as_str(), s[0].label.as_str()),
+            ("notes", "Retrieved notes")
+        );
+        assert_eq!(s[0].raw, Some(json!(2.0)));
+    }
 
     fn summary() -> serde_json::Value {
         json!({ "id": "n1", "title": "Shopping", "updatedAt": "2026-01-01T10:00:00Z", "isPinned": true, "tagIds": ["t1"], "permission": "owner" })
