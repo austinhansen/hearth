@@ -18,6 +18,9 @@ const PROJECT_DETAIL_CONCURRENCY: usize = 4;
 const PROJECT_DETAIL_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("coolify", AdapterAuth::Static(HttpAuth::Bearer("apiKey")));
     r.test.insert("coolify", |c| Box::pin(test(c)));
     r.version.insert("coolify", |c| Box::pin(version(c)));
     r.extra.insert(("coolify", "instanceInfo"), |c, _| {

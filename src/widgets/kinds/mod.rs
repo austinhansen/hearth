@@ -35,6 +35,7 @@ pub mod mediarequests_requestlist;
 pub mod mediarequests_requeststats;
 pub mod mediaserver;
 pub mod mediatranscoding;
+pub mod metricgraph;
 pub mod minecraftserverstatus;
 pub mod networkcontrollerstatus;
 pub mod networkcontrollersummary;
@@ -95,6 +96,7 @@ pub fn register_all(r: &mut Registry) {
     mediarequests_requestlist::register(r);
     mediarequests_requeststats::register(r);
     mediatranscoding::register(r);
+    metricgraph::register(r);
     mediamissing::register(r);
     minecraftserverstatus::register(r);
     networkcontrollersummary::register(r);

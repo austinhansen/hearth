@@ -11,6 +11,7 @@ pub mod values;
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use futures::future::join_all;
 use serde::Serialize;
@@ -45,6 +46,10 @@ pub struct WidgetDef {
     pub min_size: (u32, u32),
     /// How often the board refreshes server data, in seconds. 0 means no server data.
     pub refresh: u32,
+    /// People can change `refresh` with the [`REFRESH_INTERVAL`] option (see
+    /// [`WidgetDef::refresh_interval`]); the board then polls at the option's value.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub refresh_option: bool,
     pub options: Vec<Opt>,
     /// Rewrites options saved under older keys or values before they're resolved, since
     /// resolving drops keys the definition no longer has.
@@ -54,6 +59,12 @@ pub struct WidgetDef {
 
 /// Moves options saved in an older shape to the current keys (see [`WidgetDef::migrate`]).
 pub type MigrateFn = fn(&mut Map<String, Value>);
+
+/// The option that sets how often a polling widget refreshes, in seconds (Homarr's
+/// `refreshInterval`, from createWidgetRefreshIntervalOptions).
+pub const REFRESH_INTERVAL: &str = "refreshInterval";
+/// The shortest and longest refresh intervals people can choose, in seconds.
+pub const REFRESH_RANGE: (u32, u32) = (5, 3600);
 
 impl WidgetDef {
     pub fn new(kind: &'static str, name: &'static str, icon: &'static str) -> Self {
@@ -68,6 +79,7 @@ impl WidgetDef {
             size: (2, 2 * ROWS_PER_CELL),
             min_size: (1, ROWS_PER_CELL),
             refresh: 0,
+            refresh_option: false,
             options: Vec::new(),
             migrate: None,
         }
@@ -92,6 +104,13 @@ impl WidgetDef {
     }
     pub fn refresh(mut self, secs: u32) -> Self {
         self.refresh = secs;
+        self
+    }
+    /// Refresh every `default_secs`, and let people change it with a [`REFRESH_INTERVAL`]
+    /// option, added last in the form by [`Registry::add`].
+    pub fn refresh_interval(mut self, default_secs: u32) -> Self {
+        self.refresh = default_secs;
+        self.refresh_option = true;
         self
     }
     /// Accept these integration kinds (and require at least one).
@@ -205,8 +224,12 @@ pub enum Input {
     Apps,
     /// An IANA time zone name.
     Timezone,
-    /// A date and time (ISO 8601).
-    DateTime,
+    /// A list of up to `max` dated events, each
+    /// `{ id, label, targetUtc, timeZone, startUtc?, recurrence: "none" | "yearly" }`
+    /// (Homarr's dateTimeEventList). The kind's `clean` checks them.
+    DateTimeEventList {
+        max: usize,
+    },
     /// A JSON value edited as text. `check` names a client-side check that renderers
     /// register (`Hearth.jsonChecks[check]`); the server checks with the kind's `clean`.
     Json {
@@ -307,8 +330,8 @@ impl Opt {
     pub fn timezone(key: &'static str, label: &'static str, default: &str) -> Self {
         Self::new(key, label, Input::Timezone, json!(default))
     }
-    pub fn date_time(key: &'static str, label: &'static str) -> Self {
-        Self::new(key, label, Input::DateTime, Value::Null)
+    pub fn date_time_event_list(key: &'static str, label: &'static str, max: usize) -> Self {
+        Self::new(key, label, Input::DateTimeEventList { max }, json!([]))
     }
     pub fn json(
         key: &'static str,
@@ -402,6 +425,12 @@ impl WidgetCtx {
         self.options[key].as_str().unwrap_or("")
     }
 
+    /// A cache lifetime no longer than the item's refresh interval, so a short interval
+    /// fetches fresh data each time.
+    pub fn cache_ttl(&self, ttl: Duration) -> Duration {
+        cache_ttl(&self.options, ttl)
+    }
+
     /// Run `f` for each attached integration that has the capability in `map`, all at once,
     /// caching each result for `ttl`. `cache_key` distinguishes different arguments.
     pub async fn each<F, T>(
@@ -414,6 +443,7 @@ impl WidgetCtx {
     where
         T: Serialize + serde::de::DeserializeOwned,
     {
+        let ttl = self.cache_ttl(ttl);
         let futs = self.integrations.iter().map(|a| {
             let r = IntegrationRef {
                 id: a.id.clone(),
@@ -480,7 +510,22 @@ impl Registry {
     pub fn def(&self, kind: &str) -> Option<&WidgetDef> {
         self.defs.iter().find(|d| d.kind == kind)
     }
-    pub fn add(&mut self, d: WidgetDef) {
+    pub fn add(&mut self, mut d: WidgetDef) {
+        if d.refresh_option {
+            let (min, max) = REFRESH_RANGE;
+            d.options.push(
+                Opt::number(
+                    REFRESH_INTERVAL,
+                    "Refresh interval (seconds)",
+                    d.refresh.into(),
+                    min.into(),
+                    max.into(),
+                )
+                .help(
+                    "How often to fetch new data. Poll slow or rate-limited services less often.",
+                ),
+            );
+        }
         self.defs.push(d);
     }
 }
@@ -491,6 +536,20 @@ pub static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     r.defs.sort_by_key(|d| d.name);
     r
 });
+
+/// The refresh interval people chose, within [`REFRESH_RANGE`], for kinds that offer one.
+pub fn refresh_interval(options: &Value) -> Option<Duration> {
+    let secs = options[REFRESH_INTERVAL].as_f64()?;
+    let (min, max) = REFRESH_RANGE;
+    Some(Duration::from_secs(
+        secs.clamp(min.into(), max.into()) as u64
+    ))
+}
+
+/// `ttl`, shortened to the refresh interval in `options` if there is a shorter one.
+pub fn cache_ttl(options: &Value, ttl: Duration) -> Duration {
+    refresh_interval(options).map_or(ttl, |i| ttl.min(i))
+}
 
 /// Serialize any result for a widget's data.
 pub fn to_value<T: Serialize>(t: T) -> Result<Value, String> {
@@ -530,6 +589,57 @@ mod tests {
     }
 
     #[test]
+    fn polling_widgets_offer_a_refresh_interval() {
+        // Homarr's defaults (refresh-interval.ts callers).
+        for (kind, secs) in [
+            ("dnsHoleSummary", 10),
+            ("dnsHoleControls", 10),
+            ("dockerContainers", 30),
+            ("downloads", 10),
+            ("firewall", 10),
+            ("healthMonitoring", 10),
+            ("mediaServer", 10),
+            ("mediaTranscoding", 10),
+            ("systemDisks", 10),
+            ("systemResources", 10),
+        ] {
+            let d = REGISTRY.def(kind).unwrap();
+            assert!(d.refresh_option, "{kind}");
+            assert_eq!(d.refresh, secs, "{kind}");
+            // Last in the form, as an advanced setting.
+            let o = d.options.last().unwrap();
+            assert_eq!(o.key, REFRESH_INTERVAL, "{kind}");
+            assert_eq!(o.default, json!(f64::from(secs)), "{kind}");
+            assert_eq!(
+                d.resolve_options(&json!({}))[REFRESH_INTERVAL],
+                json!(f64::from(secs))
+            );
+        }
+        let shown = serde_json::to_value(REGISTRY.def("downloads").unwrap()).unwrap();
+        assert_eq!(shown["refreshOption"], true);
+        let clock = serde_json::to_value(REGISTRY.def("clock").unwrap()).unwrap();
+        assert!(clock.get("refreshOption").is_none());
+    }
+
+    #[test]
+    fn cache_lifetimes_follow_the_refresh_interval() {
+        let s = Duration::from_secs;
+        assert_eq!(refresh_interval(&json!({})), None);
+        assert_eq!(
+            refresh_interval(&json!({ REFRESH_INTERVAL: 1 })),
+            Some(s(5))
+        );
+        assert_eq!(
+            refresh_interval(&json!({ REFRESH_INTERVAL: 99999 })),
+            Some(s(3600))
+        );
+        assert_eq!(cache_ttl(&json!({}), s(15)), s(15));
+        assert_eq!(cache_ttl(&json!({ REFRESH_INTERVAL: 6 }), s(15)), s(6));
+        // A longer interval keeps the loader's own lifetime.
+        assert_eq!(cache_ttl(&json!({ REFRESH_INTERVAL: 60 }), s(15)), s(15));
+    }
+
+    #[test]
     fn table_layouts_are_hidden_options() {
         for kind in [
             "downloads",
@@ -551,9 +661,9 @@ mod tests {
             }
         }
         // Options people see in the form don't say "hidden" at all.
-        let clock = serde_json::to_value(&REGISTRY.def("clock").unwrap().options).unwrap();
+        let weather = serde_json::to_value(&REGISTRY.def("weather").unwrap().options).unwrap();
         assert!(
-            clock
+            weather
                 .as_array()
                 .unwrap()
                 .iter()

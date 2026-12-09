@@ -19,6 +19,9 @@ use super::util::{date, expect_array, num, opt_text, text, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("jellyfin", AdapterAuth::Dynamic(http_auth));
     r.test.insert("jellyfin", |c| Box::pin(test(c)));
     r.media_sessions
         .insert("jellyfin", |c, q| Box::pin(sessions(c, q)));
@@ -475,6 +478,14 @@ pub fn counts_stats(counts: &Value, sessions: &Value, own_device: &str) -> Vec<S
         stat("Episodes", thousands(num(&counts["EpisodeCount"]))),
         stat("Songs", thousands(num(&counts["SongCount"]))),
     ]
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        let t = token(&c, false).await?;
+        Ok(req.header("Authorization", format!(r#"{AUTH_PREFIX}, Token="{t}""#)))
+    })
 }
 
 #[cfg(test)]

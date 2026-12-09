@@ -8,6 +8,15 @@ use super::util::{date, num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "slskd",
+        AdapterAuth::Static(HttpAuth::Header {
+            name: "X-API-Key",
+            prefix: "",
+            secret: "apiKey",
+        }),
+    );
     r.test.insert("slskd", |c| Box::pin(test(c)));
     r.downloads
         .insert("slskd", |c, q| Box::pin(downloads(c, q)));

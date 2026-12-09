@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("frigate", AdapterAuth::Dynamic(http_auth));
     r.test.insert("frigate", |c| {
         Box::pin(async move { stats(c).await.map(|_| ()) })
     });
@@ -110,6 +113,11 @@ fn map_stats(v: &Value) -> R<Vec<Stat>> {
         stat("Uptime", uptime(up)),
         stat("Version", version),
     ])
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move { Ok(req.bearer_auth(token(&c).await?)) })
 }
 
 #[cfg(test)]

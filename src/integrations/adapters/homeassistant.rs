@@ -23,6 +23,11 @@ use super::util::{opt_text, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "homeAssistant",
+        AdapterAuth::Static(HttpAuth::Bearer("apiKey")),
+    );
     r.test.insert("homeAssistant", |c| Box::pin(test(c)));
     r.calendar
         .insert("homeAssistant", |c, q| Box::pin(calendar(c, q)));

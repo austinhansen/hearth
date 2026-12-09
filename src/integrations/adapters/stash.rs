@@ -8,6 +8,15 @@ use super::util::{bytes, num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "stash",
+        AdapterAuth::Static(HttpAuth::Header {
+            name: "ApiKey",
+            prefix: "",
+            secret: "apiKey",
+        }),
+    );
     r.test.insert("stash", |c| {
         Box::pin(async move { stats(c).await.map(|_| ()) })
     });

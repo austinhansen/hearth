@@ -116,15 +116,17 @@ pub fn register(r: &mut Registry) {
 /// Every metric of every attached integration: the browser picks the chosen entries out, and
 /// the settings form uses the same answer as each integration's catalogue of metrics.
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    to_value(
-        c.each(
+    let results = c
+        .each(
             &REGISTRY.stats,
             "stats",
             Duration::from_secs(20),
             |f, ctx| f(ctx),
         )
-        .await,
-    )
+        .await;
+    // Feeds the metric graph's history.
+    super::metricgraph::record_all(&results);
+    to_value(results)
 }
 
 #[cfg(test)]

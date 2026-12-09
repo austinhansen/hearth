@@ -11,6 +11,11 @@ use super::util::{expect_array, num, text, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "audiobookshelf",
+        AdapterAuth::Static(HttpAuth::Bearer("apiKey")),
+    );
     r.test.insert("audiobookshelf", |c| Box::pin(test(c)));
     r.extra.insert(("audiobookshelf", "audioStats"), |c, _| {
         Box::pin(dashboard(c))

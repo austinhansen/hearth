@@ -56,6 +56,14 @@ pub fn metric(key: &str, label: &str, unit: &str, raw: Option<f64>) -> Stat {
     }
 }
 
+/// Count metrics read from the same-named fields of `v`: `(key, label)` pairs.
+pub fn count_metrics(v: &serde_json::Value, metrics: &[(&str, &str)]) -> Vec<Stat> {
+    metrics
+        .iter()
+        .map(|(key, label)| metric(key, label, "count", v[*key].as_f64()))
+        .collect()
+}
+
 /// camelCase from a label's letters and digits: "Blocked today" → "blockedToday".
 pub fn stat_key(label: &str) -> String {
     let mut out = String::new();

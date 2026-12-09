@@ -28,7 +28,7 @@ pub fn register(r: &mut Registry) {
             .describe("Displays information showing the health and status of your system(s).")
             .integrations(KINDS)
             .size(1, 1)
-            .refresh(10)
+            .refresh_interval(10)
             .opt(Opt::switch("fahrenheit", "CPU temp in Fahrenheit", false))
             .opt(Opt::switch("cpu", "Show CPU info", true))
             .opt(Opt::switch("memory", "Show memory info", true))
@@ -102,7 +102,11 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
 }
 
 /// The system health with file systems matched to their S.M.A.R.T. data, as `disks`.
-fn system_view(d: SystemHealthMonitoring, visible: &[String], integration_id: &str) -> Value {
+pub(crate) fn system_view(
+    d: SystemHealthMonitoring,
+    visible: &[String],
+    integration_id: &str,
+) -> Value {
     let shown = |name: &str| {
         visible.is_empty()
             || visible

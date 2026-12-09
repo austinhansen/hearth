@@ -18,6 +18,7 @@ pub mod changedetection;
 pub mod coolify;
 pub mod dashdot;
 pub mod deluge;
+pub mod dockhand;
 pub mod emby;
 pub mod fileflows;
 pub mod frigate;
@@ -198,6 +199,7 @@ pub fn register_all(r: &mut Registry) {
     archiveteamwarrior::register(r);
     wazuh::register(r);
     wud::register(r);
+    dockhand::register(r);
     llamacpp::register(r);
     mock::register(r);
     orbitwatch::register(r);

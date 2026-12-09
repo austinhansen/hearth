@@ -17,6 +17,9 @@ use super::util::{num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("openmediavault", AdapterAuth::Dynamic(http_auth));
     r.test.insert("openmediavault", |c| Box::pin(test(c)));
     r.health_system
         .insert("openmediavault", |c| Box::pin(system_info(c)));
@@ -361,6 +364,18 @@ mod totp {
         }
         out
     }
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        let s = login(&c).await?;
+        SESSIONS
+            .lock()
+            .unwrap()
+            .insert(c.integ.id.clone(), s.clone());
+        Ok(s.apply(req))
+    })
 }
 
 #[cfg(test)]

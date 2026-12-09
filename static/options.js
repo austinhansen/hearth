@@ -1,6 +1,71 @@
 // Hearth: builds a widget's settings form from its option definitions (see src/widgets/mod.rs).
 "use strict";
 
+/** Wall-clock times in an IANA zone, with Intl only (Homarr's countdown/recurrence.ts, which
+ *  uses dayjs). Shared by the countdown's settings and its renderer. */
+Hearth.zoned = (() => {
+  const MIN = 60000;
+  const DAY = 86400000;
+  const fmts = new Map();
+  const fmt = (tz) => {
+    if (!fmts.has(tz)) {
+      let f;
+      try {
+        f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+      } catch { f = null; }
+      fmts.set(tz, f);
+    }
+    return fmts.get(tz);
+  };
+  const supported = (tz) => !!tz && !!fmt(tz);
+  /** The wall clock in `tz` at instant `ms`: { year, month, day, hour, minute, second }. */
+  function wall(ms, tz) {
+    const p = {};
+    for (const x of fmt(tz).formatToParts(new Date(ms))) if (x.type !== "literal") p[x.type] = Number(x.value);
+    return { year: p.year, month: p.month, day: p.day, hour: p.hour % 24, minute: p.minute, second: p.second };
+  }
+  const naive = (w) => Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
+  /** The zone's offset from UTC at instant `ms`, in minutes. */
+  const offset = (ms, tz) => Math.round((naive(wall(ms, tz)) - Math.floor(ms / 1000) * 1000) / MIN);
+  const same = (a, b) => a.year === b.year && a.month === b.month && a.day === b.day && a.hour === b.hour && a.minute === b.minute && a.second === b.second;
+  function exact(w, tz) {
+    const n = naive(w);
+    const offsets = new Set([-2, -1, 0, 1, 2].map((d) => offset(n + d * DAY, tz)));
+    return [...offsets].map((o) => n - o * MIN).filter((ms) => same(w, wall(ms, tz))).sort((a, b) => a - b);
+  }
+  /** A wall-clock time in `tz` as an instant (ms): the earlier one when the time repeats, the
+   *  first valid minute after a DST gap. null when the zone is unknown. */
+  function resolve(w, tz) {
+    if (!supported(tz)) return null;
+    const hit = exact(w, tz);
+    if (hit.length) return hit[0];
+    const n = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
+    for (let m = 1; m <= 180; m += 1) {
+      const d = new Date(n + m * MIN);
+      const c = exact({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), second: d.getUTCSeconds() }, tz);
+      if (c.length) return c[0];
+    }
+    return null;
+  }
+  /** "YYYY-MM-DDTHH:mm[:ss]" (a datetime-local value) to its parts, or null when invalid. */
+  function parse(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value || "");
+    if (!m) return null;
+    const w = { year: +m[1], month: +m[2], day: +m[3], hour: +m[4], minute: +m[5], second: +(m[6] || 0) };
+    const d = new Date(naive(w));
+    return d.getUTCFullYear() === w.year && d.getUTCMonth() === w.month - 1 && d.getUTCDate() === w.day && w.hour < 24 && w.minute < 60 ? w : null;
+  }
+  const pad = (n) => String(n).padStart(2, "0");
+  /** An instant as a datetime-local value on the wall clock in `tz`. */
+  function local(instant, tz) {
+    const ms = new Date(instant).getTime();
+    if (!supported(tz) || Number.isNaN(ms)) return "";
+    const w = wall(ms, tz);
+    return `${w.year}-${pad(w.month)}-${pad(w.day)}T${pad(w.hour)}:${pad(w.minute)}`;
+  }
+  return { supported, wall, resolve, parse, local };
+})();
+
 Hearth.optionsForm = (options, values, ctx = {}) => {
   const { h, field, check, api, icon, iconImg } = Hearth;
   const getters = {};
@@ -226,6 +291,89 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
     return { node: sel, get: () => sel.value };
   }
 
+  /** Countdown events (Homarr's dateTimeEventList input): a name, a date and time on the wall
+   *  clock of the event's own zone, a yearly repeat, and an optional start for progress. */
+  function eventList(o, value) {
+    const Z = Hearth.zoned;
+    zones = zones || (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : ["UTC"]);
+    const choices = zones.includes("UTC") ? zones : ["UTC", ...zones];
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
+    // Kept as wall-clock text, so changing an event's zone keeps its time of day (as upstream).
+    const evs = (Array.isArray(value) ? value : []).map((e) => {
+      const tz = e.timeZone || "UTC";
+      return {
+        id: e.id || newId(), label: e.label || "", timeZone: tz, recurrence: e.recurrence === "yearly" ? "yearly" : "none",
+        target: Z.local(e.targetUtc, tz), start: e.startUtc ? Z.local(e.startUtc, tz) : null,
+      };
+    });
+    const list = h("div.event-list");
+    const count = h("small");
+    const add = h("button.button.small", { type: "button", onclick: () => {
+      const t = new Date(Date.now() + 86400000);
+      t.setMinutes(0, 0, 0);
+      evs.push({ id: newId(), label: "New event", timeZone: here, recurrence: "none", target: Z.local(t, here), start: null });
+      draw();
+      list.querySelector(".event-card:last-child input")?.select();
+    } }, icon("plus"), "Add event");
+    const zoneSelect = (e) => {
+      const known = choices.includes(e.timeZone);
+      const sel = h("select", known ? null : h("option", { value: e.timeZone, selected: true }, `${e.timeZone} (not supported here)`),
+        ...choices.map((z) => h("option", { value: z, selected: z === e.timeZone }, z.replace(/_/g, " "))));
+      sel.addEventListener("change", () => (e.timeZone = sel.value));
+      return sel;
+    };
+    const when = (e, key) => {
+      const i = h("input", { type: "datetime-local", value: e[key] || "" });
+      i.addEventListener("input", () => (e[key] = i.value));
+      return i;
+    };
+    function draw() {
+      list.replaceChildren(...evs.map((e, i) => {
+        const name = h("input", { value: e.label, maxLength: 64, "aria-label": "Event name" });
+        name.addEventListener("input", () => (e.label = name.value));
+        const rep = h("select", h("option", { value: "none", selected: e.recurrence === "none" }, "Once"),
+          h("option", { value: "yearly", selected: e.recurrence === "yearly" }, "Every year"));
+        const track = h("input", { type: "checkbox", checked: e.start !== null });
+        const startRow = h("div", e.start !== null ? field("Progress starts", when(e, "start")) : null);
+        const progress = h("div", { hidden: e.recurrence === "yearly" }, check("Track progress from a start date", track), startRow);
+        rep.addEventListener("change", () => { e.recurrence = rep.value; progress.hidden = e.recurrence === "yearly"; });
+        track.addEventListener("change", () => {
+          e.start = track.checked ? Z.local(new Date(), e.timeZone) : null;
+          startRow.replaceChildren(...(e.start !== null ? [field("Progress starts", when(e, "start"))] : []));
+        });
+        return h("fieldset.group.event-card",
+          h("div.inline", name,
+            h("button.icon-button.small", { type: "button", title: "Move up", disabled: i === 0, onclick: () => { [evs[i - 1], evs[i]] = [evs[i], evs[i - 1]]; draw(); } }, icon("arrowUp")),
+            h("button.icon-button.small", { type: "button", title: "Move down", disabled: i === evs.length - 1, onclick: () => { [evs[i + 1], evs[i]] = [evs[i], evs[i + 1]]; draw(); } }, icon("arrowDown")),
+            h("button.icon-button.small", { type: "button", title: "Remove", onclick: () => { evs.splice(i, 1); draw(); } }, icon("x"))),
+          field("Date and time", when(e, "target")),
+          h("div.inline", field("Time zone", zoneSelect(e)), field("Repeat", rep)),
+          progress);
+      }));
+      add.disabled = evs.length >= o.max;
+      count.textContent = `${evs.length} of ${o.max} events`;
+    }
+    draw();
+    const node = h("fieldset.group", h("legend", o.label), o.help ? h("small", o.help) : null, list, h("div.inline", add, count));
+    return {
+      node,
+      get: () => evs.map((e) => {
+        const name = e.label.trim();
+        if (!name) throw new Error("Every event needs a name.");
+        const at = (text, what) => {
+          const w = Z.parse(text);
+          const ms = w ? Z.resolve(w, e.timeZone) : null;
+          if (ms === null) throw new Error(`“${name}” needs a valid ${what}.`);
+          return new Date(ms).toISOString();
+        };
+        const out = { id: e.id, label: name, targetUtc: at(e.target, "date and time"), timeZone: e.timeZone, recurrence: e.recurrence };
+        if (e.recurrence === "none" && e.start !== null) out.startUtc = at(e.start, "start date");
+        return out;
+      }),
+    };
+  }
+
   for (const o of options) {
     const v = values[o.key] ?? o.default;
     // Set by the widget itself (a table's column layout, …): keep it as it is.
@@ -307,15 +455,7 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
         break;
       }
       case "timezone": { const x = timezone(v); node = field(o.label, x.node, o.help); get = x.get; break; }
-      case "dateTime": {
-        const local = v ? new Date(v) : null;
-        const pad = (n) => String(n).padStart(2, "0");
-        const str = local && !isNaN(local) ? `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}T${pad(local.getHours())}:${pad(local.getMinutes())}` : "";
-        const i = h("input", { type: "datetime-local", value: str });
-        node = field(o.label, i, o.help);
-        get = () => (i.value ? new Date(i.value).toISOString() : null);
-        break;
-      }
+      case "dateTimeEventList": { const x = eventList(o, v); node = x.node; get = x.get; break; }
       default:
         continue;
     }

@@ -16,7 +16,7 @@ pub fn register(r: &mut Registry) {
             .integration_categories(&["firewall"])
             .size(2, 2)
             .min(1, 1)
-            .refresh(10),
+            .refresh_interval(10),
     );
     r.data.insert("firewall", |c| Box::pin(data(c)));
 }

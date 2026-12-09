@@ -7,6 +7,15 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "miniflux",
+        AdapterAuth::Static(HttpAuth::Header {
+            name: "X-Auth-Token",
+            prefix: "",
+            secret: "apiKey",
+        }),
+    );
     r.test.insert("miniflux", |c| {
         Box::pin(async move { stats(c).await.map(|_| ()) })
     });

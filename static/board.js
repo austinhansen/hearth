@@ -303,6 +303,14 @@
     }
   }
 
+  /** Seconds between data loads: the item's refresh interval, for kinds that offer one
+   *  (src/widgets/mod.rs, refresh_interval), within the option's bounds; else the kind's own. */
+  function refreshSecs(m, def) {
+    const o = def.refreshOption && def.options.find((x) => x.key === "refreshInterval");
+    const v = Number((m.item.options || {}).refreshInterval);
+    return o && v > 0 ? Math.min(o.max, Math.max(o.min, v)) : def.refresh;
+  }
+
   async function loadData(m, now) {
     const def = defs[m.item.kind];
     if (!def || !def.refresh) return;
@@ -316,7 +324,7 @@
       m.error = e.message;
     }
     if (mounted.get(m.item.id) === m) renderItem(m);
-    m.timer = setTimeout(() => loadData(m), def.refresh * 1000);
+    m.timer = setTimeout(() => loadData(m), refreshSecs(m, def) * 1000);
   }
 
   function unmountAll() {

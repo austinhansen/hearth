@@ -19,6 +19,18 @@ pub fn register(r: &mut Registry) {
     r.test.insert("archiveTeamWarrior", |c| Box::pin(test(c)));
     r.extra
         .insert(("archiveTeamWarrior", "status"), |c, _| Box::pin(status(c)));
+    r.stats.insert("archiveTeamWarrior", |c| Box::pin(stats(c)));
+}
+
+/// Homarr's Warrior stats metrics: the job counts of the status.
+const STATS: &[(&str, &str)] = &[
+    ("running", "Running"),
+    ("completed", "Completed"),
+    ("failed", "Failed"),
+];
+
+async fn stats(c: Ctx) -> R<Vec<Stat>> {
+    Ok(count_metrics(&status(c).await?["counts"], STATS))
 }
 
 const SNAPSHOT_TIME: Duration = Duration::from_millis(2500);
@@ -307,6 +319,19 @@ mod tests {
             json!({ "running": 1, "completed": 1, "failed": 0, "canceled": 0 })
         );
         assert_eq!(v["bandwidth"]["receiving"], 2048);
+        let stats = count_metrics(&v["counts"], STATS);
+        let got: Vec<_> = stats
+            .iter()
+            .map(|m| (m.key.as_str(), m.label.as_str(), m.raw.clone()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("running", "Running", Some(json!(1.0))),
+                ("completed", "Completed", Some(json!(1.0))),
+                ("failed", "Failed", Some(json!(0.0))),
+            ]
+        );
     }
 
     #[test]

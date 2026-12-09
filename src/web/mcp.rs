@@ -719,11 +719,11 @@ mod tests {
             .collect();
         assert!(names.contains(&"add_item") && names.contains(&"call_api"));
 
-        let (err, text) = call(&app, &token, "add_item", json!({ "board": "home", "kind": "clock", "options": { "showSeconds": "yes" }, "w": 3 })).await;
+        let (err, text) = call(&app, &token, "add_item", json!({ "board": "home", "kind": "clock", "options": { "showWeather": "yes" }, "w": 3 })).await;
         assert!(!err, "{text}");
         let item: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(
-            (item["options"]["showSeconds"].clone(), item["w"].clone()),
+            (item["options"]["showWeather"].clone(), item["w"].clone()),
             (json!(true), json!(3))
         );
 
