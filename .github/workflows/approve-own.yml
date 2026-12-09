@@ -1,0 +1,27 @@
+name: Approve the maintainer's PRs
+
+# Master needs one approving review. The maintainer can't approve their own PRs,
+# so this approves PRs that austinhansen opens from a branch of this repository.
+# Anyone else's PR still needs the maintainer's approval: approvals only count
+# from accounts with write access, and PRs from forks get a read-only token.
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+jobs:
+  approve:
+    if: >-
+      github.event.pull_request.user.login == 'austinhansen' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor == 'austinhansen'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - run: gh pr review "$PR" --approve --repo "$REPO"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
