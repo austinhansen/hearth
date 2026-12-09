@@ -608,9 +608,13 @@
     const item = content.items.find((i) => i.id === id);
     const def = defs[item.kind];
     const values = { ...Object.fromEntries(def.options.map((o) => [o.key, o.default])), ...item.options };
-    const form = Hearth.optionsForm(def.options, values, { apps: D.apps, onAppsChanged: (list) => { D.apps = list; list.forEach((a) => (apps[a.id] = a)); } });
-
     let chosen = [...item.integrationIds];
+    const form = Hearth.optionsForm(def.options, values, {
+      apps: D.apps, onAppsChanged: (list) => { D.apps = list; list.forEach((a) => (apps[a.id] = a)); },
+      // For option editors that look at the integrations being chosen (the stats metrics…).
+      kind: item.kind, boardId: board.id, integrations: D.integrations || [], integrationDefs: D.integrationDefs || {},
+      chosenIntegrations: () => chosen,
+    });
     let integrationField = null;
     if (def.integrations.length) {
       const choices = (D.integrations || []).filter((i) => def.integrations.includes(i.kind) && (i.usable || chosen.includes(i.id)));

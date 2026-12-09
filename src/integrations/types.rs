@@ -10,17 +10,98 @@ pub struct ServiceVersion {
     pub version: String,
 }
 
-/// A headline number for the "stats" widget.
+/// A headline number for the "stats" widget, shaped like one of Homarr's typed stats metrics
+/// (packages/integrations/src/stats/types.ts): a `key` the widget's entries refer to, a
+/// `label`, a `unit` the browser formats `raw` by, and `value`, ready-made text for when
+/// there's no `raw`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Stat {
+    pub key: String,
     pub label: String,
     pub value: String,
+    /// count, bytes, grams, percent, seconds, milliseconds, bytesPerSecond, celsius, watts,
+    /// kilowattHours or text.
+    pub unit: String,
+    /// The value as a number (or null when the service didn't say), for typed metrics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<serde_json::Value>,
 }
 
+/// A stat whose value is already text. Its key comes from its label ("Blocked today" →
+/// "blockedToday"), and its unit is `text`.
 pub fn stat(label: impl Into<String>, value: impl ToString) -> Stat {
+    let label = label.into();
     Stat {
-        label: label.into(),
+        key: stat_key(&label),
+        label,
         value: value.to_string(),
+        unit: "text".into(),
+        raw: None,
+    }
+}
+
+/// A typed stat, as Homarr declares them: the browser formats `raw` by `unit`.
+pub fn metric(key: &str, label: &str, unit: &str, raw: Option<f64>) -> Stat {
+    let value = match raw {
+        Some(n) if n.fract() == 0.0 && n.abs() < 9e15 => format!("{}", n as i64),
+        Some(n) => format!("{n:.2}"),
+        None => "–".into(),
+    };
+    Stat {
+        key: key.into(),
+        label: label.into(),
+        value,
+        unit: unit.into(),
+        raw: Some(raw.map_or(serde_json::Value::Null, |n| serde_json::json!(n))),
+    }
+}
+
+/// camelCase from a label's letters and digits: "Blocked today" → "blockedToday".
+pub fn stat_key(label: &str) -> String {
+    let mut out = String::new();
+    for (i, word) in label
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .enumerate()
+    {
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            if i == 0 {
+                out.extend(first.to_lowercase());
+            } else {
+                out.extend(first.to_uppercase());
+            }
+            out.push_str(chars.as_str());
+        }
+    }
+    if out.is_empty() { "value".into() } else { out }
+}
+
+#[cfg(test)]
+mod stat_tests {
+    use super::*;
+
+    #[test]
+    fn keys_come_from_labels() {
+        assert_eq!(stat_key("Blocked today"), "blockedToday");
+        assert_eq!(stat_key("  "), "value");
+        let s = stat("Queries today", "1,024");
+        assert_eq!((s.key.as_str(), s.unit.as_str()), ("queriesToday", "text"));
+        assert!(s.raw.is_none());
+    }
+
+    #[test]
+    fn metrics_carry_their_raw_value() {
+        let m = metric("cpu", "CPU", "percent", Some(12.5));
+        assert_eq!(m.value, "12.50");
+        assert_eq!(m.raw, Some(serde_json::json!(12.5)));
+        assert_eq!(
+            metric("uptime", "Uptime", "seconds", Some(60.0)).value,
+            "60"
+        );
+        let none = metric("cpuTemp", "CPU temperature", "celsius", None);
+        assert_eq!(none.value, "–");
+        assert_eq!(none.raw, Some(serde_json::Value::Null));
     }
 }
 
@@ -152,6 +233,38 @@ pub struct DnsHoleSummary {
     pub ads_blocked_today: f64,
     pub ads_blocked_today_percentage: f64,
     pub dns_queries_today: f64,
+}
+
+impl DnsHoleSummary {
+    /// Homarr's stats metrics for Pi-hole, AdGuard Home and Technitium DNS.
+    pub fn stats(&self) -> Vec<Stat> {
+        vec![
+            metric(
+                "dnsQueriesToday",
+                "Queries today",
+                "count",
+                Some(self.dns_queries_today),
+            ),
+            metric(
+                "adsBlockedToday",
+                "Blocked today",
+                "count",
+                Some(self.ads_blocked_today),
+            ),
+            metric(
+                "adsBlockedTodayPercentage",
+                "Blocked",
+                "percent",
+                Some(self.ads_blocked_today_percentage),
+            ),
+            metric(
+                "domainsBeingBlocked",
+                "Blocked domains",
+                "count",
+                Some(self.domains_being_blocked),
+            ),
+        ]
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

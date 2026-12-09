@@ -12,7 +12,7 @@ use std::sync::{LazyLock, Mutex};
 use chrono::Utc;
 use serde_json::Value;
 
-use super::util::{date, num, text, thousands};
+use super::util::{date, num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
@@ -315,13 +315,7 @@ async fn toggle(c: Ctx, t: DnsToggle) -> R<()> {
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
-    let s = summary(c).await?;
-    Ok(vec![
-        stat("Queries today", thousands(s.dns_queries_today)),
-        stat("Blocked today", thousands(s.ads_blocked_today)),
-        stat("Blocked", format!("{:.1}%", s.ads_blocked_today_percentage)),
-        stat("Blocked domains", thousands(s.domains_being_blocked)),
-    ])
+    Ok(summary(c).await?.stats())
 }
 
 #[cfg(test)]
