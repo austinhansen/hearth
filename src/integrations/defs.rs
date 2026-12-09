@@ -788,6 +788,21 @@ pub const DEFS: &[Def] = &[
         },
     },
     Def {
+        kind: "youtarr",
+        name: "Youtarr",
+        icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/png/youtarr.png",
+        secrets: &[&["apiKey"]],
+        optional_secrets: &[],
+        categories: &["miscellaneous"],
+        default_port: 3087,
+        default_url: "",
+        http_auth: HttpAuth::Header {
+            name: "x-api-key",
+            prefix: "",
+            secret: "apiKey",
+        },
+    },
+    Def {
         kind: "ntfy",
         name: "ntfy",
         icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/svg/ntfy.svg",

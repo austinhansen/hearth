@@ -97,7 +97,7 @@ Every command prints JSON. `hearth --help` explains the grid and lists more exam
 
 ## Integrations and widgets
 
-Hearth supports all 92 of Homarr's integrations:
+Hearth supports all 93 of Homarr's integrations:
 
 - **Downloads:** qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, aria2, slskd.
 - **The *arrs:** Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Jackett, Bazarr and Sportarr.
