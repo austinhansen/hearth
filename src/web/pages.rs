@@ -445,6 +445,7 @@ pub async fn board_settings(
         "board": { "id": b.id, "name": b.name, "isPublic": b.is_public, "appearance": a, "access": access_name(access) },
         "scenes": SCENES.iter().map(|s| json!({ "id": s.id, "label": s.label, "group": s.group, "tint": s.tint, "shadow": s.shadow, "accent": s.accent, "ink": s.ink, "base": s.base, "glass": glass_json(s.glass), "markup": scenes::markup(s.id) })).collect::<Vec<_>>(),
         "customGlass": glass_json(scenes::CUSTOM.glass),
+        "headerWeatherOptions": crate::widgets::kinds::weather::header_options(),
         "fonts": fonts::FONTS.iter().map(|f| json!({ "id": f.id, "label": f.label, "family": f.family, "figureWidth": f.figure_width.unwrap_or("auto") })).collect::<Vec<_>>(),
         "users": if access == Access::Full { serde_json::to_value(people::users(&st.pool).await.unwrap_or_default()).unwrap_or_default() } else { json!([]) },
         "groups": if access == Access::Full { serde_json::to_value(people::groups(&st.pool).await.unwrap_or_default()).unwrap_or_default() } else { json!([]) },

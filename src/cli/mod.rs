@@ -206,10 +206,9 @@ enum BoardsCmd {
         headerTitle (full|compact|hidden), headerSearch (bar|icon|hidden), headerAlign\n\
         (left|center), headerSize (normal|slim), headerWeather (off|now|forecast),\n\
         headerWeatherSide (right|left),\n\
-        headerWeatherOptions (JSON: location {name, latitude, longitude},\n\
-        isFormatFahrenheit, forecastDayCount, showFeelsLike, showTodayRange, showUv,\n\
-        showCurrentWindSpeed, useImperialSpeed, animateIcons, dateFormat: ddd or a weather\n\
-        widget dateFormat), and\n\
+        headerWeatherOptions (JSON: the weather widget's options, see `widgets show\n\
+        weather`, except hasForecast, plus showFeelsLike, showTodayRange and showUv;\n\
+        location {name, latitude, longitude} is required), and\n\
         public (true|false). scene is one of the names `boards show` lists under scenes,\n\
         random (a built-in scene that changes every shuffleMinutes), or custom with a\n\
         backgroundImageUrl.")]

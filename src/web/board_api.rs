@@ -275,7 +275,7 @@ pub async fn header_weather(
     }
     if !a.header_weather_options["location"].is_object() {
         return Err(bad(
-            "Choose a place for the header's weather in Board settings → Layout.",
+            "Choose a place for the header's weather in Board settings → Weather.",
         ));
     }
     let def = widgets::REGISTRY

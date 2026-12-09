@@ -52,10 +52,8 @@ pub struct Appearance {
     pub header_size: String,
     /// Weather in the header: "off", "now" (current conditions) or "forecast" (and the days ahead).
     pub header_weather: String,
-    /// The header weather's place and units, as weather widget options: location,
-    /// isFormatFahrenheit, forecastDayCount, showCurrentWindSpeed, useImperialSpeed,
-    /// animateIcons, dateFormat (the widget's patterns, or "ddd" for the short weekday, the
-    /// header's default).
+    /// The header weather's options: the weather widget's, with the header's defaults (see
+    /// `header_options` in widgets/kinds/weather.rs).
     pub header_weather_options: Value,
     /// Which side of the header the weather sits on: "right" (by the buttons) or "left".
     pub header_weather_side: String,
@@ -165,9 +163,9 @@ impl Appearance {
                 *v = choices[0].into();
             }
         }
-        if !self.header_weather_options.is_object() {
-            self.header_weather_options = Value::Object(Default::default());
-        }
+        // Every option the weather widget has, with the header's defaults.
+        self.header_weather_options =
+            crate::widgets::kinds::weather::header_resolve(&self.header_weather_options);
         self.custom_css = self
             .custom_css
             .chars()
