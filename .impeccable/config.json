@@ -68,6 +68,15 @@
         "value": "inter",
         "createdAt": "2026-11-24T19:35:47.526Z",
         "reason": "incumbent body font recorded in DESIGN.md Typography; kept as the body face when the display font became a per-board choice"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "static/widgets/_table.css"
+        ],
+        "createdAt": "2026-12-09T12:49:55.190Z",
+        "reason": "Claude: inset 2px line on table.tl-live th.tl-over is the drop-position marker while dragging a column (#30), not a decorative side tab"
       }
     ]
   }
