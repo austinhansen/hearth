@@ -57,6 +57,7 @@ pub mod overseerr;
 pub mod paperlessngx;
 pub mod patchmon;
 pub mod peanut;
+pub mod pfsense;
 pub mod pihole;
 pub mod plantit;
 pub mod plex;
@@ -171,6 +172,7 @@ pub fn register_all(r: &mut Registry) {
     nextcloud::register(r);
     unificontroller::register(r);
     opnsense::register(r);
+    pfsense::register(r);
     ntfy::register(r);
     gotify::register(r);
     ical::register(r);

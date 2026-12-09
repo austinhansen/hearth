@@ -803,6 +803,21 @@ pub const DEFS: &[Def] = &[
         },
     },
     Def {
+        kind: "pfsense",
+        name: "pfSense",
+        icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/svg/pfsense.svg",
+        secrets: &[&["apiKey"]],
+        optional_secrets: &[],
+        categories: &["firewall"],
+        default_port: 443,
+        default_url: "",
+        http_auth: HttpAuth::Header {
+            name: "x-api-key",
+            prefix: "",
+            secret: "apiKey",
+        },
+    },
+    Def {
         kind: "ntfy",
         name: "ntfy",
         icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/svg/ntfy.svg",
