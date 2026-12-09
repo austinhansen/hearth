@@ -267,7 +267,112 @@ Hearth.SmartHome = (() => {
     return h("button.button.small.no-drag.sh-browse", { type: "button", onclick: () => browse(ctx, opts) }, icon("search"), opts.label || "Browse");
   }
 
-  return { ic, iconFor, toDomain, isUnavailable, isActive, isOn, isPassive, isSensorLike, tone, climateMode, stateText, domainIcon, primaryAction, spark, browse, browseButton, fmt, has, STATES };
+  // --- devices (Homarr's device-groups.ts) ---------------------------------------------------
+
+  // One-shot actions such as "Reset meter" or "Identify" belong in the readings, never lead a device.
+  const LAUNCH = ["button", "scene", "script", "update"];
+  // Values people glance at; everything else is still one tap away in the device details.
+  const KEY_MEASUREMENTS = ["power", "temperature", "humidity", "illuminance", "carbon_dioxide", "carbon_monoxide", "pm25", "pm10", "moisture"];
+  const DIAGNOSTIC_CLASSES = ["signal_strength", "power_factor", "voltage", "current", "frequency", "apparent_power", "reactive_power", "data_rate", "data_size", "duration"];
+  const DIAGNOSTIC_UNITS = ["rssi", "dbm", "db", "pf", "lqi", "v", "a", "ma", "hz", "va", "var"];
+  const CONTROL_DOMAINS = ["light", "switch", "fan", "input_boolean", "humidifier", "automation", "valve", "scene", "script", "button", "input_select", "select", "number", "input_number"];
+  const LOW_BATTERY = 20;
+  const isDiagnostic = (e) => DIAGNOSTIC_CLASSES.includes(e.deviceClass || "") || DIAGNOSTIC_UNITS.includes((e.unit || "").toLowerCase());
+
+  /**
+   * Lower comes first: controls, things that are on, key measurements, totals, then diagnostics.
+   * Without `live` the rank ignores the current state so a list keeps its order while values
+   * change; with it, active inputs and low batteries move up and unknown values drop to the end.
+   */
+  function readingPriority(e, live = false) {
+    if (live && isUnavailable(e)) return 9;
+    if (CONTROL_DOMAINS.includes(e.domain)) return 0;
+    if (e.domain === "binary_sensor") return live && e.state === "on" ? 1 : 5;
+    if (!isSensorLike(e)) return 4;
+    if (e.deviceClass === "battery") return live && Number(e.state) <= LOW_BATTERY ? 1 : 6;
+    if (isDiagnostic(e)) return 7;
+    if (KEY_MEASUREMENTS.includes(e.deviceClass || "")) return 2;
+    if (e.deviceClass === "energy") return 3;
+    return 4;
+  }
+
+  const primaryTier = (e) => (LAUNCH.includes(e.domain) || e.domain === "input_button" ? 2 : isSensorLike(e) ? 1 : 0);
+  const primaryRank = (e) => {
+    const tier = primaryTier(e);
+    // A sensor-only device leads with its key measurement (temperature) rather than its battery.
+    return [tier, Number(!!(e.device && e.device.entityName !== null)), tier === 1 ? readingPriority(e) : 0, DOMAINS.indexOf(toDomain(e.domain))];
+  };
+  const comparePrimary = (a, b) => {
+    const x = primaryRank(a), y = primaryRank(b);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+    return 0;
+  };
+
+  /** The one-tap control a reading offers inside a device, if it's safe without a confirmation. */
+  function readingControl(e) {
+    if (e.domain === "input_select" || e.domain === "select") return (A(e).options || []).length ? { kind: "select" } : null;
+    if (e.domain === "number" || e.domain === "input_number") return A(e).min !== undefined && A(e).max !== undefined ? { kind: "number" } : null;
+    const action = primaryAction(e);
+    if (!action) return null;
+    // Locks, alarms and garage doors ask first (or need a code), so they stay in the details.
+    if (["lock", "alarm_control_panel"].includes(toDomain(e.domain)) || (e.domain === "cover" && e.deviceClass === "garage")) return null;
+    if (action.type === "toggle") return { kind: "toggle", action };
+    if (action.type === "trigger") return { kind: "trigger", action };
+    return null;
+  }
+
+  /** The rank used when a device has to leave readings out. */
+  const readingRank = (device, e) => (device.readingOrder === "manual" ? device.readings.indexOf(e) : readingPriority(e, true));
+
+  /** The measurement worth repeating next to the state, such as a plug's power. */
+  const keyReading = (device) => device.readings
+    .filter((e) => e.domain === "sensor" && KEY_MEASUREMENTS.includes(e.deviceClass || "") && !isUnavailable(e))
+    .sort((a, b) => readingRank(device, a) - readingRank(device, b))[0] || null;
+
+  /** A device's battery level, from its battery sensor or what its main entity reports. */
+  function deviceBattery(device) {
+    const sensor = [device.primary, ...device.readings].find((e) => e.domain === "sensor" && e.deviceClass === "battery" && !isUnavailable(e));
+    const level = sensor ? Number(sensor.state) : A(device.primary).batteryLevel;
+    return level !== undefined && Number.isFinite(level) ? level : null;
+  }
+  function hasLowBattery(device) {
+    const level = deviceBattery(device);
+    return (level !== null && level <= LOW_BATTERY)
+      || [device.primary, ...device.readings].some((e) => e.domain === "binary_sensor" && e.deviceClass === "battery" && e.state === "on");
+  }
+
+  /** An entity's label inside its device: "Power" rather than "Living room plug Power". */
+  const deviceEntityLabel = (e) => (e.device && e.device.entityName) || e.name;
+
+  /**
+   * Fold the entities of one device into one item, where the device's first entity was. The
+   * controllable main entity leads; every other entity becomes a reading. Lone entities stay.
+   */
+  function toPanelItems(entities, groupByDevice, readingOrder = "automatic") {
+    if (!groupByDevice) return entities.map((e) => ({ kind: "entity", id: e.id, entity: e }));
+    const members = new Map();
+    for (const e of entities) {
+      if (!e.device) continue;
+      if (members.has(e.device.id)) members.get(e.device.id).push(e);
+      else members.set(e.device.id, [e]);
+    }
+    const emitted = new Set();
+    return entities.flatMap((e) => {
+      const group = e.device ? members.get(e.device.id) : null;
+      if (!group || group.length < 2) return [{ kind: "entity", id: e.id, entity: e }];
+      if (emitted.has(e.device.id)) return [];
+      emitted.add(e.device.id);
+      const primary = [...group].sort(comparePrimary)[0];
+      const readings = group.filter((m) => m !== primary);
+      return [{
+        kind: "device", id: "device:" + e.device.id, name: primary.device.name || primary.name, primary, readingOrder,
+        readings: readingOrder === "manual" ? readings : [...readings].sort((a, b) => readingPriority(a) - readingPriority(b)),
+      }];
+    });
+  }
+
+  return { ic, iconFor, toDomain, isUnavailable, isActive, isOn, isPassive, isSensorLike, tone, climateMode, stateText, domainIcon, primaryAction, spark, browse, browseButton, fmt, has, STATES,
+    readingPriority, readingControl, readingRank, keyReading, deviceBattery, hasLowBattery, deviceEntityLabel, toPanelItems };
 })();
 
 /**
@@ -914,6 +1019,92 @@ Hearth.widget("smartHome-controls", {
         quick(e));
     }
 
+    // --- devices (Homarr's device tiles and rows, with readings) -----------------------------
+    /** A reading's one-tap control inside a device, or nothing when it has none. */
+    function readingControl(e) {
+      const c = S.readingControl(e);
+      if (!c) return null;
+      const a = e.attributes || {};
+      const stop = (ev) => ev.stopPropagation();
+      if (c.kind === "toggle") {
+        const on = S.isActive(e);
+        return h("button.sh-switch.no-drag" + (on ? ".on" : ""), { type: "button", role: "switch", "aria-checked": String(on), "aria-label": S.deviceEntityLabel(e),
+          title: on ? "Turn off" : "Turn on", disabled: !canAct, onclick: (ev) => { stop(ev); run(e, c.action); } }, h("i"));
+      }
+      if (c.kind === "trigger") return h("button.icon-button.tiny.no-drag", { type: "button", title: "Run", disabled: !canAct, onclick: (ev) => { stop(ev); run(e, c.action); } }, ic("play"));
+      if (c.kind === "select") {
+        const sel = h("select.sh-reading-input.no-drag", { "aria-label": S.deviceEntityLabel(e), disabled: !canAct, onclick: stop },
+          a.options.map((x) => h("option", { value: x, selected: x === e.state }, x)));
+        sel.addEventListener("change", () => run(e, { type: "selectOption", value: sel.value }));
+        return sel;
+      }
+      const input = h("input.sh-reading-input.no-drag", { type: "number", "aria-label": S.deviceEntityLabel(e), min: a.min, max: a.max, step: a.step || 1, value: e.state, disabled: !canAct, onclick: stop });
+      input.addEventListener("change", () => run(e, { type: "setValue", value: Number(input.value) }));
+      return input;
+    }
+
+    function readingRow(e) {
+      return h("li.sh-reading.tone-" + S.tone(e) + (S.isUnavailable(e) ? ".off" : ""),
+        h("button.sh-reading-main.no-drag", { type: "button", title: e.name, onclick: (ev) => { ev.stopPropagation(); details(e); } },
+          h("span", S.deviceEntityLabel(e)), h("b", S.stateText(e) || S.STATES[e.state] || e.state)),
+        readingControl(e));
+    }
+
+    /** The device's state line: its main entity's state, the key value if asked, a low battery. */
+    function deviceState(dev, withKey) {
+      const key = withKey ? S.keyReading(dev) : null;
+      return [dev.primary.state === "unavailable" ? "Offline" : S.stateText(dev.primary), key ? S.stateText(key) : null, S.hasLowBattery(dev) ? "Low battery" : null]
+        .filter(Boolean).join(" · ");
+    }
+
+    /** Every entity of a device, each with its control and a way to its own details. */
+    function deviceDetails(dev) {
+      sheet({
+        title: dev.name,
+        icon: ic(S.domainIcon(dev.primary)),
+        body: [h("p.sh-detail-state.tone-" + S.tone(dev.primary), deviceState(dev, true)),
+          h("ul.sh-readings.sh-readings-all", [dev.primary, ...dev.readings].map(readingRow)),
+          !canAct ? h("p.widget-note", blockedWhy) : null].filter(Boolean),
+        actions: [{ label: "Close" }],
+      });
+    }
+
+    function deviceRow(dev) {
+      const p = dev.primary;
+      const key = S.keyReading(dev);
+      return h("li.sh-row.sh-device-row.tone-" + S.tone(p) + (p.state === "unavailable" ? ".off" : ""),
+        h("div.sh-device-line",
+          h("button.sh-row-main.no-drag", { type: "button", onclick: () => deviceDetails(dev) },
+            h("span.sh-icon", ic(S.domainIcon(p))),
+            h("span.sh-text", h("b", { title: dev.name }, dev.name), h("small", deviceState(dev, false)))),
+          key && historyOf.has(key.id) ? S.spark(historyOf.get(key.id)) : null,
+          quick(p)),
+        dev.readings.length ? h("ul.sh-readings", dev.readings.map(readingRow)) : null);
+    }
+
+    function deviceTile(dev) {
+      const p = dev.primary;
+      const pa = S.primaryAction(p);
+      const on = S.isActive(p) && !S.isPassive(p);
+      const key = S.keyReading(dev);
+      const graph = o.showDeviceGraph && key && historyOf.has(key.id) ? S.spark(historyOf.get(key.id), "sh-device-graph") : null;
+      // The readings that matter most, in their list order.
+      const shown = [...dev.readings].sort((a, b) => S.readingRank(dev, a) - S.readingRank(dev, b)).slice(0, 4)
+        .sort((a, b) => dev.readings.indexOf(a) - dev.readings.indexOf(b));
+      return h("div.sh-tile.sh-device-tile.tone-" + S.tone(p) + (on ? ".on" : "") + (p.state === "unavailable" ? ".off" : ""),
+        graph,
+        h("button.sh-tile-hit.no-drag", { type: "button", title: pa && canAct ? "Tap to switch, hold for details" : dev.name,
+          onclick: () => (pa && canAct ? run(p, pa) : deviceDetails(dev)), oncontextmenu: (ev) => { ev.preventDefault(); deviceDetails(dev); } },
+          h("span.sh-icon", ic(S.domainIcon(p))),
+          h("b", { title: dev.name }, dev.name),
+          h("small", deviceState(dev, o.showDeviceKeyValue))),
+        shown.length ? h("ul.sh-readings", shown.map(readingRow)) : null,
+        h("button.icon-button.tiny.no-drag.sh-more", { type: "button", title: "Details", onclick: () => deviceDetails(dev) }, icon("chevron")));
+    }
+
+    /** A section's entities, with each device's entities folded together when asked. */
+    const panelItems = (list) => S.toPanelItems(list, o.groupByDevice, o.readingOrder);
+
     function tile(e) {
       const p = S.primaryAction(e);
       const on = S.isActive(e) && !S.isPassive(e);
@@ -947,13 +1138,13 @@ Hearth.widget("smartHome-controls", {
     else if (o.presentation === "controlPanel") {
       body = merged.filter((s) => s.entities.length).map((s) => h("section.sh-section",
         s.title && merged.length > 1 ? h("header.sh-section-head", h("span", s.title), h("small", s.entities.length)) : null,
-        h("div.sh-tiles.size-" + o.controlSize, s.entities.map(tile))));
+        h("div.sh-tiles.size-" + o.controlSize, panelItems(s.entities).map((it) => (it.kind === "device" ? deviceTile(it) : tile(it.entity))))));
     } else if (filter) {
       body = h("ul.sh-list", groups[filter].map((e) => row(e, true)));
     } else {
       body = merged.filter((s) => s.entities.length).map((s) => h("section.sh-section",
         s.title && merged.length > 1 ? h("header.sh-section-head", h("span", s.title), h("small", s.entities.length)) : null,
-        h("ul.sh-list", s.entities.map((e) => row(e, false)))));
+        h("ul.sh-list", panelItems(s.entities).map((it) => (it.kind === "device" ? deviceRow(it) : row(it.entity, false))))));
     }
     // Ambient readings for a single room, as Homarr shows in its header.
     const ambient = merged.length === 1 && merged[0].areaIds && merged[0].areaIds.length === 1 ? (() => {

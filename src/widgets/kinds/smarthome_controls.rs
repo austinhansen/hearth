@@ -58,6 +58,8 @@ const HISTORY_LIMIT: usize = 20;
 // Each layout mode shows only its own options; switching modes keeps the other mode's values.
 const CUSTOM: &str = "layoutMode=custom";
 const AUTOMATIC: &str = "layoutMode!=custom";
+const GROUPED: &str = "layoutMode!=custom&groupByDevice";
+const GROUPED_PANEL: &str = "layoutMode!=custom&groupByDevice&presentation=controlPanel";
 
 const LAYOUT_HELP: &str = "The cards as JSON, in Homarr's format (version 1). Cards sit on a 12 × 12 grid (x, y, w, h) and hold elements; each element has an id, a view (such as tile, value or graph) and an entityId. Leave an element's source empty to use this widget's integration. While editing, the widget lists the entity IDs you can use.";
 
@@ -91,6 +93,17 @@ pub fn register(r: &mut Registry) {
                     .help("Leave empty to include every type."),
             )
             .opt(Opt::multi_text("excludedEntityIds", "Hidden entities").when(AUTOMATIC).help("Never shown inside room blocks."))
+            .opt(Opt::switch("groupByDevice", "Group by device", false).when(AUTOMATIC).help("Show one tile or row per device, with its other entities as readings."))
+            .opt(
+                Opt::select("readingOrder", "Device value order", "automatic", &[
+                    ("automatic", "Automatic (controls and key values first)"),
+                    ("manual", "Manual (order of the selected entities)"),
+                ])
+                .when(GROUPED)
+                .help("Which values a device tile shows first, and keeps when space runs out."),
+            )
+            .opt(Opt::switch("showDeviceGraph", "Show trend graph", true).when(GROUPED_PANEL).help("Draw the last 24 hours of a device's key measurement behind its values."))
+            .opt(Opt::switch("showDeviceKeyValue", "Show key value in header", false).when(GROUPED_PANEL).help("Repeat a device's main measurement next to its state, such as the power of a plug."))
             .opt(Opt::switch("showSummary", "Show summary", true).when(AUTOMATIC))
             .opt(Opt::switch("readOnly", "Read-only", false).help("Show states without allowing anyone to control devices from this widget."))
             .opt(Opt::select("controlSize", "Control size", "auto", &[("auto", "Automatic"), ("compact", "Compact"), ("large", "Large")]).when(AUTOMATIC))
@@ -582,10 +595,17 @@ mod tests {
         assert_eq!(when("blocks"), Some(AUTOMATIC));
         assert_eq!(when("title"), None);
         assert_eq!(when("readOnly"), None);
+        assert_eq!(when("readingOrder"), Some(GROUPED));
+        assert_eq!(when("showDeviceGraph"), Some(GROUPED_PANEL));
+        assert_eq!(when("showDeviceKeyValue"), Some(GROUPED_PANEL));
         assert!(r.clean.contains_key("smartHome-controls"));
         let resolved = def.resolve_options(&json!({}));
         assert_eq!(resolved["layoutMode"], json!("automatic"));
         assert_eq!(resolved["customLayout"], layout::empty());
+        assert_eq!(resolved["groupByDevice"], json!(false));
+        assert_eq!(resolved["readingOrder"], json!("automatic"));
+        assert_eq!(resolved["showDeviceGraph"], json!(true));
+        assert_eq!(resolved["showDeviceKeyValue"], json!(false));
     }
 
     #[test]

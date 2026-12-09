@@ -199,6 +199,8 @@ struct Registry_ {
     areas: Vec<Area>,
     floors: Vec<Value>,
     device_areas: HashMap<String, Option<String>>,
+    /// Device names by device ID (`name_by_user` before `name`).
+    device_names: HashMap<String, String>,
     entries: HashMap<String, Lookup>,
 }
 
@@ -208,6 +210,38 @@ pub struct Lookup {
     pub registry_name: Option<String>,
     pub registry_icon: Option<String>,
     pub hidden: bool,
+    /// The device the entity belongs to, when the registry names one.
+    pub device: Option<DeviceRef>,
+}
+
+/// An entity's device as the registry knows it (Homarr's EntityDeviceContext).
+#[derive(Clone, Debug, Default)]
+pub struct DeviceRef {
+    pub id: String,
+    pub name: String,
+    /// Home Assistant's `has_entity_name`: the registry name is relative to the device.
+    pub has_entity_name: bool,
+}
+
+/// The entity's own name within its device, as Home Assistant composes friendly names
+/// ("<device> <entity>"); `None` when the entity is the device itself (Homarr's toEntityName).
+pub fn entity_name_in_device(
+    full_name: &str,
+    device: &DeviceRef,
+    registry_name: Option<&str>,
+) -> Option<String> {
+    if let Some(r) = registry_name.filter(|_| device.has_entity_name) {
+        return Some(r.to_string());
+    }
+    if full_name == device.name {
+        return None;
+    }
+    match full_name.strip_prefix(&format!("{} ", device.name)) {
+        Some(rest) => Some(rest.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        None => Some(full_name.to_string()),
+    }
 }
 
 impl Registry_ {
@@ -245,7 +279,10 @@ fn parse_registry(areas: &Value, floors: &Value, devices: &Value, entities: &Val
     };
     for d in devices.as_array().into_iter().flatten() {
         if let Some(id) = opt_text(&d["id"]) {
-            r.device_areas.insert(id, opt_text(&d["area_id"]));
+            r.device_areas.insert(id.clone(), opt_text(&d["area_id"]));
+            if let Some(name) = opt_text(&d["name_by_user"]).or_else(|| opt_text(&d["name"])) {
+                r.device_names.insert(id, name);
+            }
         }
     }
     for e in entities["entities"].as_array().into_iter().flatten() {
@@ -257,6 +294,13 @@ fn parse_registry(areas: &Value, floors: &Value, devices: &Value, entities: &Val
                 .as_str()
                 .and_then(|d| r.device_areas.get(d).cloned().flatten())
         });
+        let device = e["di"].as_str().and_then(|d| {
+            Some(DeviceRef {
+                id: d.to_string(),
+                name: r.device_names.get(d)?.clone(),
+                has_entity_name: e["hn"] == true,
+            })
+        });
         r.entries.insert(
             id,
             Lookup {
@@ -264,6 +308,7 @@ fn parse_registry(areas: &Value, floors: &Value, devices: &Value, entities: &Val
                 registry_name: opt_text(&e["en"]),
                 registry_icon: opt_text(&e["ic"]),
                 hidden: e["hb"] == true || !e["ec"].is_null(),
+                device,
             },
         );
     }
@@ -567,13 +612,20 @@ pub fn normalize_entity(raw: &RawState, ctx: &Lookup) -> Entity {
     attrs.set("batteryLevel", a_num(g("battery_level")));
     domain_attributes(&domain, a, &mut attrs);
     let s = |k: &str| g(k).as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let name = s("friendly_name")
+        .or_else(|| ctx.registry_name.clone())
+        .unwrap_or_else(|| raw.entity_id.clone());
+    let device = ctx.device.as_ref().map(|d| smart::EntityDevice {
+        id: d.id.clone(),
+        name: d.name.clone(),
+        entity_name: entity_name_in_device(&name, d, ctx.registry_name.as_deref()),
+    });
     Entity {
         id: raw.entity_id.clone(),
-        name: s("friendly_name")
-            .or_else(|| ctx.registry_name.clone())
-            .unwrap_or_else(|| raw.entity_id.clone()),
+        name,
         domain,
         area_id: ctx.area_id.clone(),
+        device,
         state: raw.state.clone(),
         icon: s("icon").or_else(|| ctx.registry_icon.clone()),
         device_class: s("device_class"),
@@ -1156,6 +1208,9 @@ pub mod smart {
         pub domain: String,
         pub name: String,
         pub area_id: Option<String>,
+        /// The device this entity belongs to, for grouping a device's entities.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub device: Option<EntityDevice>,
         pub state: String,
         pub icon: Option<String>,
         pub device_class: Option<String>,
@@ -1166,6 +1221,16 @@ pub mod smart {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub context_id: Option<String>,
         pub attributes: Map<String, Value>,
+    }
+
+    /// An entity's device: its ID, its name, and the entity's own name within it (`None`
+    /// when the entity is the device itself).
+    #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct EntityDevice {
+        pub id: String,
+        pub name: String,
+        pub entity_name: Option<String>,
     }
 
     impl Entity {
@@ -1844,7 +1909,7 @@ mod tests {
         parse_registry(
             &json!([{ "area_id": "kitchen", "name": "Kitchen", "floor_id": "ground", "temperature_entity_id": "sensor.kitchen_temp" }]),
             &json!([{ "floor_id": "ground", "name": "Ground", "level": 0 }]),
-            &json!([{ "id": "dev1", "area_id": "kitchen" }]),
+            &json!([{ "id": "dev1", "area_id": "kitchen", "name": "Ceiling", "name_by_user": "Kitchen" }]),
             &json!({ "entities": [
                 { "ei": "light.kitchen", "di": "dev1" },
                 { "ei": "lock.front", "hb": true },
@@ -1865,9 +1930,41 @@ mod tests {
         assert_eq!(e.attributes["rgbColor"], json!([255, 200, 100]));
         assert_eq!(e.last_changed, 1767261600000);
         assert_eq!(e.context_id.as_deref(), Some("ctx1"));
+        // The light's friendly name is the device's name: it is the device itself.
+        let d = e.device.unwrap();
+        assert_eq!((d.id.as_str(), d.name.as_str()), ("dev1", "Kitchen"));
+        assert_eq!(d.entity_name, None);
         let c = normalize_entity(&s[2], &Lookup::default());
+        assert!(c.device.is_none());
         assert_eq!(c.num("targetTemperature"), Some(20.0));
         assert!(c.attributes.get("targetTemperatureLow").is_none());
+    }
+
+    #[test]
+    fn names_entities_within_their_device() {
+        let dev = |has_entity_name| DeviceRef {
+            id: "d".into(),
+            name: "Living room plug".into(),
+            has_entity_name,
+        };
+        let name =
+            |full: &str, d: &DeviceRef, reg: Option<&str>| entity_name_in_device(full, d, reg);
+        assert_eq!(
+            name("Living room plug Power", &dev(false), None).as_deref(),
+            Some("Power")
+        );
+        assert_eq!(name("Living room plug", &dev(false), None), None);
+        assert_eq!(name("Living room plug ", &dev(false), None), None);
+        assert_eq!(
+            name("Desk power", &dev(false), None).as_deref(),
+            Some("Desk power")
+        );
+        // With has_entity_name, the registry name is already relative to the device.
+        assert_eq!(
+            name("Living room plug Power", &dev(true), Some("Power")).as_deref(),
+            Some("Power")
+        );
+        assert_eq!(name("Living room plug", &dev(true), None), None);
     }
 
     #[test]

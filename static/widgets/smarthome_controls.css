@@ -234,3 +234,21 @@
 .shl-heading.align-end { justify-content: flex-end; }
 .shl-heading .i { width: 1em; height: 1em; }
 .shl-divider { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--edge); }
+
+/* Devices: one tile or row per device, with its readings (Homarr's groupByDevice). */
+.sh-readings { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sh-reading { display: flex; align-items: center; gap: 6px; min-height: 24px; font-size: 12px; }
+.sh-reading.off { opacity: .6; }
+.sh-reading-main { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sh-reading-main span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
+.sh-reading-main b { flex: none; font-weight: 550; }
+.sh-reading-input { flex: none; max-width: 96px; padding: 1px 4px; font-size: 12px; }
+.sh-reading .sh-switch { transform: scale(.8); }
+.sh-device-row { display: grid; gap: 4px; }
+.sh-device-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sh-device-row > .sh-readings { padding-left: 36px; }
+.sh-device-tile { grid-column: span 2; overflow: hidden; }
+.sh-device-tile > .sh-readings { position: relative; padding: 0 10px 8px; }
+.sh-device-tile > .sh-tile-hit { position: relative; min-height: 68px; }
+.sh-device-graph { position: absolute; inset: auto 0 0 0; width: 100%; height: 55%; opacity: .35; pointer-events: none; }
+.sh-readings-all .sh-reading { min-height: 32px; font-size: 13px; }
