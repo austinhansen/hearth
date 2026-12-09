@@ -16,7 +16,7 @@ pub fn register(r: &mut Registry) {
             .describe("Show the current streams on your media servers.")
             .integration_categories(&["mediaService"])
             .size(3, 2)
-            .refresh(10)
+            .refresh_interval(10)
             .opt(Opt::switch("showOnlyPlaying", "Show only currently playing", true).help("Not every media server supports this."))
             .opt(Opt::switch("showBitrate", "Show bitrate", true).help("Show the current playback bitrate next to the location."))
             .opt(Opt::switch("showLocation", "Show location", true).help("Show whether the stream is on your LAN or WAN."))

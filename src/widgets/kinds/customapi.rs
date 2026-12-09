@@ -1,5 +1,6 @@
 //! The "customApi" widget: call any path on an integration's API, authenticated the way the
-//! integration declares (`Context::authed`), and show fields from the answer.
+//! integration declares, or as its adapter does for kinds that authenticate themselves
+//! (`integrations::authed_request`), and show fields from the answer.
 //!
 //! Homarr's current custom widget runs JSX templates from separately managed "custom widget
 //! definitions". Hearth keeps the idea Homarr's first version had (a request plus a display
@@ -14,7 +15,7 @@ use reqwest::Method;
 use serde_json::{Value, json};
 
 use crate::auth;
-use crate::integrations::{self, Error, HttpAuth, defs};
+use crate::integrations::{self, Error, defs};
 use crate::permissions::Access;
 use crate::widgets::{Opt, Registry, WidgetCtx, WidgetDef};
 
@@ -43,7 +44,7 @@ pub fn register(r: &mut Registry) {
         .opt(Opt::slider("refreshInterval", "Refresh interval (seconds)", 30.0, 1.0, 3600.0, 1.0));
     def.integrations = defs::DEFS
         .iter()
-        .filter(|d| !matches!(d.http_auth, HttpAuth::Adapter) && d.kind != "mock")
+        .filter(|d| integrations::http_capable(d.kind) && d.kind != "mock")
         .map(|d| d.kind)
         .collect();
     def.integrations_required = true;
@@ -209,7 +210,7 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         body.as_ref().map(Value::to_string).unwrap_or_default()
     );
     let answer: Value = integrations::cached(key, ttl, async move {
-        let mut req = ctx.authed(method, &path)?;
+        let mut req = integrations::authed_request(&ctx, method, &path).await?;
         if let Some(b) = &body {
             req = req.json(b);
         }
@@ -248,6 +249,43 @@ mod tests {
             { "name": "a", "size": 1, "tags": ["x"] },
             { "name": "b", "size": 2 }
         ] })
+    }
+
+    #[test]
+    fn accepts_integrations_whose_adapter_authenticates() {
+        let def = crate::widgets::REGISTRY.def("customApi").unwrap();
+        let has = |k: &str| def.integrations.contains(&k);
+        for kind in [
+            "sonarr",
+            "radarr",
+            "jellyfin",
+            "homeAssistant",
+            "proxmox",
+            "piHole",
+            "adGuardHome",
+            "openmediavault",
+            "synology",
+            "immich",
+            "overseerr",
+            "beszel",
+        ] {
+            assert!(has(kind), "{kind}");
+        }
+        // These can't sign arbitrary HTTP requests (Homarr's integrationHttpUnavailableReasons).
+        for kind in ["ical", "truenas", "mock"] {
+            assert!(!has(kind), "{kind}");
+        }
+        // Every kind whose adapter authenticates says how, but those two.
+        for d in defs::DEFS {
+            if matches!(d.http_auth, integrations::HttpAuth::Adapter) {
+                assert_eq!(
+                    integrations::http_capable(d.kind),
+                    !["ical", "truenas"].contains(&d.kind),
+                    "{}",
+                    d.kind
+                );
+            }
+        }
     }
 
     #[test]

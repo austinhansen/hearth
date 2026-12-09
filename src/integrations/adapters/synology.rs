@@ -14,6 +14,9 @@ use serde_json::Value;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("synology", AdapterAuth::Dynamic(http_auth));
     r.test.insert("synology", |c| Box::pin(test(c)));
     r.health_system
         .insert("synology", |c| Box::pin(system_info(c)));
@@ -506,6 +509,18 @@ fn map_system(
             })
             .collect(),
     }
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        let cookie = login(&c).await?;
+        SESSIONS
+            .lock()
+            .unwrap()
+            .insert(c.integ.id.clone(), cookie.clone());
+        Ok(req.header("User-Agent", "Hearth").header("Cookie", cookie))
+    })
 }
 
 #[cfg(test)]

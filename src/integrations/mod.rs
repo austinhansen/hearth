@@ -279,7 +279,8 @@ impl Context {
         self.client.request(method, self.url(path))
     }
 
-    /// A request authenticated the way Homarr's definition declares for this kind.
+    /// A request authenticated the way Homarr's definition declares for this kind. Kinds
+    /// whose adapter authenticates get no authentication here; see [`authed_request`].
     pub fn authed(&self, method: Method, path: &str) -> R<RequestBuilder> {
         let def = def(&self.integ.kind).ok_or(Error::Unsupported)?;
         apply_auth(self, &def.http_auth, self.request(method, path))
@@ -308,6 +309,36 @@ pub async fn send(req: RequestBuilder) -> R<Response> {
         return Err(Error::from_status(res.status()));
     }
     Ok(res)
+}
+
+/// How a kind whose declared authentication is [`HttpAuth::Adapter`] authenticates arbitrary
+/// requests (Homarr's `getHttpAuthenticationAsync`), for the Custom API widget.
+pub enum AdapterAuth {
+    /// Fixed, from the secrets, like a declared authentication.
+    Static(HttpAuth),
+    /// Worked out by the adapter: a login, a session cookie, a token.
+    Dynamic(fn(Ctx, RequestBuilder) -> BoxFut<RequestBuilder>),
+}
+
+/// Can arbitrary requests to this kind be authenticated (by its definition or its adapter)?
+pub fn http_capable(kind: &str) -> bool {
+    def(kind).is_some_and(|d| {
+        !matches!(d.http_auth, HttpAuth::Adapter) || REGISTRY.http_auth.contains_key(d.kind)
+    })
+}
+
+/// A request to any path, authenticated as the definition declares or, for kinds whose
+/// adapter authenticates, as the adapter does it.
+pub async fn authed_request(c: &Ctx, method: Method, path: &str) -> R<RequestBuilder> {
+    let d = def(c.kind()).ok_or(Error::Unsupported)?;
+    if !matches!(d.http_auth, HttpAuth::Adapter) {
+        return c.authed(method, path);
+    }
+    let req = c.request(method, path);
+    match REGISTRY.http_auth.get(d.kind).ok_or(Error::Unsupported)? {
+        AdapterAuth::Static(a) => apply_auth(c, a, req),
+        AdapterAuth::Dynamic(f) => f(c.clone(), req).await,
+    }
 }
 
 fn apply_auth(c: &Context, auth: &HttpAuth, req: RequestBuilder) -> R<RequestBuilder> {
@@ -385,6 +416,8 @@ pub struct Registry {
     /// Integration-specific data for widgets made for one service (Immich, Uptime Kuma,
     /// Beszel, …), keyed by (kind, name). The widget and the adapter agree on the shape.
     pub extra: HashMap<(&'static str, &'static str), fn(Ctx, Value) -> BoxFut<Value>>,
+    /// How kinds whose adapter authenticates sign arbitrary requests (see [`AdapterAuth`]).
+    pub http_auth: Map<AdapterAuth>,
 }
 
 pub static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
@@ -453,5 +486,62 @@ mod tests {
     #[test]
     fn registry_builds() {
         let _ = &*REGISTRY;
+    }
+
+    fn ctx(kind: &str, secrets: &[(&str, &str)]) -> Ctx {
+        Arc::new(Context {
+            integ: Integration {
+                id: "i".into(),
+                name: "n".into(),
+                kind: kind.into(),
+                url: "http://svc.lan:8989/base".into(),
+                external_url: String::new(),
+                secrets: secrets
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+            },
+            client: reqwest::Client::new(),
+        })
+    }
+
+    #[tokio::test]
+    async fn adapters_authenticate_arbitrary_requests() {
+        // Sonarr's adapter signs with X-Api-Key, though its definition says "adapter".
+        let c = ctx("sonarr", &[("apiKey", "k")]);
+        let req = authed_request(&c, Method::GET, "/api/v3/system/status")
+            .await
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(req.headers()["X-Api-Key"], "k");
+        assert_eq!(
+            req.url().as_str(),
+            "http://svc.lan:8989/base/api/v3/system/status"
+        );
+        // Proxmox combines four secrets into one token (no network needed).
+        let c = ctx(
+            "proxmox",
+            &[
+                ("username", "u"),
+                ("realm", "pam"),
+                ("tokenId", "t"),
+                ("apiKey", "s"),
+            ],
+        );
+        let req = authed_request(&c, Method::GET, "/api2/json/version")
+            .await
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(req.headers()["Authorization"], "PVEAPIToken=u@pam!t=s");
+        // Kinds that can't sign arbitrary requests say so.
+        let c = ctx("ical", &[("url", "x")]);
+        assert!(matches!(
+            authed_request(&c, Method::GET, "/").await,
+            Err(Error::Unsupported)
+        ));
+        // Declared authentication still works as before.
+        assert!(http_capable("sonarr") && !http_capable("truenas"));
     }
 }

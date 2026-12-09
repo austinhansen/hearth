@@ -17,6 +17,15 @@ use super::util::{bytes, expect_array, num, opt_text, text, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "immich",
+        AdapterAuth::Static(HttpAuth::Header {
+            name: "x-api-key",
+            prefix: "",
+            secret: "apiKey",
+        }),
+    );
     r.test.insert("immich", |c| Box::pin(test(c)));
     r.stats.insert("immich", |c| Box::pin(stats(c)));
     r.extra

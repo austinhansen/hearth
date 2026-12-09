@@ -97,7 +97,7 @@ Every command prints JSON. `hearth --help` explains the grid and lists more exam
 
 ## Integrations and widgets
 
-Hearth supports all 93 of Homarr's integrations:
+Hearth supports all 94 of Homarr's integrations:
 
 - **Downloads:** qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, aria2, slskd.
 - **The *arrs:** Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Jackett, Bazarr and Sportarr.
@@ -111,7 +111,7 @@ Hearth supports all 93 of Homarr's integrations:
 
 Two more are Hearth's own, since Homarr has neither: **Tautulli**, for who is streaming from Plex, and **OrbitWatch**, for who is reading or listening in BookOrbit. Both show up in the **Current media server streams** widget and feed the **Stats** widget.
 
-It also has 66 of Homarr's 67 widgets. The one missing is the AI assistant. Find them under **Add item** in edit mode. The kind picker under Manage → Integrations → New integration lists what each integration can show.
+It also has 67 of Homarr's 68 widgets. The one missing is the AI assistant. Find them under **Add item** in edit mode. The kind picker under Manage → Integrations → New integration lists what each integration can show.
 
 Where Hearth differs from Homarr:
 

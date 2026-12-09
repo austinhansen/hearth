@@ -7,6 +7,15 @@ use super::util::{num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "tubearchivist",
+        AdapterAuth::Static(HttpAuth::Header {
+            name: "Authorization",
+            prefix: "Token ",
+            secret: "apiKey",
+        }),
+    );
     r.test.insert("tubearchivist", |c| {
         Box::pin(async move { stats(c).await.map(|_| ()) })
     });

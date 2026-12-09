@@ -35,7 +35,7 @@ pub fn register(r: &mut Registry) {
             .integrations(KINDS)
             .optional_integrations()
             .size(2, 2)
-            .refresh(10)
+            .refresh_interval(10)
             .opt(Opt::switch("hasShadow", "Shadow", true))
             .opt(
                 Opt::select("resourceLayout", "Resource layout", "vertical", LAYOUTS)

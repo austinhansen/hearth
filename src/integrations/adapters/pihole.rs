@@ -14,6 +14,9 @@ use super::util::{num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("piHole", AdapterAuth::Dynamic(http_auth));
     r.test.insert("piHole", |c| Box::pin(test(c)));
     r.dns_summary.insert("piHole", |c| Box::pin(summary(c)));
     r.dns_toggle.insert("piHole", |c, t| Box::pin(toggle(c, t)));
@@ -149,4 +152,31 @@ async fn toggle(c: Ctx, t: DnsToggle) -> R<()> {
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
     Ok(summary(c).await?.stats())
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        if is_v5(&c).await {
+            return Ok(req.query(&[("auth", c.secret("apiKey")?)]));
+        }
+        // Reuse the stored session while Pi-hole still accepts it; it allows only a few.
+        let stored = SESSIONS.lock().unwrap().get(&c.integ.id).cloned();
+        let valid = match &stored {
+            Some(sid) => matches!(
+                c.json::<Value>(c.get("/api/auth").header("sid", sid)).await,
+                Ok(v) if v["session"]["valid"] == true
+            ),
+            None => false,
+        };
+        let sid = if valid {
+            stored
+        } else {
+            new_session(&c).await?
+        };
+        Ok(match sid {
+            Some(sid) => req.header("sid", sid),
+            None => req,
+        })
+    })
 }

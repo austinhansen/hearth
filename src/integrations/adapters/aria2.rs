@@ -8,6 +8,8 @@ use super::util::{num, opt_text, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert("aria2", AdapterAuth::Dynamic(http_auth));
     r.test.insert("aria2", |c| Box::pin(test(c)));
     r.downloads
         .insert("aria2", |c, q| Box::pin(downloads(c, q)));
@@ -206,6 +208,19 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
     )
     .await?;
     Ok(super::sabnzbd::download_stats(&data.status))
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        // aria2 takes its secret inside each JSON-RPC call, which the request's author writes.
+        if c.has_secret("apiKey") {
+            return Err(Error::Other(
+                "aria2 sends its secret inside each JSON-RPC call, so the Custom API widget can only call it without one.".into(),
+            ));
+        }
+        Ok(req)
+    })
 }
 
 #[cfg(test)]

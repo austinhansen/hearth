@@ -8,6 +8,8 @@ use super::util::thousands;
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert("xteve", AdapterAuth::Dynamic(http_auth));
     r.test.insert("xteve", |c| {
         Box::pin(async move { stats(c).await.map(|_| ()) })
     });
@@ -60,6 +62,19 @@ fn map_stats(v: &Value) -> R<Vec<Stat>> {
         stat("Active streams", n("streams.active")),
         stat("XEPG streams", n("streams.xepg")),
     ])
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        // xTeVe takes its token in the JSON body, which the request's author writes.
+        match login(&c).await? {
+            None => Ok(req),
+            Some(_) => Err(Error::Other(
+                "xTeVe sends its login token inside the request body, so the Custom API widget can only call it without a username and password.".into(),
+            )),
+        }
+    })
 }
 
 #[cfg(test)]

@@ -15,6 +15,9 @@ use super::util::{opt_text, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth
+        .insert("homey", AdapterAuth::Static(HttpAuth::Bearer("apiKey")));
     r.test.insert("homey", |c| Box::pin(test(c)));
     r.stats.insert("homey", |c| Box::pin(stats(c)));
     r.smart_home_state

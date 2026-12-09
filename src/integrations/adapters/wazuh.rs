@@ -27,6 +27,8 @@ use super::util::{num, opt_text, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert("wazuh", AdapterAuth::Dynamic(http_auth));
     r.test.insert("wazuh", |c| Box::pin(test(c)));
     r.stats.insert("wazuh", |c| Box::pin(stats(c)));
     r.notifications
@@ -1311,6 +1313,15 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
         stat("High alerts (24h)", alert("high")),
         stat("Critical alerts (24h)", alert("critical")),
     ])
+}
+
+/// Authenticate a Custom API request as this adapter does its own.
+fn http_auth(c: Ctx, req: reqwest::RequestBuilder) -> BoxFut<reqwest::RequestBuilder> {
+    Box::pin(async move {
+        let eps = endpoints(&c);
+        let api = eps.api.as_ref().ok_or(Error::Unauthorized)?;
+        Ok(req.bearer_auth(api_token(&c, api).await?))
+    })
 }
 
 #[cfg(test)]

@@ -7,6 +7,15 @@ use super::util::{num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
+    // How the Custom API widget authenticates its requests (Homarr's getHttpAuthenticationAsync).
+    r.http_auth.insert(
+        "jellystat",
+        AdapterAuth::Static(HttpAuth::Header {
+            name: "X-API-Token",
+            prefix: "",
+            secret: "apiKey",
+        }),
+    );
     r.test.insert("jellystat", |c| {
         Box::pin(async move { fetch(&c).await.map(|_| ()) })
     });
