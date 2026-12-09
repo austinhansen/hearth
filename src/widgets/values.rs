@@ -27,7 +27,7 @@ pub fn formats() -> Value {
         "multiText": "a list of strings: a JSON array, or one string with commas",
         "location": "a place name to look up, \"lat,lon[,name]\", or {\"name\",\"latitude\",\"longitude\"}",
         "app": "an app's id or name",
-        "apps": "a list of app ids or names: a JSON array, or one string with commas",
+        "apps": "a list of app ids or names and web addresses (https://… or url:https://…): a JSON array, or one string with commas",
         "timezone": "an IANA name such as Europe/Paris",
         "dateTime": "ISO 8601, such as 2026-12-31T20:00",
         "json": "a JSON value, or text holding one",
@@ -109,8 +109,13 @@ pub fn check(def: &WidgetDef, key: &str, value: &Value, apps: &[App]) -> Result<
         Input::MultiText => ready(json!(list(value))),
         Input::App => ready(json!(app_id(apps, &shown)?)),
         Input::Apps => {
-            let ids: Result<Vec<String>, String> =
-                list(value).iter().map(|a| app_id(apps, a)).collect();
+            let ids: Result<Vec<String>, String> = list(value)
+                .iter()
+                .map(|a| match crate::widgets::kinds::bookmarks::direct_item(a) {
+                    Some(item) => Ok(item),
+                    None => app_id(apps, a),
+                })
+                .collect();
             ready(json!(ids?))
         }
         Input::Location => location(value, &shown).map_err(|e| format!("Option {key}: {e}")),

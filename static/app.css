@@ -621,17 +621,6 @@ body:not(.editing) .edit-only { display: none !important; }
 a.app-tile:hover .app-icon { transform: translateY(-1px) scale(1.03); }
 .app-tile .app-icon { transition: transform 0.18s ease; }
 
-/* Bookmarks */
-.bookmarks { display: grid; gap: 4px; }
-.bookmarks.layout-row { grid-auto-flow: column; grid-auto-columns: minmax(120px, 1fr); overflow-x: auto; }
-.bookmarks.layout-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-.bookmarks.layout-gridHorizontal { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.bookmark { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; text-decoration: none; min-width: 0; }
-a.bookmark:hover { background: rgb(255 255 255 / 0.08); }
-.bm-text { display: grid; min-width: 0; flex: 1; }
-.bm-name { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bm-text small { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 /* Clock */
 /* Ticking numbers in a font whose digits differ in width: each digit gets a slot (--fig) so the
  * number doesn't shift as it changes. --fig is auto for fonts with tabular figures. */

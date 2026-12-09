@@ -46,7 +46,14 @@ pub struct WidgetDef {
     /// How often the board refreshes server data, in seconds. 0 means no server data.
     pub refresh: u32,
     pub options: Vec<Opt>,
+    /// Rewrites options saved under older keys or values before they're resolved, since
+    /// resolving drops keys the definition no longer has.
+    #[serde(skip)]
+    pub migrate: Option<MigrateFn>,
 }
+
+/// Moves options saved in an older shape to the current keys (see [`WidgetDef::migrate`]).
+pub type MigrateFn = fn(&mut Map<String, Value>);
 
 impl WidgetDef {
     pub fn new(kind: &'static str, name: &'static str, icon: &'static str) -> Self {
@@ -62,7 +69,12 @@ impl WidgetDef {
             min_size: (1, ROWS_PER_CELL),
             refresh: 0,
             options: Vec::new(),
+            migrate: None,
         }
+    }
+    pub fn migrate(mut self, f: MigrateFn) -> Self {
+        self.migrate = Some(f);
+        self
     }
     pub fn describe(mut self, d: &'static str) -> Self {
         self.description = d;
@@ -117,6 +129,16 @@ impl WidgetDef {
 
     /// Options as saved, with defaults filled in and unknown keys dropped.
     pub fn resolve_options(&self, saved: &Value) -> Value {
+        let migrated;
+        let saved = match (self.migrate, saved) {
+            (Some(f), Value::Object(m)) => {
+                let mut m = m.clone();
+                f(&mut m);
+                migrated = Value::Object(m);
+                &migrated
+            }
+            _ => saved,
+        };
         let mut out = Map::new();
         for o in &self.options {
             let v = saved
@@ -178,7 +200,7 @@ pub enum Input {
     Location,
     /// One app from the catalogue (its id).
     App,
-    /// An ordered list of apps (ids).
+    /// An ordered list of apps (ids), and direct links stored as `url:<href>`.
     Apps,
     /// An IANA time zone name.
     Timezone,

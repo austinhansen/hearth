@@ -54,21 +54,104 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
     });
   }
 
-  function appList(value) {
+  // Bookmarks can hold direct links as well as apps, stored as "url:<href>" (Homarr's
+  // bookmark-item.ts), and sort them under groups ([{ id, name, itemIds }]).
+  const URL_PREFIX = "url:";
+  const normalizeUrl = (raw) => {
+    const v = String(raw || "").trim();
+    if (!v || /\s/.test(v)) return null;
+    const safe = (s) => { try { const u = new URL(s); return /^https?:$/.test(u.protocol) && u.hostname ? s : null; } catch { return null; } };
+    if (/^https?:\/\//i.test(v)) return safe(v);
+    if (/^(?:localhost(?::\d+)?|(?:[\w-]+\.)+[\w-]+(?::\d+)?)(?:[/?#].*)?$/i.test(v)) return safe("https://" + v);
+    return null;
+  };
+  // One per line; a line of comma-separated addresses counts as several (splitBookmarkUrls).
+  const splitUrls = (text) => text.split(/\r?\n+/).flatMap((line) => {
+    const t = line.trim();
+    if (!t) return [];
+    const parts = t.split(",").map((p) => p.trim());
+    return parts.length > 1 && parts.every(normalizeUrl) ? parts : [t];
+  });
+
+  function appList(value, groupsValue) {
     const ids = Array.isArray(value) ? [...value] : [];
+    const withGroups = groupsValue !== undefined;
+    const groups = (Array.isArray(groupsValue) ? groupsValue : []).map((g) => ({ id: g.id, name: g.name, itemIds: [...(g.itemIds || [])] }));
+    const groupOf = (id) => groups.find((g) => g.itemIds.includes(id));
+    const setGroup = (id, gid) => {
+      groups.forEach((g) => (g.itemIds = g.itemIds.filter((x) => x !== id)));
+      const g = groups.find((x) => x.id === gid);
+      if (g) g.itemIds.push(id);
+    };
     const list = h("ul.sortable");
+    const groupList = h("div.multi-text");
+    const describe = (id) => {
+      if (id.startsWith(URL_PREFIX)) {
+        const href = id.slice(URL_PREFIX.length);
+        try {
+          const u = new URL(href);
+          return { name: u.hostname, iconUrl: u.origin + "/favicon.ico", sub: href };
+        } catch { return { name: href, iconUrl: "", sub: href }; }
+      }
+      const a = (ctx.apps || []).find((x) => x.id === id);
+      return a ? { name: a.name, iconUrl: a.iconUrl } : { name: "(deleted app)", iconUrl: "" };
+    };
     const draw = () => {
       list.replaceChildren(...ids.map((id, i) => {
-        const a = (ctx.apps || []).find((x) => x.id === id);
-        return h("li", iconImg(a && a.iconUrl, a ? a.name : "?", "small"), h("span", a ? a.name : "(deleted app)"),
+        const d = describe(id);
+        let pick = null;
+        if (withGroups && groups.length) {
+          const cur = groupOf(id);
+          pick = h("select.small", { title: "Group", onchange: (e) => setGroup(id, e.target.value) },
+            h("option", { value: "" }, "No group"),
+            ...groups.map((g) => h("option", { value: g.id, selected: !!cur && cur.id === g.id }, g.name || "(unnamed)")));
+        }
+        return h("li", iconImg(d.iconUrl, d.name, "small"), h("span", { title: d.sub || null }, d.name), pick,
           h("button.icon-button.small", { type: "button", title: "Move up", disabled: i === 0, onclick: () => { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; draw(); } }, icon("arrowUp")),
           h("button.icon-button.small", { type: "button", title: "Move down", disabled: i === ids.length - 1, onclick: () => { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; draw(); } }, icon("arrowDown")),
-          h("button.icon-button.small", { type: "button", title: "Remove", onclick: () => { ids.splice(i, 1); draw(); } }, icon("x")));
+          h("button.icon-button.small", { type: "button", title: "Remove", onclick: () => { setGroup(id, null); ids.splice(i, 1); draw(); } }, icon("x")));
       }));
+      if (!withGroups) return;
+      groupList.replaceChildren(...groups.map((g, i) => {
+        const inp = h("input", { value: g.name, maxLength: 64, placeholder: "Group name" });
+        inp.addEventListener("input", () => (g.name = inp.value));
+        inp.addEventListener("change", draw);
+        return h("div.inline", inp, h("button.icon-button.small", { type: "button", title: "Remove group", onclick: () => { groups.splice(i, 1); draw(); } }, icon("x")));
+      }), h("button.button.small", { type: "button", onclick: () => {
+        groups.push({ id: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: "", itemIds: [] });
+        draw();
+        groupList.querySelector("div.inline:last-of-type input")?.focus();
+      } }, icon("plus"), "Add group"));
     };
     const picker = appSelect(null, (id) => { if (id && !ids.includes(id)) { ids.push(id); draw(); } picker.refill(null); });
     draw();
-    return { node: h("div.app-list", list, picker.node), get: () => ids };
+    const node = h("div.app-list", list, picker.node);
+    if (!withGroups) return { node, get: () => ids };
+
+    const linkBox = h("textarea", { rows: 3, placeholder: "https://example.com\nwiki.home.lan" });
+    const linkNote = h("small");
+    const addLinks = () => {
+      const bad = [];
+      for (const line of splitUrls(linkBox.value)) {
+        const href = normalizeUrl(line);
+        if (!href) { bad.push(line); continue; }
+        const id = URL_PREFIX + href;
+        if (!ids.includes(id)) ids.push(id);
+      }
+      linkBox.value = bad.join("\n");
+      linkNote.textContent = bad.length ? "These aren't web addresses: fix or remove them." : "";
+      draw();
+    };
+    const links = h("div.bookmark-links", linkBox,
+      h("div.inline", h("button.button.small", { type: "button", onclick: addLinks }, icon("plus"), "Add links"), linkNote));
+    return {
+      node,
+      extra: [field("Direct links, one per line", links), field("Groups", groupList)],
+      get: () => ids,
+      groups: () => groups
+        .map((g) => ({ id: g.id, name: g.name.trim(), itemIds: g.itemIds.filter((x) => ids.includes(x)) }))
+        .filter((g) => g.name),
+    };
   }
 
   function multiText(value) {
@@ -205,7 +288,16 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
       case "multiText": { const x = multiText(v); node = field(o.label, x.node, o.help); get = x.get; break; }
       case "location": { const x = location(v); node = field(o.label, x.node, o.help); get = x.get; break; }
       case "app": { const x = appSelect(v); node = field(o.label, x.node, o.help); get = x.get; break; }
-      case "apps": { const x = appList(v); node = field(o.label, x.node, o.help); get = x.get; break; }
+      case "apps": {
+        // A bookmarks list also edits the (hidden) groups option.
+        const hasGroups = options.some((x) => x.key === "groups");
+        const x = appList(v, hasGroups ? (values.groups ?? []) : undefined);
+        node = field(o.label, x.node, o.help);
+        if (x.extra) node = h("div.bookmark-options", node, ...x.extra);
+        get = x.get;
+        if (x.groups) getters.groups = x.groups;
+        break;
+      }
       case "timezone": { const x = timezone(v); node = field(o.label, x.node, o.help); get = x.get; break; }
       case "dateTime": {
         const local = v ? new Date(v) : null;
