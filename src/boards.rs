@@ -554,6 +554,9 @@ pub fn clean_item(item: &mut Item, columns: u32) -> Result<&'static widgets::Wid
     item.x = item.x.min(columns - item.w);
     item.y = item.y.min(20_000);
     item.options = def.resolve_options(&item.options);
+    if let Some(clean) = widgets::REGISTRY.clean.get(def.kind) {
+        clean(&mut item.options)?;
+    }
     let adv = &item.advanced_options;
     item.advanced_options = serde_json::json!({
         "title": clip(adv["title"].as_str().unwrap_or(""), 80),

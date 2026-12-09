@@ -30,6 +30,7 @@ pub fn formats() -> Value {
         "apps": "a list of app ids or names: a JSON array, or one string with commas",
         "timezone": "an IANA name such as Europe/Paris",
         "dateTime": "ISO 8601, such as 2026-12-31T20:00",
+        "json": "a JSON value, or text holding one",
     })
 }
 
@@ -113,6 +114,14 @@ pub fn check(def: &WidgetDef, key: &str, value: &Value, apps: &[App]) -> Result<
             ready(json!(ids?))
         }
         Input::Location => location(value, &shown).map_err(|e| format!("Option {key}: {e}")),
+        // What's inside is checked by the widget's own clean step when the item is saved.
+        Input::Json { .. } => match value {
+            Value::String(s) if s.trim().is_empty() => ready(opt.default.clone()),
+            Value::String(s) => serde_json::from_str(s)
+                .map(OptValue::Ready)
+                .map_err(|e| format!("Option {key} isn't valid JSON: {e}.")),
+            v => ready(v.clone()),
+        },
         Input::Text | Input::Textarea | Input::Timezone | Input::DateTime => match value {
             Value::String(_) | Value::Number(_) | Value::Bool(_) => ready(json!(shown)),
             _ => Err(bad("text")),
