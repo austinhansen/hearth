@@ -5,7 +5,8 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
   const { h, field, check, api, icon, iconImg } = Hearth;
   const getters = {};
   const rows = {};
-  const switches = {};
+  // Switches and selects other options can depend on (see `when` in src/widgets/mod.rs).
+  const deciders = {};
 
   const appLabel = (a) => a ? a.name : "";
 
@@ -106,6 +107,35 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
     return { node: h("div.place", name, results, coords), get: () => loc };
   }
 
+  /** A JSON value as text, checked as it's typed. Renderers can register a deeper check as
+   *  `Hearth.jsonChecks[name] = (value) => message or null`; the server checks again on save. */
+  function json(o, value) {
+    const text = (x) => (x === null || x === undefined ? "" : JSON.stringify(x, null, 2));
+    const area = h("textarea.code", { rows: 14, spellcheck: false }, text(value));
+    const error = h("p.form-error", { role: "alert", hidden: true });
+    const problem = () => {
+      if (!area.value.trim()) return null;
+      let parsed;
+      try { parsed = JSON.parse(area.value); } catch (e) { return `This isn't valid JSON: ${e.message}`; }
+      const deep = (Hearth.jsonChecks || {})[o.check];
+      return deep ? deep(parsed) : null;
+    };
+    let t;
+    const show = () => { const p = problem(); error.textContent = p || ""; error.hidden = !p; };
+    area.addEventListener("input", () => { clearTimeout(t); t = setTimeout(show, 400); });
+    show();
+    const node = h("div.json-option", field(o.label, area, o.help), error);
+    return {
+      node,
+      get: () => {
+        const p = problem();
+        // A hidden option keeps what it had rather than blocking the save.
+        if (p) { if (node.hidden) return value; throw new Error(`${o.label}: ${p}`); }
+        return area.value.trim() ? JSON.parse(area.value) : o.default;
+      },
+    };
+  }
+
   let zones = null;
   function timezone(value) {
     zones = zones || (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : ["UTC"]);
@@ -122,7 +152,7 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
     switch (o.input) {
       case "switch": {
         const cb = h("input", { type: "checkbox", checked: !!v });
-        switches[o.key] = cb;
+        deciders[o.key] = cb;
         node = check(o.label, cb, o.help);
         get = () => cb.checked;
         break;
@@ -155,6 +185,7 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
       }
       case "select": {
         const s = h("select", ...o.choices.map(([val, label]) => h("option", { value: val, selected: val === v }, label)));
+        deciders[o.key] = s;
         node = field(o.label, s, o.help);
         get = () => s.value;
         break;
@@ -170,6 +201,7 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
         get = () => o.choices.map(([val]) => val).filter((val) => chosen.has(val));
         break;
       }
+      case "json": { const x = json(o, v); node = x.node; get = x.get; break; }
       case "multiText": { const x = multiText(v); node = field(o.label, x.node, o.help); get = x.get; break; }
       case "location": { const x = location(v); node = field(o.label, x.node, o.help); get = x.get; break; }
       case "app": { const x = appSelect(v); node = field(o.label, x.node, o.help); get = x.get; break; }
@@ -191,11 +223,19 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
     getters[o.key] = get;
   }
 
-  // Options that only apply when a switch is on.
-  const sync = () => {
-    for (const o of options) if (o.when && rows[o.key] && switches[o.when]) rows[o.key].hidden = !switches[o.when].checked;
+  // Options that only apply while a switch is on ("key") or a select has a value ("key=value",
+  // "key!=value"). Hidden options keep their values.
+  const holds = (cond) => {
+    const m = /^([^!=]+)(!=|=)(.*)$/.exec(cond);
+    const el = deciders[m ? m[1] : cond];
+    if (!el) return true;
+    if (!m) return el.checked;
+    return (el.value === m[3]) === (m[2] === "=");
   };
-  Object.values(switches).forEach((cb) => cb.addEventListener("change", sync));
+  const sync = () => {
+    for (const o of options) if (o.when && rows[o.key]) rows[o.key].hidden = !holds(o.when);
+  };
+  Object.values(deciders).forEach((el) => el.addEventListener("change", sync));
   sync();
 
   return {

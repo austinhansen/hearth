@@ -7,7 +7,13 @@
 //! `light.kitchen` also works. The widget's action `{ op: "catalog" }` lists the integration's
 //! rooms and entities so people can pick blocks while editing.
 //!
+//! With `layoutMode` set to `custom`, the widget shows the cards of `customLayout` instead
+//! (Homarr's custom-layout; see [`layout`]). The automatic-mode options are hidden then, and
+//! keep their values.
+//!
 //! This module also holds the helpers the other smart home widgets use.
+
+pub mod layout;
 
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
@@ -49,6 +55,21 @@ pub const HA_DOMAINS: &[(&str, &str)] = &[
 
 const HISTORY_LIMIT: usize = 20;
 
+// Each layout mode shows only its own options; switching modes keeps the other mode's values.
+const CUSTOM: &str = "layoutMode=custom";
+const AUTOMATIC: &str = "layoutMode!=custom";
+
+const LAYOUT_HELP: &str = "The cards as JSON, in Homarr's format (version 1). Cards sit on a 12 × 12 grid (x, y, w, h) and hold elements; each element has an id, a view (such as tile, value or graph) and an entityId. Leave an element's source empty to use this widget's integration. While editing, the widget lists the entity IDs you can use.";
+
+/// Check the custom layout before the options are saved, and store it normalized.
+fn clean(options: &mut Value) -> Result<(), String> {
+    let raw = layout::from_option(&options["customLayout"])
+        .map_err(|e| format!("The custom layout {e}."))?;
+    let checked = layout::validate(&raw).map_err(|e| format!("Custom layout: {e}"))?;
+    options["customLayout"] = serde_json::to_value(checked).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 pub fn register(r: &mut Registry) {
     r.add(
         WidgetDef::new("smartHome-controls", "Smart home controls", "home")
@@ -57,21 +78,26 @@ pub fn register(r: &mut Registry) {
             .max_integrations(1)
             .size(2, 2)
             .refresh(10)
-            .opt(Opt::select("presentation", "Style", "entities", &[("entities", "Technical list"), ("controlPanel", "Control center")]))
+            .opt(Opt::select("layoutMode", "Layout", "automatic", &[("automatic", "Automatic"), ("custom", "Custom layout")]))
+            .opt(Opt::json("customLayout", "Custom layout", "smartHomeLayout", layout::empty()).when(CUSTOM).help(LAYOUT_HELP))
+            .opt(Opt::select("presentation", "Style", "entities", &[("entities", "Technical list"), ("controlPanel", "Control center")]).when(AUTOMATIC))
             .opt(Opt::text("title", "Title", "").help("Leave empty to use the room name."))
-            .opt(Opt::multi_text("blocks", "Blocks").help(
+            .opt(Opt::multi_text("blocks", "Blocks").when(AUTOMATIC).help(
                 "One per line: an entity ID such as light.kitchen, or areas: followed by room IDs, such as areas:kitchen,hallway. While editing, the widget lists the rooms and entities you can add.",
             ))
             .opt(
                 Opt::multi_select("roomDomains", "Entity types in room blocks", &[], HA_DOMAINS)
+                    .when(AUTOMATIC)
                     .help("Leave empty to include every type."),
             )
-            .opt(Opt::multi_text("excludedEntityIds", "Hidden entities").help("Never shown inside room blocks."))
-            .opt(Opt::switch("showSummary", "Show summary", true))
+            .opt(Opt::multi_text("excludedEntityIds", "Hidden entities").when(AUTOMATIC).help("Never shown inside room blocks."))
+            .opt(Opt::switch("showSummary", "Show summary", true).when(AUTOMATIC))
             .opt(Opt::switch("readOnly", "Read-only", false).help("Show states without allowing anyone to control devices from this widget."))
-            .opt(Opt::select("controlSize", "Control size", "auto", &[("auto", "Automatic"), ("compact", "Compact"), ("large", "Large")]))
-            .opt(Opt::select("palette", "Colors", "boring", &[("boring", "Boring"), ("colorful", "Colorful")])),
+            .opt(Opt::select("controlSize", "Control size", "auto", &[("auto", "Automatic"), ("compact", "Compact"), ("large", "Large")]).when(AUTOMATIC))
+            // A custom layout sets colors per card.
+            .opt(Opt::select("palette", "Colors", "boring", &[("boring", "Boring"), ("colorful", "Colorful")]).when(AUTOMATIC)),
     );
+    r.clean.insert("smartHome-controls", clean);
     r.data.insert("smartHome-controls", |c| Box::pin(data(c)));
     r.actions
         .insert("smartHome-controls", |c, p| Box::pin(action(c, p)));
@@ -299,6 +325,9 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         return Ok(json!({ "blocks": [], "results": [] }));
     };
     let integration_id = a.id.clone();
+    if c.opt_str("layoutMode") == "custom" {
+        return custom_data(&c, &integration_id).await;
+    }
     let block_ids = strings(&c.options["blocks"]);
     let blocks: Vec<Block> = block_ids
         .iter()
@@ -374,6 +403,95 @@ async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     to_value(json!({ "blocks": block_json, "results": results, "otherSource": other_source }))
 }
 
+/// The history a custom layout's graphs need besides what [`live`] loads: the shared day for
+/// default graphs, and each graph with its own window or several lines on its own.
+#[derive(Clone, serde::Serialize)]
+struct GraphPlan {
+    shared: Vec<String>,
+    /// (element id, its lines, hours)
+    own: Vec<(String, Vec<String>, i64)>,
+}
+
+/// Samples per graph line (Homarr's GRAPH_SAMPLES).
+const GRAPH_SAMPLES: usize = 48;
+
+async fn graph_history(ctx: &Ctx, ids: &[String], hours: i64) -> Value {
+    let key = format!(
+        "{}:smarthome:history:{}:{hours}:{GRAPH_SAMPLES}",
+        ctx.integ.id,
+        ids.join(",")
+    );
+    let arg = json!({ "entityIds": ids, "hours": hours, "samples": GRAPH_SAMPLES });
+    integrations::cached(key, Duration::from_secs(300), extra(ctx, "history", arg))
+        .await
+        .unwrap_or(json!([]))
+}
+
+/// [`live`] plus the custom layout's graph histories.
+fn custom_live(
+    f: fn(Ctx, String) -> BoxFut<Value>,
+    ctx: Ctx,
+    sel_json: String,
+    plan: GraphPlan,
+) -> BoxFut<Value> {
+    Box::pin(async move {
+        let mut out = live(f, ctx.clone(), sel_json).await?;
+        let mut shared = Vec::new();
+        // The history call takes 20 entities at a time.
+        for chunk in plan.shared.chunks(HISTORY_LIMIT) {
+            if let Value::Array(series) = graph_history(&ctx, chunk, 24).await {
+                shared.extend(series);
+            }
+        }
+        let mut own = serde_json::Map::new();
+        for (element_id, ids, hours) in &plan.own {
+            own.insert(element_id.clone(), graph_history(&ctx, ids, *hours).await);
+        }
+        out["graphHistory"] = json!(shared);
+        out["ownGraphs"] = Value::Object(own);
+        Ok(out)
+    })
+}
+
+/// Data for a custom layout: the layout as read (broken entries dropped), and the live state
+/// of every entity its cards show.
+async fn custom_data(c: &WidgetCtx, integration_id: &str) -> Result<Value, String> {
+    let mut l = layout::parse(&c.options["customLayout"]);
+    l.fill_sources(integration_id);
+    let entity_ids = l.entity_ids(integration_id);
+    let plan = GraphPlan {
+        shared: l.graph_entity_ids(integration_id),
+        own: l
+            .own_history_graphs(integration_id)
+            .into_iter()
+            .map(|e| {
+                let hours = e.options.range.unwrap_or(layout::DEFAULT_GRAPH_RANGE);
+                (e.id.clone(), e.graph_line_ids(), hours)
+            })
+            .collect(),
+    };
+    let layout_json = to_value(&l)?;
+    if entity_ids.is_empty() {
+        return Ok(json!({ "mode": "custom", "layout": layout_json, "results": [] }));
+    }
+    let selection = Selection {
+        entity_ids,
+        ..Selection::default()
+    };
+    let sel_json = serde_json::to_string(&selection).map_err(|e| e.to_string())?;
+    let plan_json = serde_json::to_string(&plan).map_err(|e| e.to_string())?;
+    let key = format!("smarthome:custom:{sel_json}:{plan_json}");
+    let results = c
+        .each(
+            &REGISTRY.smart_home_state,
+            &key,
+            Duration::from_secs(5),
+            |f, ctx| custom_live(*f, ctx, sel_json.clone(), plan.clone()),
+        )
+        .await;
+    to_value(json!({ "mode": "custom", "layout": layout_json, "results": results }))
+}
+
 async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
     if p["op"] == "catalog" {
         // Reading the catalog needs only view access, like Homarr's catalog query.
@@ -425,6 +543,49 @@ mod tests {
         assert_eq!(parse_block("live:other:areas:kitchen", "i1"), None);
         assert_eq!(parse_block("areas:", "i1"), None);
         assert_eq!(parse_block("nonsense", "i1"), None);
+    }
+
+    #[test]
+    fn cleans_the_custom_layout() {
+        let mut o = json!({ "layoutMode": "custom", "customLayout": "" });
+        clean(&mut o).unwrap();
+        assert_eq!(o["customLayout"], layout::empty());
+
+        let text = r#"{"version":1,"cards":[{"id":"a","x":8,"y":0,"w":6,"h":3,"extra":1,"elements":[
+            {"id":"e","source":"","entityId":"light.a","view":"control"}]}]}"#;
+        let mut o = json!({ "customLayout": text });
+        clean(&mut o).unwrap();
+        assert_eq!(o["customLayout"]["cards"][0]["w"], json!(4));
+        assert!(o["customLayout"]["cards"][0].get("extra").is_none());
+
+        let mut o = json!({ "customLayout": "{nope" });
+        assert!(
+            clean(&mut o)
+                .unwrap_err()
+                .starts_with("The custom layout isn't valid JSON")
+        );
+        let mut o = json!({ "customLayout": { "version": 1, "cards": [{ "id": "a", "x": 0, "y": 0, "w": 2, "h": 2,
+            "elements": [{ "id": "e", "source": "", "entityId": "", "view": "poster" }] }] } });
+        let e = clean(&mut o).unwrap_err();
+        assert!(
+            e.starts_with("Custom layout: Card 1, element 1: view must be one of"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn layout_options_follow_the_mode() {
+        let r = &*crate::widgets::REGISTRY;
+        let def = r.def("smartHome-controls").unwrap();
+        let when = |k: &str| def.options.iter().find(|o| o.key == k).unwrap().when;
+        assert_eq!(when("customLayout"), Some(CUSTOM));
+        assert_eq!(when("blocks"), Some(AUTOMATIC));
+        assert_eq!(when("title"), None);
+        assert_eq!(when("readOnly"), None);
+        assert!(r.clean.contains_key("smartHome-controls"));
+        let resolved = def.resolve_options(&json!({}));
+        assert_eq!(resolved["layoutMode"], json!("automatic"));
+        assert_eq!(resolved["customLayout"], layout::empty());
     }
 
     #[test]

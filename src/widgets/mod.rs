@@ -141,7 +141,8 @@ pub struct Opt {
     pub default: Value,
     #[serde(flatten)]
     pub input: Input,
-    /// Show only when another (switch) option is on: the key of that option.
+    /// Show only while another option allows it: `"key"` while that switch is on,
+    /// `"key=value"` / `"key!=value"` while that select has (or hasn't) that value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<&'static str>,
     /// Not in the settings form: the widget sets it itself (a table's column layout, …).
@@ -183,6 +184,11 @@ pub enum Input {
     Timezone,
     /// A date and time (ISO 8601).
     DateTime,
+    /// A JSON value edited as text. `check` names a client-side check that renderers
+    /// register (`Hearth.jsonChecks[check]`); the server checks with the kind's `clean`.
+    Json {
+        check: &'static str,
+    },
 }
 
 impl Opt {
@@ -281,12 +287,21 @@ impl Opt {
     pub fn date_time(key: &'static str, label: &'static str) -> Self {
         Self::new(key, label, Input::DateTime, Value::Null)
     }
+    pub fn json(
+        key: &'static str,
+        label: &'static str,
+        check: &'static str,
+        default: Value,
+    ) -> Self {
+        Self::new(key, label, Input::Json { check }, default)
+    }
     pub fn help(mut self, h: &'static str) -> Self {
         self.help = h;
         self
     }
-    pub fn when(mut self, switch_key: &'static str) -> Self {
-        self.when = Some(switch_key);
+    /// Show this option only while `condition` holds (see [`Opt::when`](Opt#structfield.when)).
+    pub fn when(mut self, condition: &'static str) -> Self {
+        self.when = Some(condition);
         self
     }
     pub fn hidden(mut self) -> Self {
@@ -427,12 +442,15 @@ impl WidgetCtx {
 pub type DataFn = fn(Arc<WidgetCtx>) -> futures::future::BoxFuture<'static, Result<Value, String>>;
 pub type ActionFn =
     fn(Arc<WidgetCtx>, Value) -> futures::future::BoxFuture<'static, Result<Value, String>>;
+/// Checks and normalizes a kind's options (defaults filled in) before they're saved.
+pub type CleanFn = fn(&mut Value) -> Result<(), String>;
 
 #[derive(Default)]
 pub struct Registry {
     pub defs: Vec<WidgetDef>,
     pub data: HashMap<&'static str, DataFn>,
     pub actions: HashMap<&'static str, ActionFn>,
+    pub clean: HashMap<&'static str, CleanFn>,
 }
 
 impl Registry {
