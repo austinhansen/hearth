@@ -24,6 +24,7 @@ pub fn formats() -> Value {
         "slider": "a number between min and max",
         "select": "one of the choices' values (the first of each pair)",
         "multiSelect": "a list of choice values: a JSON array, or one string with commas",
+        "orderedMultiSelect": "a list of choice values in the order to use them: a JSON array, or one string with commas",
         "multiText": "a list of strings: a JSON array, or one string with commas",
         "location": "a place name to look up, \"lat,lon[,name]\", or {\"name\",\"latitude\",\"longitude\"}",
         "app": "an app's id or name",
@@ -95,9 +96,17 @@ pub fn check(def: &WidgetDef, key: &str, value: &Value, apps: &[App]) -> Result<
             }
             ready(json!(shown))
         }
-        Input::MultiSelect { choices } => {
+        Input::MultiSelect { choices } | Input::OrderedMultiSelect { choices } => {
             let allowed: Vec<&str> = choices.iter().map(|(v, _)| v.as_str()).collect();
-            let picked = list(value);
+            let mut picked = list(value);
+            if matches!(opt.input, Input::OrderedMultiSelect { .. }) {
+                let mut seen = Vec::new();
+                picked.retain(|p| {
+                    let new = !seen.contains(p);
+                    seen.push(p.clone());
+                    new
+                });
+            }
             if let Some(wrong) = picked.iter().find(|p| !allowed.contains(&p.as_str())) {
                 return Err(format!(
                     "Option {key} takes a list of: {} (“{wrong}” isn't one).",
@@ -253,6 +262,12 @@ mod tests {
                 &[],
                 &[("x", "X"), ("y", "Y")],
             ))
+            .opt(Opt::ordered_multi_select(
+                "order",
+                "Order",
+                &[],
+                &[("x", "X"), ("y", "Y")],
+            ))
             .opt(Opt::app("appId", "App"))
             .opt(Opt::apps("items", "Apps"))
             .opt(Opt::location("location", "Where"))
@@ -290,6 +305,9 @@ mod tests {
         assert_eq!(ok("n", json!(null)), json!(5.0));
         assert_eq!(ok("pick", json!("x, y")), json!(["x", "y"]));
         assert_eq!(ok("pick", json!(["y"])), json!(["y"]));
+        // An ordered list keeps its order, once each.
+        assert_eq!(ok("order", json!("y, x, y")), json!(["y", "x"]));
+        assert!(err("order", json!(["z"])).contains("“z” isn't one"));
         assert_eq!(ok("appId", json!("jellyfin")), json!("a1"));
         assert_eq!(ok("items", json!("Plex,a1")), json!(["a2", "a1"]));
         assert_eq!(ok("title", json!(12)), json!("12"));

@@ -214,6 +214,10 @@ pub enum Input {
     MultiSelect {
         choices: Vec<(String, String)>,
     },
+    /// Some of the choices, in an order people arrange (Homarr's sortableItemList).
+    OrderedMultiSelect {
+        choices: Vec<(String, String)>,
+    },
     /// A list of free-text values (feed URLs, …).
     MultiText,
     /// A place, picked by name: `{ name, latitude, longitude }`.
@@ -309,6 +313,24 @@ impl Opt {
             .map(|(v, l)| (v.to_string(), l.to_string()))
             .collect();
         Self::new(key, label, Input::MultiSelect { choices }, json!(default))
+    }
+    /// Like [`Opt::multi_select`], but the chosen values keep the order people put them in.
+    pub fn ordered_multi_select(
+        key: &'static str,
+        label: &'static str,
+        default: &[&str],
+        choices: &[(&str, &str)],
+    ) -> Self {
+        let choices = choices
+            .iter()
+            .map(|(v, l)| (v.to_string(), l.to_string()))
+            .collect();
+        Self::new(
+            key,
+            label,
+            Input::OrderedMultiSelect { choices },
+            json!(default),
+        )
     }
     pub fn multi_text(key: &'static str, label: &'static str) -> Self {
         Self::new(key, label, Input::MultiText, json!([]))

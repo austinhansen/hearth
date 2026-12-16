@@ -1,55 +1,122 @@
 /* The "healthMonitoring" widget. */
-.health-monitoring { display: grid; gap: 10px; }
+.health-monitoring { display: grid; gap: 8px; min-width: 0; }
 .hm-tabs { position: sticky; top: 0; z-index: 1; }
-.hm-tab-body { display: grid; gap: 10px; }
-.hm-system, .hm-cluster { position: relative; display: grid; gap: 8px; padding: 8px; border-radius: 12px; background: var(--well); }
-.hm-title { margin: 0; padding-right: 30px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.hm-info-button { position: absolute; top: 6px; right: 6px; }
-.hm-info-button.updates { color: var(--accent); }
-.hm-info-button.reboot { color: var(--down); }
-.hm-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: var(--r-pill); background: var(--accent); color: var(--base, #000); font-size: 10px; line-height: 15px; text-align: center; }
-.hm-rings { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.hm-ring { position: relative; display: grid; justify-items: center; gap: 2px; width: 64px; }
-.hm-ring-svg { display: block; width: 56px; height: 56px; }
-.hm-ring-svg svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.hm-ring-svg circle { fill: none; stroke-width: 3.5; stroke-linecap: round; }
-.hm-ring .hm-track { stroke: rgb(255 255 255 / 0.12); }
-.hm-ring .hm-fill { stroke: var(--up); transition: stroke-dasharray 0.5s ease; }
-.hm-ring.warn .hm-fill { stroke: #f2d15c; }
-.hm-ring.high .hm-fill { stroke: #f5a35c; }
-.hm-ring.hot .hm-fill { stroke: var(--down); }
-/* A reading that wasn't received: track only (a round cap would draw a dot at 0). */
-.hm-ring.na .hm-fill { display: none; }
-.hm-ring-value { position: absolute; top: 0; height: 56px; display: grid; place-items: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.hm-ring small { font-size: 11px; color: var(--ink-3); }
-[data-w="1"] .hm-ring { width: 44px; }
-[data-w="1"] .hm-ring-svg, [data-w="1"] .hm-ring-value { width: 40px; height: 40px; }
+.hm-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.hm-tab-body { display: grid; gap: 8px; min-width: 0; }
+.hm-seg { flex-wrap: nowrap; padding: 3px; gap: 3px; }
+.hm-seg button { padding: 4px 8px; font-size: 12.5px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
+.hm-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
+.hm-context { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ink-3); }
+.hm-error { margin: 0; font-size: 12.5px; color: var(--down-text); }
+.hm-hint { font-size: 12px; color: var(--ink-3); }
+
+/* Status: mint when healthy, amber when something needs attention, faint when unavailable. */
+.hm-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.hm-dot.ok { background: var(--up); }
+.hm-dot.attention { background: #f5a35c; }
+.hm-dot.na { background: rgb(255 255 255 / 0.25); }
+
+/* A system tile: the whole tile opens the system's details. */
+.hm-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; height: 100%;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hm-tile.compact { gap: 2px; }
+.hm-tile-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hm-tile-head .hm-name { flex: 1; }
+.hm-tile-head .i { width: 14px; height: 14px; flex: none; color: var(--ink-3); }
+.hm-tile:hover .hm-tile-head .i, .hm-tile:focus-visible .hm-tile-head .i { color: var(--ink); }
+.hm-readings { display: grid; gap: 6px 10px; min-width: 0; }
+.hm-reading { display: grid; gap: 3px; min-width: 0; align-content: start; }
+.hm-reading > small:first-child { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-reading > b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-tile.compact .hm-reading > b { font-size: 13.5px; }
+/* One system on a tall tile: its figures in the display font (20px and up). */
+.hm-tile.standalone.roomy .hm-reading > b { font-family: var(--display); font-weight: 400; font-size: 22px; line-height: 1.1; letter-spacing: -0.01em; }
+.hm-readings .meter-bar { height: 3px; }
+
+/* Several systems: rows, or cards in a grid. */
+.hm-fleet { display: grid; gap: 4px; min-width: 0; }
+.hm-row { display: grid; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border: 0; border-radius: 10px;
+  background: rgb(255 255 255 / 0.05); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hm-row:hover, .hm-row:focus-visible { background: rgb(255 255 255 / 0.1); }
+.hm-row.compact { padding: 4px 8px; }
+.hm-row.narrow { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.hm-row-labels { padding: 0 8px; background: none; cursor: default; }
+.hm-row-labels:hover { background: none; }
+.hm-row-labels small { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-ident { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.hm-ident-text { display: grid; min-width: 0; }
+.hm-cells { display: flex; gap: 12px; min-width: 0; }
+.hm-cells .hm-cell { flex: 1; }
+.hm-cell { display: grid; gap: 2px; min-width: 0; }
+.hm-cell small { font-size: 11px; color: var(--ink-3); }
+.hm-cell b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-cell .meter-bar { height: 3px; }
+.hm-cards { display: grid; gap: 6px; min-width: 0; }
+.hm-card { display: flex; min-width: 0; padding: 8px; border-radius: 10px; background: var(--well); }
+.hm-card:hover, .hm-card:focus-within { background: rgb(0 0 0 / 0.28); }
+
+/* The history comparison fills the item: the plot takes what the controls leave. */
+.health-monitoring:has(> .hm-compare), .hm-tab-body:has(> .hm-compare) { height: 100%; grid-template-rows: auto minmax(0, 1fr); }
+.health-monitoring:has(> .hm-compare) { grid-template-rows: minmax(0, 1fr); }
+.hm-compare { display: flex; flex-direction: column; gap: 6px; min-height: 0; height: 100%; }
+.hm-compare .hm-chart { flex: 1; min-height: 0; grid-template-rows: minmax(70px, 1fr) auto auto; }
+.hm-compare .hm-plot { height: auto; min-height: 70px; }
+.hm-chart-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.hm-chart-bar .segmented { flex: 1 1 auto; }
+.hm-chart { display: grid; gap: 3px; min-width: 0; }
+.hm-chart .bz-legend b { font-variant-numeric: tabular-nums; }
+.hm-chart-names { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.hm-chart-name { display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px; border: 0; border-radius: 6px; background: none;
+  color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; }
+.hm-chart-name:hover, .hm-chart-name:focus-visible { background: rgb(255 255 255 / 0.08); color: var(--ink); }
+.hm-chart-name i { width: 8px; height: 8px; border-radius: 2px; }
+
+/* A system's details, in a sheet. */
+.hm-detail { display: grid; gap: 16px; min-width: 0; }
+.hm-detail-status { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-2); }
+.hm-alerts { margin: 0; padding-left: 18px; font-size: 13px; color: var(--warn-text); }
+.hm-detail-readings { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); padding: 10px 12px; border-radius: 10px; background: var(--well); }
+.hm-detail-readings .hm-reading > b { font-family: var(--display); font-weight: 400; font-size: 24px; line-height: 1.1; }
+.hm-detail-section { display: grid; gap: 8px; min-width: 0; }
+.hm-detail-section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hm-detail-section h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.hm-history-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.hm-history-chart { display: grid; gap: 4px; min-width: 0; font-size: 12.5px; }
+.hm-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13.5px; }
+.hm-facts dt { color: var(--ink-3); }
+.hm-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
 .hm-disk { display: grid; gap: 4px; padding: 6px 8px; border-radius: 10px; background: rgb(255 255 255 / 0.05); }
-.hm-disk-head, .hm-disk-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.hm-disk-head, .hm-disk-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
 .hm-disk-name { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hm-disk-name .i { width: 14px; height: 14px; flex: none; }
-.hm-disk-status { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.hm-disk-foot small, .hm-na { color: var(--ink-3); font-size: 11.5px; }
+.hm-disk-status { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.hm-disk-foot small, .hm-na, .hm-disk-status small { color: var(--ink-3); font-size: 12px; }
+.hm-smart { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; }
 .hm-smart .i { width: 14px; height: 14px; }
 .hm-smart.ok { color: var(--up); }
-.hm-smart.bad { color: var(--down); }
-.hm-info { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
-.hm-info li { display: flex; align-items: center; gap: 8px; }
-.hm-info .i { width: 18px; height: 18px; color: var(--ink-3); flex: none; }
-.hm-uptime { margin: 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-3); }
-.hm-section { border-radius: 10px; background: rgb(255 255 255 / 0.05); }
-.hm-section summary { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; font-size: 13px; font-weight: 500; list-style: none; }
-.hm-section summary::-webkit-details-marker { display: none; }
-.hm-section summary .i { width: 15px; height: 15px; }
-.hm-section summary span { flex: 1; }
-.hm-count { padding: 1px 7px; border-radius: var(--r-pill); font-size: 11px; }
-.hm-count.ok { background: color-mix(in srgb, var(--up) 30%, transparent); }
-.hm-count.warn { background: color-mix(in srgb, #f5a35c 35%, transparent); }
-.hm-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.hm-table th { text-align: left; font-weight: 500; color: var(--ink-3); padding: 2px 8px; }
-.hm-table td { padding: 3px 8px; white-space: nowrap; }
-.hm-table td:first-child { white-space: normal; }
-.hm-table tbody tr:hover { background: rgb(255 255 255 / 0.06); }
-.hm-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: middle; }
-.hm-dot.on { background: var(--up); }
-.hm-dot.off { background: #f2d15c; }
+.hm-smart.bad { color: var(--down-text); }
+
+/* Cluster health. */
+.hm-cluster { display: grid; gap: 8px; min-width: 0; }
+.hm-cluster-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.hm-capacity { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
+.hm-select { width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 9px; background: rgb(0 0 0 / 0.24); color: inherit; font: inherit; font-size: 13px; }
+.hm-count { margin-left: 5px; padding: 0 5px; border-radius: var(--r-pill); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.hm-count.healthy { background: color-mix(in srgb, var(--up) 28%, transparent); }
+.hm-count.attention { background: color-mix(in srgb, #f5a35c 35%, transparent); }
+.hm-count.unknown { background: rgb(255 255 255 / 0.1); }
+.hm-table { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
+.hm-table th { text-align: left; font-weight: 500; font-size: 11.5px; color: var(--ink-3); padding: 2px 6px; }
+.hm-table th:first-child { width: 45%; }
+.hm-table td { padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-table td.hm-pct { font-variant-numeric: tabular-nums; }
+.hm-table td.hm-pct .meter-bar { height: 3px; margin-top: 2px; }
+.hm-table tbody tr.clickable { cursor: pointer; }
+.hm-table tbody tr:hover, .hm-table tbody tr:focus-visible { background: rgb(255 255 255 / 0.06); outline: none; }
+.hm-res-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: middle; }
+.hm-res-dot.on { background: var(--up); }
+.hm-res-dot.off { background: #f2d15c; }
+.hm-detail-section > header .segmented { flex: none; }
+.hm-detail-section > header .segmented button { overflow: visible; }

@@ -44,7 +44,7 @@ Homarr's source (sparse checkout): `packages/integrations/src/<name>/`,
   Add a `WidgetDef` (name, description, icon, size, refresh seconds, accepted integrations,
   options), and if it needs the server, a `data` loader and an `actions` handler.
 - Option keys and defaults follow Homarr's `createOptions`. The inputs are in
-  `widgets::Input`: switch, text, textarea, number, slider, select, multiSelect,
+  `widgets::Input`: switch, text, textarea, number, slider, select, multiSelect, orderedMultiSelect,
   multiText, location, app, apps, timezone, dateTime. `.when("switchKey")` shows an option
   only while that switch is on.
 - `WidgetCtx::each(&REGISTRY.<capability>, cache_key, ttl, |f, ctx| f(ctx, args))` runs a
