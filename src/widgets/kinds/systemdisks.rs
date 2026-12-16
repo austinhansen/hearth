@@ -19,6 +19,7 @@ const KINDS: &[&str] = &[
     "truenas",
     "unraid",
     "synology",
+    "recasaos",
     "mock",
 ];
 

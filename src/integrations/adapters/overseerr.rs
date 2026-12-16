@@ -187,6 +187,15 @@ fn combine(pending: Vec<Value>, all: Vec<Value>) -> Vec<Value> {
     out
 }
 
+/// The `results` of `/api/v1/request`. An answer without them is an error, not an empty list,
+/// so the widget shows what went wrong instead of "no requests".
+fn request_results(v: &Value) -> R<Vec<Value>> {
+    v["results"]
+        .as_array()
+        .cloned()
+        .ok_or_else(|| Error::Parse("no request results".into()))
+}
+
 async fn requests(c: Ctx) -> R<Vec<MediaRequest>> {
     let (pending, all) = tokio::try_join!(
         get(
@@ -200,8 +209,7 @@ async fn requests(c: Ctx) -> R<Vec<MediaRequest>> {
             &[("take", "20"), ("sort", "modified")]
         ),
     )?;
-    let list = |v: &Value| v["results"].as_array().cloned().unwrap_or_default();
-    let requests = combine(list(&pending), list(&all));
+    let requests = combine(request_results(&pending)?, request_results(&all)?);
     if requests.is_empty() {
         return Ok(Vec::new());
     }
@@ -488,5 +496,21 @@ mod tests {
         );
         assert_eq!(u[0].request_count, 5);
         assert_eq!(u[0].avatar, "https://gravatar/x");
+    }
+
+    #[test]
+    fn request_list_needs_results() {
+        assert_eq!(request_results(&json!({ "results": [] })).unwrap().len(), 0);
+        assert_eq!(
+            request_results(&json!({ "results": [{ "id": 1 }] }))
+                .unwrap()
+                .len(),
+            1
+        );
+        // A refusal body such as `{ "message": "Unauthorized" }` is not "no requests".
+        assert!(matches!(
+            request_results(&json!({ "message": "Unauthorized" })),
+            Err(Error::Parse(_))
+        ));
     }
 }

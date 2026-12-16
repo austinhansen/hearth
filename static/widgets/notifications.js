@@ -29,6 +29,18 @@ Hearth.widget("notifications", {
       }
     };
     const safeHref = (href) => (href && /^https?:\/\//i.test(href) ? href : null);
+    // Ask every source again now, instead of waiting for the next poll.
+    const refreshNow = async (button) => {
+      button.disabled = true;
+      try {
+        await ctx.action({ refresh: true });
+        ctx.refresh();
+      } catch (e) {
+        button.disabled = false;
+        toast("Couldn't refresh the notifications. " + e.message);
+      }
+    };
+    const refreshButton = h("button.icon-button.tiny.nt-refresh.no-drag", { type: "button", title: "Refresh", "aria-label": "Refresh", onclick: (e) => refreshNow(e.currentTarget) }, icon("refresh"));
 
     const rows = items.map((n) => {
       const d = ctx.integrationDefs[n.integration.kind] || {};
@@ -45,6 +57,6 @@ Hearth.widget("notifications", {
           href ? h("a.icon-button.tiny", { href, target: "_blank", rel: "noopener noreferrer", title: "Open notification service", "aria-label": "Open notification service" }, icon("external")) : null,
           canDelete ? h("button.icon-button.tiny", { type: "button", title: label, "aria-label": label, onclick: (e) => remove(n, e.currentTarget) }, icon("trash")) : null));
     });
-    Hearth.W.put(ctx.el, h("div.notifications", rows.length ? h("ul.nt-list", rows) : note("No notifications to display.")), errors(results));
+    Hearth.W.put(ctx.el, h("div.notifications", h("div.nt-toolbar", refreshButton), rows.length ? h("ul.nt-list", rows) : note("No notifications to display.")), errors(results));
   },
 });

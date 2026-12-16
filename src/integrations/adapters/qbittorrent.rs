@@ -123,9 +123,11 @@ async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> 
         ("sort", "added_on"),
         ("reverse", "true"),
     ];
-    let (torrents, info) = tokio::try_join!(
+    // Rates and the paused state are client-wide, not just over the torrents listed.
+    let (torrents, info, running) = tokio::try_join!(
         s.get("/torrents/info", &query),
-        s.get("/transfer/info", &[])
+        s.get("/transfer/info", &[]),
+        s.get("/torrents/info", &[("filter", "running"), ("limit", "1")])
     )?;
     let now_ms = chrono::Utc::now().timestamp_millis() as f64;
     let items: Vec<DownloadClientItem> = expect_array(torrents, "torrents")?
@@ -160,7 +162,7 @@ async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> 
             }
         })
         .collect();
-    let paused = !items.is_empty() && items.iter().all(|i| i.state == "paused");
+    let paused = none_running(&running);
     Ok(DownloadClientJobsAndStatus {
         status: DownloadClientStatus {
             paused,
@@ -172,6 +174,11 @@ async fn downloads(c: Ctx, q: DownloadsQuery) -> R<DownloadClientJobsAndStatus> 
         },
         items,
     })
+}
+
+/// The client counts as paused when `/torrents/info?filter=running` lists nothing.
+fn none_running(running: &Value) -> bool {
+    running.as_array().is_some_and(|a| a.is_empty())
 }
 
 async fn action(c: Ctx, a: DownloadAction) -> R<()> {
@@ -235,4 +242,28 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
         stat("Leeching", thousands(leeching as f64)),
         stat("Seeding", thousands(seeding as f64)),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn paused_only_when_nothing_runs_client_wide() {
+        assert!(none_running(&json!([])));
+        assert!(!none_running(
+            &json!([{ "hash": "a", "state": "uploading" }])
+        ));
+        // An answer that isn't a list says nothing about the client, so it isn't paused.
+        assert!(!none_running(&json!({ "error": "x" })));
+    }
+
+    #[test]
+    fn folds_states() {
+        assert_eq!(state("forcedDL"), "leeching");
+        assert_eq!(state("stoppedUP"), "paused");
+        assert_eq!(state("stalledUP"), "stalled");
+        assert_eq!(state("moving"), "unknown");
+    }
 }

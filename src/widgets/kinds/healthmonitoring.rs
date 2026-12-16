@@ -19,6 +19,7 @@ const KINDS: &[&str] = &[
     "glances",
     "synology",
     "proxmox",
+    "recasaos",
     "mock",
 ];
 
@@ -195,7 +196,7 @@ fn base_device(name: &str) -> &str {
     name
 }
 
-fn without_dev(name: &str) -> &str {
+pub(crate) fn without_dev(name: &str) -> &str {
     name.strip_prefix("/dev/").unwrap_or(name)
 }
 
@@ -225,7 +226,9 @@ fn is_controller_of(controller: &str, device: &str) -> bool {
         && nvme_controller(d) == Some(c)
 }
 
-fn names_match(a: &str, b: &str) -> bool {
+/// Homarr's `storageDeviceNamesMatch`: the same disk under any name form, or an NVMe
+/// controller and a namespace or partition under it.
+pub(crate) fn names_match(a: &str, b: &str) -> bool {
     same_device(a, b) || is_controller_of(a, b) || is_controller_of(b, a)
 }
 
