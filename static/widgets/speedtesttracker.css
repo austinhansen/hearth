@@ -1,29 +1,122 @@
 /* speedtestTracker */
-.speedtest { display: grid; gap: 10px; height: 100%; overflow: auto; align-content: start; }
+.speedtest { --st-down: #5aa9ff; --st-up: #4fd1c5; --st-ping: #f0a35a; --st-jitter: #b99bff;
+  position: relative; display: grid; gap: 10px; height: 100%; overflow: auto; align-content: start; }
+.speedtest .st-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .st-sources { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-section { display: grid; gap: 6px; }
-.st-section header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.st-section header span { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
-.st-section header small { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-section { display: grid; gap: 6px; min-width: 0; }
+.st-section > header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.st-section > header > span:first-child { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.st-section > header > small { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.st-section > header > :last-child:not(:first-child) { margin-left: auto; }
+.st-right { display: flex; align-items: center; gap: 6px; }
+
+/* The details button and the badges in a corner, for layouts without a header. */
+.st-corner { position: absolute; top: 0; right: 0; z-index: 1; display: flex; align-items: center; gap: 4px; }
+.st-open { opacity: 0.55; }
+.st-open:hover, .st-open:focus-visible { opacity: 1; }
+
+/* Status badge: a quiet pill, its icon in the meaning colour. */
+.st-state { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; background: var(--well);
+  font-size: 11.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.st-state .i { width: 12px; height: 12px; }
+.st-healthy .i, .st-status.st-healthy { color: var(--up); }
+.st-failed .i, .st-status.st-failed { color: var(--down); }
+.st-unhealthy .i, .st-status.st-unhealthy { color: #ffd59c; }
+.st-running .i, .st-status.st-running { color: #7fb4ff; }
+.st-unknown .i { color: var(--ink-3); }
+.st-stale { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: #ffd59c; white-space: nowrap; }
+.st-stale .i { width: 13px; height: 13px; }
+.st-tile-view .st-stale span:not(.i), .st-strip-view .st-stale span:not(.i), .st-column-view .st-stale span:not(.i) { display: none; }
+.st-right .st-stale { min-width: 0; overflow: hidden; }
+.st-right .st-stale span:not(.i) { overflow: hidden; text-overflow: ellipsis; }
+.st-right { min-width: 0; flex-shrink: 1; }
+.st-right .i { flex-shrink: 0; }
+.st-column-view .st-right { flex-shrink: 0; }
+
+/* Value cards (board layout, detail sheet). */
 .st-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 6px; }
-.st-tile { position: relative; display: grid; gap: 1px; padding: 8px 10px; border-radius: var(--r-pill); background: var(--well); overflow: hidden; }
+.st-tile { position: relative; display: grid; gap: 1px; padding: 8px 10px; border-radius: var(--r-pill); background: var(--well); overflow: hidden; min-width: 0; }
 .st-tile .i { position: absolute; right: 6px; top: 6px; width: 16px; height: 16px; opacity: 0.6; }
-.st-tile b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-tile b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-tile span { font-size: 11.5px; color: var(--ink-3); }
-.st-tile.down .i { color: #5aa9ff; }
-.st-tile.up .i { color: #4fd1c5; }
-.st-tile.ping .i { color: #f0a35a; }
-.st-tile.good .i { color: var(--up); }
-.st-tile.bad .i { color: var(--down); }
-.st-chart { display: grid; gap: 2px; }
+.speedtest .down > .i, .speedtest .down b .i { color: var(--st-down); }
+.speedtest .up > .i, .speedtest .up b .i { color: var(--st-up); }
+.speedtest .ping > .i, .speedtest .ping b .i { color: var(--st-ping); }
+.speedtest .jitter > .i { color: var(--st-jitter); }
+.speedtest .loss > .i { color: #ffd59c; }
+
+/* Value lists (tile and column layouts). */
+.st-list { display: grid; gap: 4px 12px; margin: 0; padding: 0; list-style: none; align-content: center; min-width: 0; }
+.st-list.two { grid-template-columns: 1fr 1fr; }
+.st-list li { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.35; }
+.st-list li .i { width: 14px; height: 14px; flex-shrink: 0; }
+.st-list li span:not(.i):not(.st-hidden) { flex: 1; min-width: 0; color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-list li b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.st-list li span:not(.i):not(.st-hidden) + b { flex-shrink: 0; }
+.st-list.dense li { font-size: 12px; gap: 4px; }
+.st-list.dense li .i { width: 12px; height: 12px; }
+.st-tile-view { align-content: center; }
+.st-tile-view .st-list { gap: 2px; }
+.st-tile-view .st-corner { flex-direction: column-reverse; }
+.st-tile-view > .st-list { padding-right: 22px; }
+
+/* A row of values (strip layout), with the history beside it when there's room. */
+.st-strip-view { display: flex; align-items: center; gap: 10px; padding-right: 28px; }
+.st-strip-view > .st-row { flex: 1 1 auto; }
+.st-strip-view > .st-chart { flex: 1 0 40%; align-self: stretch; }
+.st-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.st-row li { display: grid; justify-items: center; gap: 2px; min-width: 0; }
+.st-row li b { display: flex; align-items: center; gap: 4px; max-width: 100%; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-row li b .i { width: 16px; height: 16px; flex-shrink: 0; }
+.st-row li b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.st-row li > span:not(.st-hidden) { font-size: 11.5px; color: var(--ink-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-row.dense li b { font-size: 13px; }
+.st-row.dense li b .i { width: 13px; height: 13px; }
+
+/* Charts: hand-drawn lines, zero-based. */
+.st-chart { display: grid; gap: 2px; min-width: 0; }
 .st-chart svg { width: 100%; height: 70px; display: block; }
-.st-chart polyline { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.st-chart polyline.down { stroke: #5aa9ff; }
-.st-chart polyline.up { stroke: #4fd1c5; }
-.st-chart polyline.ping { stroke: #f0a35a; }
-.st-legend { display: flex; gap: 10px; font-size: 11px; color: var(--ink-3); }
+.st-tile-view .st-chart svg, .st-strip-view .st-chart svg { height: 100%; min-height: 36px; max-height: 70px; }
+/* Column and board layouts share their height between the charts, as Homarr's flex 2 : 1. */
+.st-column-view, .st-board-view { display: flex; flex-direction: column; }
+.st-column-view > *, .st-board-view > * { flex: none; }
+.st-column-view > .st-fill, .st-board-view > .st-fill { flex: 1 1 0; min-height: 44px; grid-template-rows: auto minmax(0, 1fr); }
+.st-column-view > .st-fill-2, .st-board-view > .st-fill-2 { flex-grow: 2; }
+.st-fill > .st-chart:only-child { grid-row: 1 / -1; }
+.st-fill .st-chart { grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.st-fill .st-chart svg { height: 100%; min-height: 24px; max-height: 140px; }
+.st-chart path { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.st-chart path.down { stroke: var(--st-down); }
+.st-chart path.up { stroke: var(--st-up); }
+.st-chart path.ping { stroke: var(--st-ping); }
+.st-legend, .st-axis { display: flex; gap: 10px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.st-axis { justify-content: space-between; }
 .st-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
-.st-legend span.down::before { background: #5aa9ff; }
-.st-legend span.up::before { background: #4fd1c5; }
-.st-legend span.ping::before { background: #f0a35a; }
+.st-legend span.down::before { background: var(--st-down); }
+.st-legend span.up::before { background: var(--st-up); }
+.st-legend span.ping::before { background: var(--st-ping); }
 .st-legend small { margin-left: auto; }
+
+/* The detail sheet. */
+.st-detail { gap: 18px; overflow: visible; }
+.st-detail .st-chart svg { height: 110px; }
+.st-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.st-detail-meta { display: grid; gap: 4px; min-width: 0; }
+.st-detail-meta p { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
+.st-detail-meta small { font-size: 12.5px; color: var(--ink-3); }
+.st-detail-head .button { flex-shrink: 0; }
+.st-detail-head .button .i { width: 14px; height: 14px; }
+.st-range { flex: none; padding: 3px; }
+.st-range button { padding: 4px 10px; font-size: 12.5px; color: inherit; white-space: nowrap; }
+.st-summary { display: grid; gap: 4px; }
+.st-summary > small { font-size: 12px; color: var(--ink-3); }
+.st-table-wrap { overflow-x: auto; }
+.st-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.st-table th, .st-table td { padding: 4px 8px; text-align: right; white-space: nowrap; }
+.st-table th:first-child, .st-table td:first-child { text-align: left; padding-left: 0; }
+.st-table thead th { font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.st-table tbody th { font-weight: 400; color: var(--ink-2); }
+.st-table b { font-weight: 600; }
+.st-tests tbody tr { border-top: 1px solid rgb(255 255 255 / 0.06); }
+.st-tests th:nth-child(2), .st-tests td:nth-child(2), .st-tests th:nth-child(6), .st-tests td:nth-child(6) { text-align: left; }
+.st-status { font-size: 12px; font-weight: 600; color: var(--ink-3); }

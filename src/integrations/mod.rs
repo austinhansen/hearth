@@ -440,28 +440,136 @@ pub async fn test(ctx: Ctx) -> R<()> {
 
 /// Results shared by every widget and viewer for a few seconds, so ten open tabs don't call
 /// Sonarr ten times. Keyed by integration id, capability and arguments.
-static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Value)>>> = LazyLock::new(Default::default);
+static CACHE: LazyLock<Mutex<HashMap<String, Entry>>> = LazyLock::new(Default::default);
 
+/// Entries are dropped after this long once the cache grows large, unless they are kept
+/// longer to stand in for failed refreshes (see [`Stale::keep`]).
+const CACHE_PRUNE_AGE: Duration = Duration::from_secs(600);
+
+struct Entry {
+    /// When the refresh that stored this entry finished.
+    at: Instant,
+    /// When its oldest part was fetched: `at`, unless gaps of a partial refresh were filled
+    /// from an earlier value (see [`Stale::merge`]).
+    since: Instant,
+    /// How long it may stand in for failed refreshes; zero without a [`Stale`] policy.
+    keep: Duration,
+    value: Value,
+}
+
+/// Opt-in stale-on-error caching for [`cached_or_stale`] (Homarr's `fallbackToStaleOnError`,
+/// `staleIfErrorTtlMs` and `mergeWithStale`), for services that restart or turn busy now
+/// and then, where an older answer beats an error.
+pub struct Stale<T> {
+    /// How long after it was fetched a value may stand in when a refresh fails.
+    pub keep: Duration,
+    /// Fill the gaps of a partial refresh (`fresh`) from the last good value (`last`).
+    /// Returns `None` when there is nothing to fill, so the fresh value is used as it is.
+    pub merge: Option<fn(fresh: &T, last: &T) -> Option<T>>,
+}
+
+/// A result of [`cached_or_stale`].
+#[derive(Debug)]
+pub struct Fetched<T> {
+    pub value: T,
+    /// How old the oldest part of `value` is.
+    pub age: Duration,
+    /// Older than the cache's time to live: a refresh failed (see `refresh_error`), or only
+    /// part of it worked and the rest came from an earlier value.
+    pub is_stale: bool,
+    /// Why the last refresh failed, when `value` stands in for it.
+    pub refresh_error: Option<Error>,
+}
+
+/// A shared result younger than `ttl`, or a new one from `fut`.
 pub async fn cached<T, F>(key: String, ttl: Duration, fut: F) -> R<T>
 where
     T: Serialize + DeserializeOwned,
     F: Future<Output = R<T>>,
 {
-    if let Some((at, v)) = CACHE.lock().unwrap().get(&key)
-        && at.elapsed() < ttl
-        && let Ok(t) = serde_json::from_value(v.clone())
+    cached_inner(key, ttl, None, fut).await.map(|f| f.value)
+}
+
+/// Like [`cached`], but when the refresh fails, the last good value stands in for it for as
+/// long as `stale.keep` allows, and a partial refresh can borrow what it lacks from it.
+pub async fn cached_or_stale<T, F>(
+    key: String,
+    ttl: Duration,
+    stale: Stale<T>,
+    fut: F,
+) -> R<Fetched<T>>
+where
+    T: Serialize + DeserializeOwned,
+    F: Future<Output = R<T>>,
+{
+    cached_inner(key, ttl, Some(stale), fut).await
+}
+
+async fn cached_inner<T, F>(
+    key: String,
+    ttl: Duration,
+    stale: Option<Stale<T>>,
+    fut: F,
+) -> R<Fetched<T>>
+where
+    T: Serialize + DeserializeOwned,
+    F: Future<Output = R<T>>,
+{
+    let fetched = |value, since: Instant, refresh_error| {
+        let age = since.elapsed();
+        Fetched {
+            value,
+            age,
+            is_stale: age >= ttl,
+            refresh_error,
+        }
+    };
+    // The last value, and whether it may stand in for a failed or partial refresh.
+    let mut last = None;
+    if let Some(e) = CACHE.lock().unwrap().get(&key)
+        && let Ok(t) = serde_json::from_value::<T>(e.value.clone())
     {
-        return Ok(t);
+        if e.at.elapsed() < ttl {
+            return Ok(fetched(t, e.since, None));
+        }
+        if let Some(s) = &stale
+            && e.since.elapsed() < s.keep
+        {
+            last = Some((t, e.since));
+        }
     }
-    let t = fut.await?;
+    let keep = stale.as_ref().map_or(Duration::ZERO, |s| s.keep);
+    let (t, since) = match fut.await {
+        Ok(t) => {
+            let merged = match (&last, stale.as_ref().and_then(|s| s.merge)) {
+                (Some((prev, since)), Some(merge)) => merge(&t, prev).map(|m| (m, *since)),
+                _ => None,
+            };
+            merged.unwrap_or_else(|| (t, Instant::now()))
+        }
+        // The entry is left as it is, so the next request tries again.
+        Err(e) => {
+            return last
+                .map(|(t, since)| fetched(t, since, Some(e.clone())))
+                .ok_or(e);
+        }
+    };
     if let Ok(v) = serde_json::to_value(&t) {
         let mut c = CACHE.lock().unwrap();
         if c.len() > 2000 {
-            c.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(600));
+            c.retain(|_, e| e.at.elapsed() < CACHE_PRUNE_AGE.max(e.keep));
         }
-        c.insert(key, (Instant::now(), v));
+        c.insert(
+            key,
+            Entry {
+                at: Instant::now(),
+                since,
+                keep,
+                value: v,
+            },
+        );
     }
-    Ok(t)
+    Ok(fetched(t, since, None))
 }
 
 /// Forget cached results for an integration (after it changes, or after an action).
@@ -482,6 +590,115 @@ mod tests {
             assert!(!d.secrets.is_empty(), "{} has no secret options", d.kind);
         }
         assert!(def("sonarr").is_some() && def("qBittorrent").is_some());
+    }
+
+    /// Make a cache entry look `by` older, as if time had passed.
+    fn backdate(key: &str, by: Duration) {
+        let mut c = CACHE.lock().unwrap();
+        let e = c.get_mut(key).unwrap();
+        e.at = e.at.checked_sub(by).unwrap();
+        e.since = e.since.checked_sub(by).unwrap();
+    }
+
+    // Short, so backdating never reaches before the machine started (Instant can't).
+    const TTL: Duration = Duration::from_secs(2);
+    const KEEP: Duration = Duration::from_secs(20);
+
+    fn keep_stale() -> Stale<i64> {
+        Stale {
+            keep: KEEP,
+            merge: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn plain_cache_never_serves_stale_values() {
+        let key = "test-plain:x:y".to_string();
+        assert_eq!(cached(key.clone(), TTL, async { Ok(1) }).await.unwrap(), 1);
+        // Fresh: the future isn't needed.
+        let v = cached(key.clone(), TTL, async { Err::<i64, _>(Error::Timeout) }).await;
+        assert_eq!(v.unwrap(), 1);
+        backdate(&key, TTL);
+        let v = cached(key.clone(), TTL, async { Err::<i64, _>(Error::Timeout) }).await;
+        assert!(matches!(v, Err(Error::Timeout)));
+    }
+
+    #[tokio::test]
+    async fn stale_values_stand_in_for_failed_refreshes() {
+        let key = "test-stale:x:y".to_string();
+        let f = cached_or_stale(key.clone(), TTL, keep_stale(), async { Ok(1) })
+            .await
+            .unwrap();
+        assert!(!f.is_stale && f.refresh_error.is_none() && f.value == 1);
+
+        // Past the TTL a failed refresh gets the last value, marked stale with the error.
+        backdate(&key, Duration::from_secs(5));
+        let fail = || async { Err::<i64, _>(Error::Connect) };
+        let f = cached_or_stale(key.clone(), TTL, keep_stale(), fail())
+            .await
+            .unwrap();
+        assert_eq!(f.value, 1);
+        assert!(f.is_stale && f.age >= Duration::from_secs(5));
+        assert!(matches!(f.refresh_error, Some(Error::Connect)));
+
+        // A working refresh replaces it.
+        let f = cached_or_stale(key.clone(), TTL, keep_stale(), async { Ok(2) })
+            .await
+            .unwrap();
+        assert!(!f.is_stale && f.value == 2 && f.refresh_error.is_none());
+
+        // After `keep` the error comes through.
+        backdate(&key, KEEP);
+        let f = cached_or_stale(key.clone(), TTL, keep_stale(), fail()).await;
+        assert!(matches!(f, Err(Error::Connect)));
+    }
+
+    #[tokio::test]
+    async fn partial_refreshes_borrow_from_the_last_value() {
+        // Pairs of (a, b) where a negative number is a part that failed.
+        fn fill(fresh: &(i64, i64), last: &(i64, i64)) -> Option<(i64, i64)> {
+            (fresh.0 < 0 || fresh.1 < 0).then_some({
+                (
+                    if fresh.0 < 0 { last.0 } else { fresh.0 },
+                    if fresh.1 < 0 { last.1 } else { fresh.1 },
+                )
+            })
+        }
+        let stale = || Stale {
+            keep: KEEP,
+            merge: Some(fill),
+        };
+        let key = "test-merge:x:y".to_string();
+        cached_or_stale(key.clone(), TTL, stale(), async { Ok((1, 1)) })
+            .await
+            .unwrap();
+        backdate(&key, Duration::from_secs(10));
+        let f = cached_or_stale(key.clone(), TTL, stale(), async { Ok((2, -1)) })
+            .await
+            .unwrap();
+        // The borrowed part makes the whole value as old as it is.
+        assert_eq!(f.value, (2, 1));
+        assert!(f.is_stale && f.age >= Duration::from_secs(10) && f.refresh_error.is_none());
+        // Fresh again until the TTL passes: the merged value is cached, still marked stale.
+        let f = cached_or_stale(key.clone(), TTL, stale(), async { Ok((9, 9)) })
+            .await
+            .unwrap();
+        assert_eq!(f.value, (2, 1));
+        assert!(f.is_stale);
+        // Once the borrowed part is older than `keep`, gaps stay open.
+        backdate(&key, KEEP);
+        let f = cached_or_stale(key.clone(), TTL, stale(), async { Ok((3, -1)) })
+            .await
+            .unwrap();
+        assert_eq!(f.value, (3, -1));
+        assert!(!f.is_stale);
+        // A complete refresh needs no merging.
+        backdate(&key, TTL);
+        let f = cached_or_stale(key.clone(), TTL, stale(), async { Ok((4, 4)) })
+            .await
+            .unwrap();
+        assert_eq!(f.value, (4, 4));
+        assert!(!f.is_stale);
     }
 
     #[test]
