@@ -247,11 +247,22 @@ pub fn project(
             alerts: Vec::new(),
         };
     };
+    // Device names (sda1, nvme0n1p2) are matched across their forms only for providers whose
+    // health verdicts are per disk; pool and volume names (TrueNAS, Synology) must be equal.
+    let fuzzy = caps.health_scope == HealthScope::Disk;
+    let same = |a: &str, b: &str| if fuzzy { names_match(a, b) } else { a == b };
     let shown = |name: &str| {
         visible.is_empty()
-            || visible
-                .iter()
-                .any(|v| visible_matches(v, integration_id, name))
+            || visible.iter().any(|v| {
+                if fuzzy {
+                    visible_matches(v, integration_id, name)
+                } else {
+                    match v.split_once(':') {
+                        Some((id, n)) => id == integration_id && n == name,
+                        None => v == name,
+                    }
+                }
+            })
     };
     let smart: Vec<&SmartDisk> = h.smart.iter().filter(|s| shown(&s.device_name)).collect();
     let mut matched = vec![false; smart.len()];
@@ -263,7 +274,7 @@ pub fn project(
         .map(|(i, f)| {
             let s = smart
                 .iter()
-                .position(|s| names_match(&s.device_name, &f.device_name));
+                .position(|s| same(&s.device_name, &f.device_name));
             if let Some(at) = s {
                 matched[at] = true;
             }
@@ -441,7 +452,7 @@ mod tests {
         // A provider that doesn't report updates or reboots gets no alerts for them, and a
         // visible-volume filter keeps only the chosen disk.
         let s = project(
-            "truenas",
+            "unraid",
             "i1",
             Some(&h),
             &["sda".into()],
@@ -454,6 +465,52 @@ mod tests {
                 .iter()
                 .all(|a| !matches!(a.kind, AlertKind::Reboot | AlertKind::Updates))
         );
+    }
+
+    #[test]
+    fn only_disk_scoped_providers_match_device_names_loosely() {
+        let h = SystemHealthMonitoring {
+            file_system: vec![fs("sda1", "1", "1", 50.0)],
+            smart: vec![smart("sda", Some(false))],
+            ..Default::default()
+        };
+        // OpenMediaVault's verdicts are per disk: the partition takes its disk's result.
+        let s = project("openmediavault", "i1", Some(&h), &[], Thresholds::default());
+        assert_eq!(s.volumes.len(), 1);
+        assert_eq!(s.volumes[0].name, "sda");
+        assert_eq!(s.volumes[0].health, Verdict::Attention);
+        let s = project(
+            "openmediavault",
+            "i1",
+            Some(&h),
+            &["/dev/sda".into()],
+            Thresholds::default(),
+        );
+        assert_eq!(s.volumes.len(), 1);
+        // Synology's are per volume: different names are different things.
+        let s = project("synology", "i1", Some(&h), &[], Thresholds::default());
+        assert_eq!(s.volumes.len(), 2);
+        assert_eq!(
+            (s.volumes[0].name.as_str(), s.volumes[0].health),
+            ("sda1", Verdict::Unknown)
+        );
+        assert_eq!(s.volumes[1].name, "sda");
+        let s = project(
+            "truenas",
+            "i1",
+            Some(&h),
+            &["/dev/sda".into()],
+            Thresholds::default(),
+        );
+        assert!(s.volumes.is_empty());
+        let s = project(
+            "truenas",
+            "i1",
+            Some(&h),
+            &["i1:sda1".into()],
+            Thresholds::default(),
+        );
+        assert_eq!(s.volumes.len(), 1);
     }
 
     #[test]
