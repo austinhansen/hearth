@@ -1,14 +1,19 @@
-//! Glances: system health from Glances' REST API (v4).
+//! Glances: system health from Glances' REST API (v4 and v5).
 //! Ported from Homarr's glances/glances-integration.ts.
 //!
-//! The version is read once and kept per integration, as Homarr's session store does. CPU
-//! temperature and S.M.A.R.T. data are optional: Glances answers 400 when the SMART plugin
-//! is off, so failures there never fail the whole call.
+//! Glances 5 only serves `/api/5` and Glances 4 only `/api/4`. The version and API version
+//! are detected once and kept per integration, as Homarr's session store does; if a call
+//! fails, they're detected again in case Glances was upgraded or downgraded. Glances 5 wraps
+//! list plugins as `{ "data": [...] }` and reports uptime in seconds; [`normalize_v5`] turns
+//! its answers into Glances 4's shape so both share the mapping. CPU temperature and
+//! S.M.A.R.T. data are optional: Glances answers 400 when the SMART plugin is off, so
+//! failures there never fail the whole call.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
-use serde_json::Value;
+use reqwest::RequestBuilder;
+use serde_json::{Map, Value, json};
 
 use super::util::{num, text};
 use crate::integrations::*;
@@ -21,38 +26,122 @@ pub fn register(r: &mut Registry) {
     });
 }
 
-static VERSIONS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+#[derive(Clone, Debug, PartialEq)]
+struct Session {
+    version: String,
+    /// 4 or 5.
+    api: u8,
+}
+
+static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Default::default);
+
+fn get(c: &Ctx, path: &str) -> RequestBuilder {
+    c.get(path).header("User-Agent", "Hearth")
+}
 
 async fn test(c: Ctx) -> R<()> {
-    c.ok(c.get("/api/4/status").header("User-Agent", "Hearth"))
-        .await
+    if probe(&c).await?.is_some_and(|s| s.api == 5) {
+        return Ok(());
+    }
+    c.ok(get(&c, "/api/4/status")).await
 }
 
-async fn version(c: &Ctx) -> R<String> {
-    if let Some(v) = VERSIONS.lock().unwrap().get(&c.integ.id) {
-        return Ok(v.clone());
+/// Ask Glances 5 for its version. `None` when nothing answers there (404), so it's Glances 4.
+async fn probe(c: &Ctx) -> R<Option<Session>> {
+    let res = get(c, "/api/5/version").send().await?;
+    let status = res.status();
+    if status.is_success() {
+        let v: Value = serde_json::from_slice(&res.bytes().await?)?;
+        let version = v["version"]
+            .as_str()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| Error::Parse("no Glances version".into()))?;
+        return Ok(Some(Session {
+            version: version.to_string(),
+            api: 5,
+        }));
     }
-    let v = c.text(c.get("/api/4/version")).await?;
-    let v = serde_json::from_str::<String>(&v).unwrap_or(v);
-    VERSIONS
+    if status.as_u16() == 404 {
+        return Ok(None);
+    }
+    // A Glances 4 behind a proxy that refuses unknown paths.
+    if matches!(status.as_u16(), 401 | 403)
+        && let Ok(s) = glances4_version(c).await
+        && is_glances4_version(&s.version)
+    {
+        return Ok(Some(s));
+    }
+    Err(Error::from_status(status))
+}
+
+fn is_glances4_version(v: &str) -> bool {
+    v.strip_prefix("4.").is_some_and(|rest| {
+        rest.chars().next().is_some_and(|c| c.is_ascii_digit())
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.+-".contains(c))
+    })
+}
+
+async fn glances4_version(c: &Ctx) -> R<Session> {
+    let v = c.text(get(c, "/api/4/version")).await?;
+    let v = v.trim();
+    let v = v
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .unwrap_or(v);
+    Ok(Session {
+        version: v.to_string(),
+        api: 4,
+    })
+}
+
+async fn detect(c: &Ctx) -> R<Session> {
+    let s = match probe(c).await? {
+        Some(s) => s,
+        None => glances4_version(c).await?,
+    };
+    SESSIONS
         .lock()
         .unwrap()
-        .insert(c.integ.id.clone(), v.clone());
-    Ok(v)
-}
-
-async fn optional(c: &Ctx, path: &str) -> Option<Value> {
-    c.json::<Value>(c.get(path)).await.ok()
+        .insert(c.integ.id.clone(), s.clone());
+    Ok(s)
 }
 
 async fn system(c: Ctx) -> R<SystemHealthMonitoring> {
-    let (version, all, sensors, smart) = tokio::join!(
-        version(&c),
-        c.json::<Value>(c.get("/api/4/all")),
-        optional(&c, "/api/4/sensors"),
-        optional(&c, "/api/4/smart"),
+    let stored = SESSIONS.lock().unwrap().get(&c.integ.id).cloned();
+    let Some(session) = stored else {
+        return system_for(&c, &detect(&c).await?).await;
+    };
+    match system_for(&c, &session).await {
+        Ok(s) => Ok(s),
+        Err(e) => match detect(&c).await {
+            Ok(now) if now.api != session.api => system_for(&c, &now).await,
+            _ => Err(e),
+        },
+    }
+}
+
+async fn optional(c: &Ctx, path: &str) -> Option<Value> {
+    c.json::<Value>(get(c, path)).await.ok()
+}
+
+async fn system_for(c: &Ctx, session: &Session) -> R<SystemHealthMonitoring> {
+    let api = session.api;
+    let (sensors_path, smart_path) = (format!("/api/{api}/sensors"), format!("/api/{api}/smart"));
+    let (all, sensors, smart) = tokio::join!(
+        c.json::<Value>(get(c, &format!("/api/{api}/all"))),
+        optional(c, &sensors_path),
+        optional(c, &smart_path),
     );
-    let mut s = map(&all?, version?)?;
+    let (mut all, mut sensors, mut smart) = (all?, sensors, smart);
+    if api == 5 {
+        all = normalize_v5(all);
+        sensors = sensors.map(unwrap_data);
+        smart = smart.map(smart_v5);
+    }
+    let mut s = map(&all, session.version.clone())?;
     s.cpu_temp = sensors.as_ref().and_then(cpu_temp);
     s.smart = smart
         .as_ref()
@@ -60,6 +149,65 @@ async fn system(c: Ctx) -> R<SystemHealthMonitoring> {
         .map(|a| a.iter().filter_map(smart_device).collect())
         .unwrap_or_default();
     Ok(s)
+}
+
+/// Glances 5 wraps list plugins as `{ "data": [...] }`.
+fn unwrap_data(v: Value) -> Value {
+    match v {
+        Value::Object(mut m) => m.remove("data").unwrap_or(Value::Null),
+        _ => Value::Null,
+    }
+}
+
+/// Glances 5's `/all` in Glances 4's shape: lists unwrapped, uptime as Python's timedelta text.
+fn normalize_v5(all: Value) -> Value {
+    let Value::Object(mut m) = all else {
+        return all;
+    };
+    for key in ["fs", "sensors", "smart", "percpu", "network", "gpu"] {
+        if let Some(v) = m.remove(key) {
+            m.insert(key.into(), unwrap_data(v));
+        }
+    }
+    // Hearth's health type has no "unknown uptime" yet, so a missing reading counts as zero.
+    let secs = m.get("uptime").and_then(|u| u["seconds"].as_f64());
+    m.insert("uptime".into(), json!(format_uptime(secs.unwrap_or(0.0))));
+    Value::Object(m)
+}
+
+/// Seconds as Python's timedelta text ("2 days, 1:00:00"), which [`parse_uptime`] reads.
+fn format_uptime(secs: f64) -> String {
+    let total = secs.max(0.0) as u64;
+    let (days, rest) = (total / 86400, total % 86400);
+    let clock = format!("{}:{:02}:{:02}", rest / 3600, rest % 3600 / 60, rest % 60);
+    match days {
+        0 => clock,
+        1 => format!("1 day, {clock}"),
+        d => format!("{d} days, {clock}"),
+    }
+}
+
+/// Glances 5 lists a disk's SMART attributes in an array instead of numbered keys.
+fn smart_v5(v: Value) -> Value {
+    let devices = unwrap_data(v);
+    let Some(list) = devices.as_array() else {
+        return Value::Null;
+    };
+    Value::Array(
+        list.iter()
+            .filter_map(|d| {
+                let name = d["name"].as_str()?;
+                let attrs = d["attributes"].as_array()?;
+                let mut m: Map<String, Value> = attrs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| (i.to_string(), a.clone()))
+                    .collect();
+                m.insert("DeviceName".into(), json!(name));
+                Some(Value::Object(m))
+            })
+            .collect(),
+    )
 }
 
 /// Glances formats uptime with Python's timedelta: "71 days, 9:51:35", "1 day, 9:50:23", "0:00:17".
@@ -251,5 +399,75 @@ mod tests {
         assert_eq!(d.temperature, Some(48.0));
 
         assert!(smart_device(&json!({ "DeviceName": "sdz" })).is_none());
+    }
+
+    #[test]
+    fn maps_glances5_all_stats() {
+        let all = json!({
+            "cpu": { "total": 12.5, "cpucore": 4 },
+            "percpu": { "data": [{ "cpu_number": 0, "total": null }] },
+            "mem": { "total": 1000, "used": 400, "free": 600 },
+            "network": { "data": [{ "bytes_sent": null, "bytes_recv": null }] },
+            "fs": { "data": [{ "device_name": "/dev/sda1", "used": 30, "free": 70, "size": 100, "percent": 30 }] },
+            "uptime": { "seconds": 176_461 },
+            "quicklook": null,
+            "gpu": { "data": [] }
+        });
+        let s = map(&normalize_v5(all), "5.0.0".into()).unwrap();
+        assert_eq!(s.version, "5.0.0");
+        assert_eq!(s.cpu_model_name, "Unknown");
+        assert_eq!(s.cpu_utilization, 12.5);
+        assert_eq!(s.uptime, 176_461.0);
+        assert_eq!(s.file_system.len(), 1);
+        assert_eq!(s.file_system[0].device_name, "/dev/sda1");
+        assert_eq!(s.file_system[0].percentage, 30.0);
+        // No uptime reading yet, and no file system list.
+        let s = map(
+            &normalize_v5(
+                json!({ "cpu": { "total": 1 }, "mem": { "total": 1, "used": 1 }, "uptime": null }),
+            ),
+            "5.0.0".into(),
+        )
+        .unwrap();
+        assert_eq!(s.uptime, 0.0);
+        assert!(s.file_system.is_empty());
+    }
+
+    #[test]
+    fn formats_uptime_for_the_shared_parser() {
+        assert_eq!(format_uptime(17.0), "0:00:17");
+        assert_eq!(format_uptime(86401.0), "1 day, 0:00:01");
+        for secs in [0.0, 59.0, 3600.0, 71.0 * 86400.0 + 35495.0] {
+            assert_eq!(parse_uptime(&format_uptime(secs)), Some(secs));
+        }
+    }
+
+    #[test]
+    fn reads_glances5_sensors_and_smart() {
+        let sensors = unwrap_data(json!({ "data": [
+            { "label": "Package id 0", "value": 52, "type": "temperature_core" }
+        ] }));
+        assert_eq!(cpu_temp(&sensors), Some(52.0));
+        let smart = smart_v5(json!({ "data": [{
+            "name": "sda Samsung SSD",
+            "attributes": [
+                { "name": "Reallocated_Sector_Ct", "raw": "0", "when_failed": "-" },
+                { "name": "Temperature_Celsius", "raw": "36", "when_failed": "-" }
+            ]
+        }] }));
+        let d = smart_device(&smart[0]).unwrap();
+        assert_eq!(d.device_name, "/dev/sda");
+        assert_eq!(d.temperature, Some(36.0));
+        assert!(d.healthy);
+        assert_eq!(smart_v5(json!({ "data": null })), Value::Null);
+    }
+
+    #[test]
+    fn recognises_glances4_versions() {
+        assert!(is_glances4_version("4.3.0"));
+        assert!(is_glances4_version("4.1.2_beta+1"));
+        assert!(!is_glances4_version("5.0.0"));
+        assert!(!is_glances4_version("4."));
+        assert!(!is_glances4_version("<html>4.0</html>"));
     }
 }

@@ -18,7 +18,11 @@ pub fn register(r: &mut Registry) {
                 "showToggleAllButtons",
                 "Show buttons for all at once",
                 true,
-            )),
+            ))
+            .opt(
+                Opt::switch("fillAvailableSpace", "Fill available space", false)
+                    .help("Stretch the controls and their buttons to fill the widget."),
+            ),
     );
     r.data.insert("dnsHoleControls", |c| {
         Box::pin(super::dnsholesummary::data(c))
@@ -53,5 +57,22 @@ async fn action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> {
         Ok(json!({ "ok": true }))
     } else {
         Err(errors.join(" "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::widgets::REGISTRY;
+
+    #[test]
+    fn fill_available_space_is_off_by_default() {
+        let def = REGISTRY.def("dnsHoleControls").unwrap();
+        let o = def.resolve_options(&json!({}));
+        assert_eq!(o["fillAvailableSpace"], false);
+        assert_eq!(o["showToggleAllButtons"], true);
+        let o = def.resolve_options(&json!({ "fillAvailableSpace": true }));
+        assert_eq!(o["fillAvailableSpace"], true);
     }
 }

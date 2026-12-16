@@ -4,15 +4,27 @@
 //! `/health` and `/v1/models` are always there. `/metrics` exists only when the server was
 //! started with `--metrics`, and `/slots` isn't in every build; without them the widget shows
 //! what it can.
+//!
+//! An API key is optional (`llama-server --api-key`) and goes as a bearer token. A key is
+//! tested against `/props`, which a keyed server protects; it's verified only when the keyed
+//! request succeeds and the same request without the key is refused.
 
 use std::time::Duration;
 
+use reqwest::{Method, RequestBuilder};
 use serde_json::{Value, json};
 
 use super::util::{opt_text, text, thousands};
 use crate::integrations::*;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+const CANT_VERIFY: &str = "Couldn't verify the API key. Check that the llama.cpp server address serves GET /props directly and requires the API key for it. If the server runs without authentication, choose no secrets.";
+
+/// A GET with the API key, when one is set (the definition's bearer mode).
+fn get(c: &Ctx, path: &str) -> R<RequestBuilder> {
+    Ok(c.authed(Method::GET, path)?.timeout(TIMEOUT))
+}
 
 pub fn register(r: &mut Registry) {
     r.test.insert("llamacpp", |c| Box::pin(test(c)));
@@ -29,12 +41,58 @@ fn parse_health(v: &Value) -> R<String> {
 }
 
 async fn health(c: &Ctx) -> R<String> {
-    let v: Value = c.json(c.get("/health").timeout(TIMEOUT)).await?;
+    let v: Value = c.json(get(c, "/health")?).await?;
     parse_health(&v)
 }
 
 async fn test(c: Ctx) -> R<()> {
+    if c.has_secret("apiKey") {
+        return test_api_key(&c).await;
+    }
     health(&c).await.map(|_| ())
+}
+
+async fn test_api_key(c: &Ctx) -> R<()> {
+    // With no model query, /props reads router-wide properties without loading a model.
+    let (status, body) = send_raw(get(c, "/props")?).await?;
+    let props = (status / 100 == 2)
+        .then(|| serde_json::from_str::<Value>(&body).ok())
+        .flatten();
+    // A successful keyed request alone can't verify a key when authentication is off.
+    let anonymous = if status / 100 == 2 && props.as_ref().is_some_and(is_props) {
+        Some(send_raw(c.get("/props").timeout(TIMEOUT)).await?.0)
+    } else {
+        None
+    };
+    key_verdict(status, props.as_ref(), anonymous)
+}
+
+/// The status and body, whatever the status.
+async fn send_raw(req: RequestBuilder) -> R<(u16, String)> {
+    let res = req.send().await?;
+    let status = res.status().as_u16();
+    Ok((status, res.text().await.unwrap_or_default()))
+}
+
+/// Homarr's `llamacppPropsSchema`: `default_generation_settings.n_ctx` and `model_path`.
+fn is_props(v: &Value) -> bool {
+    v["default_generation_settings"]["n_ctx"].is_number() && v["model_path"].is_string()
+}
+
+/// Whether a key test passed: the keyed `/props` answered with server properties, and the
+/// same request without the key was refused.
+fn key_verdict(keyed_status: u16, props: Option<&Value>, anonymous_status: Option<u16>) -> R<()> {
+    if matches!(keyed_status, 401 | 403) {
+        return Err(Error::Unauthorized);
+    }
+    let cant_verify = || Error::Other(CANT_VERIFY.into());
+    if keyed_status / 100 != 2 || !props.is_some_and(is_props) {
+        return Err(cant_verify());
+    }
+    match anonymous_status {
+        Some(401 | 403) => Ok(()),
+        _ => Err(cant_verify()),
+    }
 }
 
 /// Prometheus text format to (name, value) pairs; labels are dropped, comments skipped.
@@ -192,10 +250,7 @@ pub fn map_stats(
 }
 
 async fn stats_json(c: Ctx) -> R<Value> {
-    let (health, models) = tokio::try_join!(
-        health(&c),
-        c.json::<Value>(c.get("/v1/models").timeout(TIMEOUT))
-    )?;
+    let (health, models) = tokio::try_join!(health(&c), c.json::<Value>(get(&c, "/v1/models")?))?;
     let models = models["data"]
         .as_array()
         .ok_or_else(|| Error::Parse("Invalid llama.cpp /v1/models response".into()))?;
@@ -203,22 +258,11 @@ async fn stats_json(c: Ctx) -> R<Value> {
     let model_q: Vec<(&str, String)> = first
         .map(|m| vec![("model", text(&m["id"]))])
         .unwrap_or_default();
-    let (metrics, slots) = tokio::join!(
-        async {
-            c.get("/metrics")
-                .query(&model_q)
-                .timeout(TIMEOUT)
-                .send()
-                .await
-        },
-        async {
-            c.get("/slots")
-                .query(&model_q)
-                .timeout(TIMEOUT)
-                .send()
-                .await
-        },
-    );
+    let (metrics_req, slots_req) = (get(&c, "/metrics")?, get(&c, "/slots")?);
+    let (metrics, slots) =
+        tokio::join!(async { metrics_req.query(&model_q).send().await }, async {
+            slots_req.query(&model_q).send().await
+        },);
     // /metrics answers 501 unless llama-server runs with --metrics; that's fine.
     let metrics = match metrics? {
         r if r.status().is_success() => parse_metrics(&r.text().await?),
@@ -313,6 +357,60 @@ broken line here\n";
         assert_eq!(m["taskId"], 7.0);
         assert_eq!(m["requestDecodedTokens"], 42.0);
         assert_eq!(m["specDrafts"], 16.0);
+    }
+
+    #[test]
+    fn verifies_api_keys_against_protected_props() {
+        let server = json!({ "model_path": "fixture.gguf", "default_generation_settings": { "n_ctx": 4096 } });
+        let router = json!({ "role": "router", "model_path": "none", "default_generation_settings": { "n_ctx": 0 } });
+        for props in [&server, &router] {
+            assert!(key_verdict(200, Some(props), Some(401)).is_ok());
+            assert!(key_verdict(200, Some(props), Some(403)).is_ok());
+        }
+        assert!(matches!(
+            key_verdict(401, None, None),
+            Err(Error::Unauthorized)
+        ));
+        assert!(matches!(
+            key_verdict(403, None, None),
+            Err(Error::Unauthorized)
+        ));
+        let cant = |r: R<()>| matches!(r, Err(Error::Other(m)) if m == CANT_VERIFY);
+        // A public /props, a missing one, a redirect, a login page, unrelated JSON, and an
+        // inconclusive anonymous answer all leave the key unverified.
+        assert!(cant(key_verdict(200, Some(&server), Some(200))));
+        assert!(cant(key_verdict(404, None, None)));
+        assert!(cant(key_verdict(302, None, None)));
+        assert!(cant(key_verdict(200, None, None)));
+        assert!(cant(key_verdict(200, Some(&json!({ "ok": true })), None)));
+        assert!(cant(key_verdict(200, Some(&server), Some(503))));
+    }
+
+    #[test]
+    fn sends_the_api_key_only_when_set() {
+        let ctx = |secrets: &[(&str, &str)]| {
+            std::sync::Arc::new(Context {
+                integ: Integration {
+                    id: "i".into(),
+                    name: "n".into(),
+                    kind: "llamacpp".into(),
+                    url: "http://llama.lan:8080".into(),
+                    external_url: String::new(),
+                    secrets: secrets
+                        .iter()
+                        .map(|(k, v)| (k.to_string(), v.to_string()))
+                        .collect(),
+                },
+                client: reqwest::Client::new(),
+            })
+        };
+        let req = get(&ctx(&[("apiKey", "fixture-token")]), "/health")
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(req.headers()["Authorization"], "Bearer fixture-token");
+        let req = get(&ctx(&[]), "/health").unwrap().build().unwrap();
+        assert!(req.headers().get("Authorization").is_none());
     }
 
     #[test]

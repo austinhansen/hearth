@@ -26,6 +26,7 @@ Hearth.widget("dnsHoleControls", {
     const all = ctx.options.showToggleAllButtons && results.length > 1 && anyInteract
       ? h("div.inline", h("button.button.small", { type: "button", onclick: () => send({ enable: true }) }, "Resume all"), h("button.button.small", { type: "button", onclick: () => disableFor(null) }, "Pause all"))
       : null;
-    Hearth.W.put(ctx.el, h("div.dns-controls", rows, all));
+    // "Fill available space" stretches each integration's card, its name and its button to the widget.
+    Hearth.W.put(ctx.el, h("div.dns-controls" + (ctx.options.fillAvailableSpace ? ".fill" : ""), rows, all));
   },
 });

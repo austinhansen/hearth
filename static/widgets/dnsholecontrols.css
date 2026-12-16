@@ -1,0 +1,20 @@
+/* "Fill available space": each card shares the widget's height, and its text and button scale with it. */
+.dns-controls.fill { display: flex; flex-direction: column; height: 100%; overflow-y: auto; }
+.dns-controls.fill > .dns-control {
+  flex: 1;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: var(--well);
+  container-type: size;
+}
+.dns-controls.fill > .inline { flex: none; }
+.dns-controls.fill .dns-control b { font-size: clamp(14px, 10cqmin, 22px); line-height: 1.2; }
+.dns-controls.fill .dns-control .app-icon { flex-shrink: 0; width: clamp(16px, 16cqmin, 40px); height: clamp(16px, 16cqmin, 40px); }
+.dns-controls.fill .dns-control .button { align-self: stretch; height: auto; font-size: clamp(12px, 12cqmin, 20px); }
+.dns-controls.fill .dns-control .button svg { width: clamp(12px, 22cqmin, 56px); height: clamp(12px, 22cqmin, 56px); }
+
+/* A card about one grid cell wide has no room for the logo beside the name. */
+@container (max-width: 9rem) {
+  .dns-controls.fill .dns-control .app-icon { display: none; }
+}

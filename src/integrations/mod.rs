@@ -87,6 +87,7 @@ pub fn secret_label(kind: &str) -> &'static str {
         "tokenId" => "Token ID",
         "realm" => "Realm",
         "personalAccessToken" => "Personal access token",
+        "fenrusDashboardToken" => "Fenrus dashboard token",
         "topic" => "Topic",
         "opnsenseApiKey" => "API key",
         "opnsenseApiSecret" => "API secret",
