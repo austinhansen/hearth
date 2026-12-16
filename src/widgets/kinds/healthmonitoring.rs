@@ -110,7 +110,7 @@ pub fn register(r: &mut Registry) {
             .opt(Opt::switch("fileSystem", "Show filesystem info", true))
             .opt(
                 Opt::multi_text("visibleStorageVolumes", "Visible storage volumes")
-                    .help("Device names to show, such as /dev/sda or nvme0n1. Leave empty to show every volume."),
+                    .help("OpenMediaVault and Synology volumes to show, such as /dev/sda or volume_1. Leave empty to show every volume. Other providers always show every volume they report."),
             )
             .opts(Opt::table_layout())
             .opt(Opt::multi_select(

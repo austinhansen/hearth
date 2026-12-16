@@ -19,6 +19,8 @@ use crate::integrations::SystemHealthMonitoring;
 pub const WINDOW_MS: i64 = 15 * 60 * 1000;
 /// Readings closer together than this are merged into the later one.
 const BUCKET_MS: i64 = 5000;
+/// The most samples one system keeps: one a second over the window, as Homarr's `maxSamples`.
+const MAX_SAMPLES: usize = (WINDOW_MS / 1000) as usize + 1;
 
 /// One observation of a system. A reading the provider didn't send is `None`; a sample with
 /// `unavailable` set marks a time the integration couldn't be reached (a gap in the chart).
@@ -88,6 +90,9 @@ pub fn append(history: &mut VecDeque<Sample>, sample: Sample, refresh_secs: u64)
         }
     }
     history.push_back(sample);
+    while history.len() > MAX_SAMPLES {
+        history.pop_front();
+    }
 }
 
 #[derive(Default)]
@@ -100,7 +105,20 @@ struct Entry {
     last_seen: Option<(i64, String)>,
 }
 
-static STORE: LazyLock<Mutex<HashMap<String, Entry>>> = LazyLock::new(Default::default);
+impl Entry {
+    /// When anything was last recorded for this integration.
+    fn newest(&self) -> i64 {
+        let sample = self.samples.back().map_or(i64::MIN, |s| s.time);
+        let good = self.last_good.as_ref().map_or(i64::MIN, |(at, _)| *at);
+        sample.max(good)
+    }
+}
+
+/// Every integration's recent readings, by integration id.
+#[derive(Default)]
+struct Store(HashMap<String, Entry>);
+
+static STORE: LazyLock<Mutex<Store>> = LazyLock::new(Default::default);
 
 /// What a widget shows for one integration after recording its latest result.
 #[derive(Debug)]
@@ -116,7 +134,9 @@ pub struct Observed {
 
 /// Record what an integration returned at `now` (`None` when it failed) and return what to
 /// show. A reading identical to the one recorded less than `cache_ms` ago is taken to be the
-/// same cached copy and adds no sample, as Homarr keeps real observations only.
+/// same cached copy and adds no sample, as Homarr keeps real observations only. When a fetch
+/// fails, the last reading is shown as stale for at most the history window; after that the
+/// system is simply unavailable.
 pub fn observe(
     integration_id: &str,
     health: Option<&SystemHealthMonitoring>,
@@ -124,34 +144,66 @@ pub fn observe(
     cache_ms: i64,
     refresh_secs: u64,
 ) -> Observed {
-    let mut store = STORE.lock().unwrap_or_else(|e| e.into_inner());
-    let entry = store.entry(integration_id.to_string()).or_default();
-    match health {
-        Some(h) => {
-            let json = serde_json::to_string(h).unwrap_or_default();
-            let cached = entry
-                .last_seen
-                .as_ref()
-                .is_some_and(|(at, seen)| *seen == json && now - at < cache_ms);
-            if !cached {
-                append(&mut entry.samples, Sample::new(now, Some(h)), refresh_secs);
-                entry.last_seen = Some((now, json));
-                entry.last_good = Some((now, h.clone()));
+    STORE.lock().unwrap_or_else(|e| e.into_inner()).observe(
+        integration_id,
+        health,
+        now,
+        cache_ms,
+        refresh_secs,
+    )
+}
+
+impl Store {
+    fn observe(
+        &mut self,
+        integration_id: &str,
+        health: Option<&SystemHealthMonitoring>,
+        now: i64,
+        cache_ms: i64,
+        refresh_secs: u64,
+    ) -> Observed {
+        // Integrations nobody has shown for a whole window (deleted, or taken off every
+        // widget) are forgotten.
+        self.0
+            .retain(|id, e| id == integration_id || now - e.newest() <= WINDOW_MS);
+        let entry = self.0.entry(integration_id.to_string()).or_default();
+        match health {
+            Some(h) => {
+                let json = serde_json::to_string(h).unwrap_or_default();
+                let cached = entry
+                    .last_seen
+                    .as_ref()
+                    .is_some_and(|(at, seen)| *seen == json && now - at < cache_ms);
+                if !cached {
+                    append(&mut entry.samples, Sample::new(now, Some(h)), refresh_secs);
+                    entry.last_seen = Some((now, json));
+                    entry.last_good = Some((now, h.clone()));
+                }
+            }
+            None => {
+                append(&mut entry.samples, Sample::new(now, None), refresh_secs);
+                if entry
+                    .last_good
+                    .as_ref()
+                    .is_some_and(|(at, _)| now - at > WINDOW_MS)
+                {
+                    entry.last_good = None;
+                    entry.last_seen = None;
+                }
             }
         }
-        None => append(&mut entry.samples, Sample::new(now, None), refresh_secs),
-    }
-    let (updated_at, shown) = match (health, &entry.last_good) {
-        (Some(h), Some((at, _))) => (Some(*at), Some(h.clone())),
-        (Some(h), None) => (Some(now), Some(h.clone())),
-        (None, Some((at, h))) => (Some(*at), Some(h.clone())),
-        (None, None) => (None, None),
-    };
-    Observed {
-        stale: health.is_none() && shown.is_some(),
-        health: shown,
-        updated_at,
-        history: entry.samples.iter().cloned().collect(),
+        let (updated_at, shown) = match (health, &entry.last_good) {
+            (Some(h), Some((at, _))) => (Some(*at), Some(h.clone())),
+            (Some(h), None) => (Some(now), Some(h.clone())),
+            (None, Some((at, h))) => (Some(*at), Some(h.clone())),
+            (None, None) => (None, None),
+        };
+        Observed {
+            stale: health.is_none() && shown.is_some(),
+            health: shown,
+            updated_at,
+            history: entry.samples.iter().cloned().collect(),
+        }
     }
 }
 
@@ -214,26 +266,60 @@ mod tests {
 
     #[test]
     fn observe_ignores_cached_copies_and_keeps_the_last_reading() {
-        let id = "test-health-history-observe";
-        let o = observe(id, Some(&health(10.0)), 100_000, 8000, 10);
+        let mut store = Store::default();
+        let id = "i1";
+        let o = store.observe(id, Some(&health(10.0)), 100_000, 8000, 10);
         assert_eq!(
             (o.history.len(), o.updated_at, o.stale),
             (1, Some(100_000), false)
         );
         // The same reading again inside the cache time is the cached copy.
-        let o = observe(id, Some(&health(10.0)), 103_000, 8000, 10);
+        let o = store.observe(id, Some(&health(10.0)), 103_000, 8000, 10);
         assert_eq!((o.history.len(), o.updated_at), (1, Some(100_000)));
         // A new reading is recorded.
-        let o = observe(id, Some(&health(20.0)), 110_000, 8000, 10);
+        let o = store.observe(id, Some(&health(20.0)), 110_000, 8000, 10);
         assert_eq!((o.history.len(), o.updated_at), (2, Some(110_000)));
         // A failure shows the last reading, marked stale, and leaves a gap in the history.
-        let o = observe(id, None, 120_000, 8000, 10);
+        let o = store.observe(id, None, 120_000, 8000, 10);
         assert!(o.stale);
         assert_eq!(o.updated_at, Some(110_000));
         assert_eq!(o.health.unwrap().cpu_utilization, Some(20.0));
         assert!(o.history.last().unwrap().unavailable);
         // Never reached: nothing to show.
-        let o = observe("test-health-history-never", None, 1000, 8000, 10);
+        let o = store.observe("never", None, 1000, 8000, 10);
         assert!(o.health.is_none() && !o.stale && o.updated_at.is_none());
+    }
+
+    #[test]
+    fn stale_readings_expire_after_the_window() {
+        let mut store = Store::default();
+        store.observe("a", Some(&health(10.0)), 0, 8000, 10);
+        let o = store.observe("a", None, WINDOW_MS, 8000, 10);
+        assert!(o.stale && o.health.is_some());
+        // Older than the window: unavailable, not a reading from long ago.
+        let o = store.observe("a", None, WINDOW_MS + 1, 8000, 10);
+        assert!(!o.stale);
+        assert!(o.health.is_none() && o.updated_at.is_none());
+        // A new reading shows again.
+        let o = store.observe("a", Some(&health(10.0)), WINDOW_MS + 2, 8000, 10);
+        assert_eq!(o.updated_at, Some(WINDOW_MS + 2));
+    }
+
+    #[test]
+    fn the_store_forgets_unseen_integrations_and_caps_samples() {
+        let mut store = Store::default();
+        store.observe("gone", Some(&health(1.0)), 0, 8000, 10);
+        store.observe("kept", Some(&health(1.0)), 10_000, 8000, 10);
+        store.observe("kept", None, WINDOW_MS + 5000, 8000, 10);
+        assert!(!store.0.contains_key("gone"));
+        assert!(store.0.contains_key("kept"));
+        // A sample every second for longer than the window keeps one per second at most.
+        let reading = health(1.0);
+        let mut h = VecDeque::new();
+        for i in 0..(MAX_SAMPLES as i64 + 50) {
+            let s = Sample::new(i * 1000, (i % 2 == 0).then_some(&reading));
+            append(&mut h, s, 1);
+        }
+        assert!(h.len() <= MAX_SAMPLES);
     }
 }

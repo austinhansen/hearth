@@ -442,7 +442,15 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
         const draw = () => list.replaceChildren(...order.map((val, i) => {
           const cb = h("input", { type: "checkbox", checked: chosen.has(val) });
           cb.addEventListener("change", () => (cb.checked ? chosen.add(val) : chosen.delete(val)));
-          const move = (by) => { [order[i], order[i + by]] = [order[i + by], order[i]]; draw(); };
+          // After moving, focus stays on the moved row's button (or its other one at an end).
+          const move = (by) => {
+            [order[i], order[i + by]] = [order[i + by], order[i]];
+            draw();
+            const buttons = list.children[i + by].querySelectorAll("button");
+            const [up, down] = buttons;
+            const target = by < 0 ? (up.disabled ? down : up) : (down.disabled ? up : down);
+            target.focus();
+          };
           const name = labels.get(val);
           return h("li", h("label.check", cb, h("span", name)),
             h("button.icon-button.small", { type: "button", title: `Move ${name} up`, disabled: i === 0, onclick: () => move(-1) }, icon("arrowUp")),

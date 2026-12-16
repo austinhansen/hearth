@@ -39,6 +39,12 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const time = (ms, seconds = false) => new Date(ms).toLocaleTimeString(undefined,
     seconds ? { hour: "numeric", minute: "2-digit", second: "2-digit" } : { hour: "numeric", minute: "2-digit" });
+  /** When a reading was received: the time, with the date when it wasn't today. */
+  const stamp = (ms, seconds = false) => {
+    const d = new Date(ms);
+    if (d.toDateString() === new Date().toDateString()) return time(ms, seconds);
+    return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${time(ms, seconds)}`;
+  };
 
   /** Homarr's uptime: "3d 4h", "4h 12m" or "12m". */
   function uptime(secs) {
@@ -186,6 +192,19 @@
 
   // --- the widget ----------------------------------------------------------------------------
 
+  /** The space the content has, in pixels, less the item's padding. The height comes from the
+   *  grid as well as the element, as in speedtesttracker.js: on a narrowed grid items shrink to
+   *  their content (fitGrid in board.js), and measuring only that would pick a smaller layout
+   *  on every refresh. Its grid height, less the item's title, is what it would have had. */
+  function measure(ctx) {
+    const width = ctx.el.clientWidth || 300;
+    const { w, h: hh } = ctx.item;
+    const margins = 16; // the grid's margin around the card, and its border
+    const title = ctx.el.parentElement?.querySelector(":scope > .item-title");
+    const estimate = w > 0 ? (hh * (width + margins)) / w - margins - (title?.offsetHeight || 0) : 0;
+    return { w: Math.max(80, width - 28), h: Math.max(40, Math.max(ctx.el.clientHeight, estimate) - 24) };
+  }
+
   Hearth.widget("healthMonitoring", {
     render(ctx) {
       const { h, bytes, sheet } = Hearth;
@@ -200,13 +219,10 @@
       const clusters = d.clusters || [];
       const metrics = d.metrics || [];
       // The space the content has, in pixels (the grid size until the item is laid out).
-      const box = {
-        w: Math.max(80, (ctx.el.clientWidth || ctx.item.w * 120) - 28),
-        h: Math.max(40, (ctx.el.clientHeight || ctx.item.h * 60) - 24),
-      };
+      const box = measure(ctx);
       const segmented = (choices, current, pick, label) => h("div.segmented.hm-seg.no-drag", { role: "group", "aria-label": label },
         choices.map(([v, l]) => h("button" + (v === current ? ".active" : ""), {
-          type: "button", "aria-pressed": String(v === current), onclick: () => pick(v),
+          type: "button", "aria-pressed": String(v === current), data: { key: `${label}:${v}` }, onclick: () => pick(v),
         }, l)));
       const dot = (s) => h("span.hm-dot." + state(s), { "aria-hidden": "true" });
       const windowMs = () => (WINDOWS.find(([k]) => k === (st.window || o.historyWindow)) || WINDOWS[0])[2];
@@ -216,7 +232,7 @@
         const snap = s.snapshot;
         const info = s.info || {};
         const head = h("div.hm-detail-status", dot(s),
-          h("span", [status(s) || "Healthy", s.provider, s.updatedAt ? `${s.stale ? "Last reading" : "Updated"} ${time(s.updatedAt, true)}` : null].filter(Boolean).join(" · ")));
+          h("span", [status(s) || "Healthy", s.provider, s.updatedAt ? `${s.stale ? "Last reading" : "Updated"} ${stamp(s.updatedAt, true)}` : null].filter(Boolean).join(" · ")));
         const alerts = snap.alerts.length > 1 ? h("ul.hm-alerts", snap.alerts.map((a) => h("li", alertLabel(a)))) : null;
         const err = s.error ? h("p.hm-error", s.stale ? `Couldn't refresh: ${s.error}` : s.error) : null;
         if (!snap.available) return [head, err, note("This system couldn't be reached. Check its integration's address and credentials.")];
@@ -278,10 +294,24 @@
         st.detail = { id, body };
         sheet({ title: s.displayName, body, wide: true, actions: [{ label: "Close" }], onClose: () => { if (st.detail && st.detail.body === body) st.detail = null; } });
       };
-      // An open sheet follows the new readings.
-      if (st.detail && st.detail.body.isConnected) {
+      // An open sheet follows the new readings, keeping keyboard focus on the same control and
+      // the scroll position. While the pointer is over a chart it waits, so the legend and
+      // cursor the person is reading stay put; the next refresh catches up.
+      const openBody = st.detail && st.detail.body;
+      if (openBody && openBody.isConnected && !openBody.querySelector(".hm-plot:hover")) {
         const s = systems.find((x) => x.integration.id === st.detail.id);
-        if (s) put(st.detail.body, detailBody(s));
+        if (s) {
+          const active = document.activeElement;
+          const key = openBody.contains(active) && active.dataset ? active.dataset.key : null;
+          const scroller = openBody.closest(".fields");
+          const top = scroller ? scroller.scrollTop : 0;
+          put(openBody, detailBody(s));
+          if (scroller) scroller.scrollTop = top;
+          if (key) {
+            const again = [...openBody.querySelectorAll("[data-key]")].find((el) => el.dataset.key === key);
+            if (again) again.focus();
+          }
+        }
       }
 
       // --- system: a tile -------------------------------------------------------------------
@@ -375,7 +405,7 @@
           ...s.row,
           statusDot: !s.snapshot.available ? "down" : s.stale ? "paused" : s.snapshot.alerts.length ? "warn" : "up",
           statusLabel: status(s) || "Available",
-          statusDetail: s.stale && s.updatedAt ? `Last known reading · ${time(s.updatedAt)}` : "",
+          statusDetail: s.stale && s.updatedAt ? `Last known reading · ${stamp(s.updatedAt)}` : "",
         }));
         if (!rows.length) return [filterBar(), empty()];
         return [filterBar(), Hearth.systemTable(ctx, rows, { columns, fahrenheit: o.fahrenheit, sortBy: "", sortDirection: "asc" }, (r) => openDetail(r.integrationId))];

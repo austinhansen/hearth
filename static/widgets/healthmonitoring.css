@@ -114,7 +114,9 @@
 .hm-table td.hm-pct { font-variant-numeric: tabular-nums; }
 .hm-table td.hm-pct .meter-bar { height: 3px; margin-top: 2px; }
 .hm-table tbody tr.clickable { cursor: pointer; }
-.hm-table tbody tr:hover, .hm-table tbody tr:focus-visible { background: rgb(255 255 255 / 0.06); outline: none; }
+.hm-table tbody tr:hover, .hm-table tbody tr:focus-visible { background: rgb(255 255 255 / 0.06); }
+/* The design's focus ring, drawn inside the row so the table doesn't clip it. */
+.hm-table tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .hm-res-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: middle; }
 .hm-res-dot.on { background: var(--up); }
 .hm-res-dot.off { background: #f2d15c; }
