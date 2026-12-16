@@ -18,6 +18,8 @@
 .hm-ring.warn .hm-fill { stroke: #f2d15c; }
 .hm-ring.high .hm-fill { stroke: #f5a35c; }
 .hm-ring.hot .hm-fill { stroke: var(--down); }
+/* A reading that wasn't received: track only (a round cap would draw a dot at 0). */
+.hm-ring.na .hm-fill { display: none; }
 .hm-ring-value { position: absolute; top: 0; height: 56px; display: grid; place-items: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hm-ring small { font-size: 11px; color: var(--ink-3); }
 [data-w="1"] .hm-ring { width: 44px; }

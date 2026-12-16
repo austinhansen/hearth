@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::util::{date, num, opt_text, text};
+use super::util::{date, num, opt_num, opt_text, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
@@ -80,16 +80,16 @@ fn map(data: &Value, now: chrono::DateTime<chrono::Utc>) -> R<SystemHealthMonito
         .cloned()
         .unwrap_or_default();
     let cpu_total: f64 = cpus.iter().map(|c| num(&c["percentTotal"])).sum();
+    // Without per-core readings, the overall figure.
     let cpu = if cpus.is_empty() {
-        0.0
+        opt_num(&metrics["cpu"]["percentTotal"])
     } else {
-        cpu_total / cpus.len() as f64
+        Some(cpu_total / cpus.len() as f64)
     };
-    let total = num(&metrics["memory"]["total"]);
-    let used = (total - num(&metrics["memory"]["available"])).max(0.0);
-    let uptime = date(&info["os"]["uptime"])
-        .map(|d| (now - d).num_seconds().max(0) as f64)
-        .unwrap_or(0.0);
+    let memory = opt_num(&metrics["memory"]["total"])
+        .zip(opt_num(&metrics["memory"]["available"]))
+        .map(|(total, available)| ((total - available).max(0.0), total));
+    let uptime = date(&info["os"]["uptime"]).map(|d| (now - d).num_seconds().max(0) as f64);
     let disks: Vec<&Value> = ["disks", "caches"]
         .iter()
         .flat_map(|k| data["array"][*k].as_array().into_iter().flatten())
@@ -125,19 +125,25 @@ fn map(data: &Value, now: chrono::DateTime<chrono::Utc>) -> R<SystemHealthMonito
             device_name: name(d),
             temperature: d["temp"].as_f64(),
             overall_status: d["status"].as_str().unwrap_or("UNKNOWN").to_string(),
-            healthy: d["status"] == "DISK_OK",
+            // No verdict for an empty slot (DISK_NP) or a disk without a status.
+            healthy: d["status"]
+                .as_str()
+                .filter(|s| !s.is_empty() && *s != "DISK_NP")
+                .map(|s| s == "DISK_OK"),
         })
         .collect();
     Ok(SystemHealthMonitoring {
         version: text(&info["os"]["release"]),
         cpu_model_name: text(&info["cpu"]["brand"]),
         cpu_utilization: cpu,
-        mem_used_in_bytes: used,
-        mem_available_in_bytes: total - used,
+        mem_used_in_bytes: memory.map(|(used, _)| used),
+        mem_available_in_bytes: memory.map(|(used, total)| total - used),
+        mem_total_in_bytes: None,
         uptime,
         load_average: None,
-        reboot_required: false,
-        available_pkg_updates: 0,
+        // The Unraid API doesn't report these.
+        reboot_required: None,
+        available_pkg_updates: None,
         cpu_temp: None,
         file_system,
         smart,
@@ -174,18 +180,43 @@ mod tests {
             .to_utc();
         let s = map(&data, now).unwrap();
         assert_eq!(s.version, "7.1.2");
-        assert_eq!(s.cpu_utilization, 30.0);
+        assert_eq!(s.cpu_utilization, Some(30.0));
         assert_eq!(
             (s.mem_used_in_bytes, s.mem_available_in_bytes),
-            (10000.0, 6000.0)
+            (Some(10000.0), Some(6000.0))
         );
-        assert_eq!(s.uptime, 3600.0);
+        assert_eq!(s.uptime, Some(3600.0));
+        assert_eq!((s.reboot_required, s.available_pkg_updates), (None, None));
         assert_eq!(s.file_system.len(), 1);
         assert_eq!(s.file_system[0].used, "768000");
         assert_eq!(s.file_system[0].percentage, 75.0);
         assert_eq!(s.smart.len(), 3);
         assert_eq!(s.smart[1].device_name, "sdc");
-        assert!(!s.smart[1].healthy);
+        assert_eq!(s.smart[1].healthy, Some(false));
+        assert_eq!(s.smart[0].healthy, Some(true));
         assert_eq!(s.smart[0].temperature, Some(34.0));
+    }
+
+    #[test]
+    fn missing_readings_are_unavailable() {
+        let data = json!({
+            "metrics": { "cpu": { "percentTotal": 12, "cpus": [] }, "memory": {} },
+            "array": { "disks": [
+                { "id": "d1", "name": "disk1", "status": "DISK_NP" },
+                { "id": "d2", "name": "disk2" }
+            ] },
+            "info": { "os": {}, "cpu": {} }
+        });
+        let s = map(&data, chrono::Utc::now()).unwrap();
+        // No per-core readings: the overall CPU figure.
+        assert_eq!(s.cpu_utilization, Some(12.0));
+        assert_eq!(
+            (s.mem_used_in_bytes, s.mem_available_in_bytes),
+            (None, None)
+        );
+        assert_eq!(s.uptime, None);
+        assert_eq!(s.smart[0].healthy, None);
+        assert_eq!(s.smart[1].healthy, None);
+        assert_eq!(s.smart[1].overall_status, "UNKNOWN");
     }
 }

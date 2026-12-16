@@ -14,6 +14,16 @@ pub fn num(v: &Value) -> f64 {
     }
 }
 
+/// A number from JSON (or a numeric string), or None when it isn't there.
+pub fn opt_num(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+    .filter(|n: &f64| n.is_finite())
+}
+
 pub fn text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -95,28 +105,23 @@ pub fn expect_array(v: Value, what: &str) -> R<Vec<Value>> {
 /// Homarr's stats metrics for the system health integrations (Dash., Glances,
 /// OpenMediaVault, Synology, TrueNAS, Unraid), from their system info. None of them report
 /// network speeds here, so those two are null, as in Homarr when `network` is missing.
+/// Readings the integration didn't send are null too.
 pub fn system_stats(s: &SystemHealthMonitoring) -> Vec<Stat> {
-    let total = s.mem_used_in_bytes + s.mem_available_in_bytes;
-    let percent = (total > 0.0).then(|| s.mem_used_in_bytes / total * 100.0);
+    let percent = s.memory().map(|(used, total)| used / total * 100.0);
     vec![
-        metric("cpu", "CPU", "percent", Some(s.cpu_utilization)),
-        metric(
-            "memoryUsed",
-            "Memory used",
-            "bytes",
-            Some(s.mem_used_in_bytes),
-        ),
+        metric("cpu", "CPU", "percent", s.cpu_utilization),
+        metric("memoryUsed", "Memory used", "bytes", s.mem_used_in_bytes),
         metric(
             "memoryAvailable",
             "Memory available",
             "bytes",
-            Some(s.mem_available_in_bytes),
+            s.mem_available_in_bytes,
         ),
         metric("memoryPercent", "Memory", "percent", percent),
         metric("networkDown", "Network download", "bytesPerSecond", None),
         metric("networkUp", "Network upload", "bytesPerSecond", None),
         metric("cpuTemp", "CPU temperature", "celsius", s.cpu_temp),
-        metric("uptime", "Uptime", "seconds", Some(s.uptime)),
+        metric("uptime", "Uptime", "seconds", s.uptime),
     ]
 }
 
@@ -127,10 +132,10 @@ mod tests {
     #[test]
     fn system_stats_follow_homarr() {
         let s = SystemHealthMonitoring {
-            cpu_utilization: 12.5,
-            mem_used_in_bytes: 3.0,
-            mem_available_in_bytes: 1.0,
-            uptime: 90.0,
+            cpu_utilization: Some(12.5),
+            mem_used_in_bytes: Some(3.0),
+            mem_available_in_bytes: Some(1.0),
+            uptime: Some(90.0),
             cpu_temp: Some(48.0),
             ..Default::default()
         };
@@ -158,6 +163,10 @@ mod tests {
         let empty = system_stats(&SystemHealthMonitoring::default());
         assert_eq!(empty[3].raw, Some(Value::Null));
         assert_eq!(empty[6].raw, Some(Value::Null));
+        // Readings that weren't received stay unknown rather than 0.
+        for i in [0, 1, 2, 7] {
+            assert_eq!(empty[i].raw, Some(Value::Null));
+        }
     }
 
     #[test]
@@ -165,6 +174,10 @@ mod tests {
         assert_eq!(thousands(1234567.0), "1,234,567");
         assert_eq!(bytes(1536.0), "1.5 KB");
         assert_eq!(num(&serde_json::json!("12.5")), 12.5);
+        assert_eq!(opt_num(&serde_json::json!(" 7 ")), Some(7.0));
+        assert_eq!(opt_num(&serde_json::json!(0)), Some(0.0));
+        assert_eq!(opt_num(&Value::Null), None);
+        assert_eq!(opt_num(&serde_json::json!("n/a")), None);
         assert!(date(&serde_json::json!("2026-01-02T03:04:05Z")).is_some());
         assert!(date(&serde_json::json!("2026-01-02")).is_some());
     }

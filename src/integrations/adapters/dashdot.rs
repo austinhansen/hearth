@@ -2,7 +2,8 @@
 //! Ported from Homarr's dashdot/dashdot-integration.ts.
 //!
 //! Dash. has no load average, so, like Homarr, we keep the CPU samples we read and average
-//! the last 1, 5 and 15 of them (one per widget refresh, kept for 15 minutes).
+//! those of the last 1, 5 and 15 minutes. A window without samples has no average, and
+//! readings dashdot doesn't send (its CPU or RAM widget turned off) are unavailable.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{LazyLock, Mutex};
@@ -10,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use super::util::{num, text};
+use super::util::{num, opt_num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
@@ -47,33 +48,40 @@ async fn system(c: Ctx) -> R<SystemHealthMonitoring> {
     )?;
     let cpu = cpu.unwrap_or(Value::Array(vec![]));
     let now = Instant::now();
-    let history: Vec<f64> = {
+    // Each sample's age, newest first.
+    let history: Vec<(Duration, f64)> = {
         let mut all = HISTORY.lock().unwrap();
         let h = all.entry(c.integ.id.clone()).or_default();
-        if cpu.as_array().is_some_and(|a| !a.is_empty()) {
-            h.push_front((now, average_load(&cpu)));
+        if let Some(load) = average_load(&cpu) {
+            h.push_front((now, load));
         }
-        h.retain(|(at, _)| now.duration_since(*at) < Duration::from_secs(15 * 60));
+        h.retain(|(at, _)| now.duration_since(*at) <= WINDOW);
         h.truncate(100);
-        h.iter().map(|(_, l)| *l).collect()
+        h.iter()
+            .map(|(at, l)| (now.duration_since(*at), *l))
+            .collect()
     };
     map(&info, &cpu, &ram, storage.as_ref(), &history)
 }
 
-fn average_load(cores: &Value) -> f64 {
-    let cores = cores.as_array().map(Vec::as_slice).unwrap_or_default();
-    if cores.is_empty() {
-        return 0.0;
-    }
-    cores.iter().map(|c| num(&c["load"])).sum::<f64>() / cores.len() as f64
+/// The longest load average window.
+const WINDOW: Duration = Duration::from_secs(15 * 60);
+
+/// The average load across cores, or None when dashdot sent no cores.
+fn average_load(cores: &Value) -> Option<f64> {
+    let cores = cores.as_array().filter(|a| !a.is_empty())?;
+    Some(cores.iter().map(|c| num(&c["load"])).sum::<f64>() / cores.len() as f64)
 }
 
-fn mean(v: &[f64]) -> f64 {
-    if v.is_empty() {
-        0.0
-    } else {
-        v.iter().sum::<f64>() / v.len() as f64
-    }
+/// The rounded mean of the samples at most `minutes` old, if there are any.
+fn average_since(history: &[(Duration, f64)], minutes: u64) -> Option<f64> {
+    let window = Duration::from_secs(minutes * 60);
+    let samples: Vec<f64> = history
+        .iter()
+        .filter(|(age, _)| *age <= window)
+        .map(|(_, l)| *l)
+        .collect();
+    (!samples.is_empty()).then(|| (samples.iter().sum::<f64>() / samples.len() as f64).round())
 }
 
 fn map(
@@ -81,18 +89,22 @@ fn map(
     cpu: &Value,
     ram: &Value,
     storage: Option<&Value>,
-    history: &[f64],
+    history: &[(Duration, f64)],
 ) -> R<SystemHealthMonitoring> {
     if !info["os"].is_object() || !info["ram"].is_object() {
         return Err(Error::Parse("no system info".into()));
     }
     let cores = cpu.as_array().map(Vec::as_slice).unwrap_or_default();
-    let temp = if cores.is_empty() {
-        0.0
-    } else {
-        cores.iter().map(|c| num(&c["temp"])).sum::<f64>() / cores.len() as f64
-    };
-    let mem_used = num(&ram["load"]);
+    // Not every core reports a temperature.
+    let temps: Vec<f64> = cores
+        .iter()
+        .filter_map(|c| opt_num(&c["temp"]).filter(|t| *t >= 0.0))
+        .collect();
+    let temp = (!temps.is_empty()).then(|| temps.iter().sum::<f64>() / temps.len() as f64);
+    let cpu_utilization = average_load(cpu);
+    // An empty object when dashdot's RAM widget is turned off.
+    let mem_used = opt_num(&ram["load"]);
+    let mem_total = opt_num(&info["ram"]["size"]);
     let loads: Vec<f64> = storage
         .and_then(Value::as_array)
         .map(|a| a.iter().map(num).collect())
@@ -136,18 +148,20 @@ fn map(
         } else {
             format!("{model} ({brand})")
         },
-        cpu_utilization: average_load(cpu),
+        cpu_utilization,
         mem_used_in_bytes: mem_used,
-        mem_available_in_bytes: num(&info["ram"]["size"]) - mem_used,
-        uptime: num(&os["uptime"]),
-        load_average: Some(LoadAverage {
-            one: history.first().copied().unwrap_or(0.0).round(),
-            five: mean(&history[..history.len().min(4)]).round(),
-            fifteen: mean(&history[..history.len().min(14)]).round(),
+        mem_available_in_bytes: mem_used.zip(mem_total).map(|(used, total)| total - used),
+        mem_total_in_bytes: mem_total,
+        uptime: opt_num(&os["uptime"]),
+        load_average: cpu_utilization.map(|_| LoadAverage {
+            one: average_since(history, 1),
+            five: average_since(history, 5),
+            fifteen: average_since(history, 15),
         }),
-        reboot_required: false,
-        available_pkg_updates: 0,
-        cpu_temp: Some(temp),
+        // Dash. doesn't report updates or whether a reboot is needed.
+        reboot_required: None,
+        available_pkg_updates: None,
+        cpu_temp: temp,
         file_system,
         // Dash. doesn't report S.M.A.R.T. data.
         smart: vec![],
@@ -174,14 +188,19 @@ mod tests {
             &cpu,
             &json!({ "load": 4_000 }),
             Some(&json!([250])),
-            &[15.0, 25.0],
+            &[(secs(0), 15.0), (secs(120), 25.0)],
         )
         .unwrap();
-        assert_eq!(s.cpu_utilization, 15.0);
+        assert_eq!(s.cpu_utilization, Some(15.0));
         assert_eq!(
             (s.mem_used_in_bytes, s.mem_available_in_bytes),
-            (4000.0, 12000.0)
+            (Some(4000.0), Some(12000.0))
         );
+        assert_eq!(s.mem_total_in_bytes, Some(16000.0));
+        assert_eq!(s.uptime, Some(60.0));
+        // Dash. doesn't say, so these are unknown rather than "no".
+        assert_eq!(s.reboot_required, None);
+        assert_eq!(s.available_pkg_updates, None);
         assert_eq!(s.file_system[0].used, "250");
         assert_eq!(s.file_system[0].available, "750");
         assert_eq!(s.file_system[0].percentage, 25.0);
@@ -190,7 +209,52 @@ mod tests {
         assert_eq!(s.version, "Linux 1 (6.0)");
         assert_eq!(s.cpu_temp, Some(45.0));
         let la = s.load_average.unwrap();
-        assert_eq!((la.one, la.five), (15.0, 20.0));
+        assert_eq!(
+            (la.one, la.five, la.fifteen),
+            (Some(15.0), Some(20.0), Some(20.0))
+        );
+    }
+
+    fn secs(n: u64) -> Duration {
+        Duration::from_secs(n)
+    }
+
+    #[test]
+    fn averages_load_over_minutes_of_samples() {
+        let history = [(secs(10), 10.0), (secs(200), 30.0), (secs(600), 50.0)];
+        assert_eq!(average_since(&history, 1), Some(10.0));
+        assert_eq!(average_since(&history, 5), Some(20.0));
+        assert_eq!(average_since(&history, 15), Some(30.0));
+        // No sample in the last minute: that average is unknown, not 0.
+        assert_eq!(average_since(&history[1..], 1), None);
+        assert_eq!(average_since(&[], 15), None);
+    }
+
+    #[test]
+    fn missing_readings_are_unavailable() {
+        let info = json!({
+            "os": { "distro": "D", "kernel": "k", "release": "r" },
+            "cpu": { "brand": "AMD", "model": "X" },
+            "ram": { "size": 10 }
+        });
+        // CPU and RAM widgets turned off in dashdot, and a core without a temperature.
+        let s = map(&info, &json!([]), &json!({}), None, &[(secs(0), 5.0)]).unwrap();
+        assert_eq!(s.cpu_utilization, None);
+        assert_eq!(s.cpu_temp, None);
+        assert!(s.load_average.is_none());
+        assert_eq!(
+            (s.mem_used_in_bytes, s.mem_available_in_bytes),
+            (None, None)
+        );
+        assert_eq!(s.mem_total_in_bytes, Some(10.0));
+        assert_eq!(s.uptime, None);
+        let cpu = json!([{ "load": 10, "temp": null }, { "load": 30, "temp": 50 }]);
+        let s = map(&info, &cpu, &json!({ "load": 0 }), None, &[]).unwrap();
+        assert_eq!(s.cpu_temp, Some(50.0));
+        assert_eq!(s.cpu_utilization, Some(20.0));
+        assert_eq!(s.mem_used_in_bytes, Some(0.0));
+        let la = s.load_average.unwrap();
+        assert_eq!((la.one, la.five, la.fifteen), (None, None, None));
     }
 
     #[test]
@@ -205,6 +269,6 @@ mod tests {
         assert_eq!(s.cpu_model_name, "Unknown Model (AMD)");
         assert_eq!(s.file_system.len(), 1);
         assert_eq!(s.file_system[0].device_name, "Storage 2: (sdb)");
-        assert_eq!(s.cpu_utilization, 0.0);
+        assert_eq!(s.cpu_utilization, None);
     }
 }

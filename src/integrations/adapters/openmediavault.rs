@@ -13,7 +13,7 @@ use std::sync::{LazyLock, Mutex};
 use reqwest::{RequestBuilder, Response, StatusCode};
 use serde_json::{Value, json};
 
-use super::util::{num, text};
+use super::util::{num, opt_num, text};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
@@ -229,7 +229,7 @@ fn map_system(
                     Value::String(t) => t.trim().parse().ok(),
                     _ => None,
                 },
-                healthy: status == "GOOD",
+                healthy: Some(status == "GOOD"),
                 overall_status: status,
             }
         })
@@ -241,17 +241,20 @@ fn map_system(
             .as_str()
             .unwrap_or("Unknown CPU")
             .to_string(),
-        cpu_utilization: num(&s["cpuUtilization"]),
-        mem_used_in_bytes: num(&s["memUsed"]),
-        mem_available_in_bytes: num(&s["memAvailable"]),
-        uptime: num(&s["uptime"]),
-        load_average: Some(LoadAverage {
-            one: num(&load["1min"]),
-            five: num(&load["5min"]),
-            fifteen: num(&load["15min"]),
+        cpu_utilization: opt_num(&s["cpuUtilization"]),
+        mem_used_in_bytes: opt_num(&s["memUsed"]),
+        mem_available_in_bytes: opt_num(&s["memAvailable"]),
+        mem_total_in_bytes: None,
+        uptime: opt_num(&s["uptime"]),
+        load_average: load.is_object().then(|| LoadAverage {
+            one: opt_num(&load["1min"]),
+            five: opt_num(&load["5min"]),
+            fifteen: opt_num(&load["15min"]),
         }),
-        reboot_required: s["rebootRequired"].as_bool().unwrap_or(false),
-        available_pkg_updates: num(&s["availablePkgUpdates"]) as u64,
+        reboot_required: s["rebootRequired"].as_bool(),
+        available_pkg_updates: opt_num(&s["availablePkgUpdates"])
+            .filter(|n| *n >= 0.0)
+            .map(|n| n as u64),
         cpu_temp: temp["response"]["cputemp"].as_f64(),
         file_system,
         smart,
@@ -434,16 +437,16 @@ mod tests {
         let temp = json!({ "response": { "cputemp": 41.0 } });
         let h = map_system(&system, &fs, &smart, &temp).unwrap();
         assert_eq!(h.cpu_model_name, "Unknown CPU");
-        assert_eq!(h.mem_used_in_bytes, 1073741824.0);
-        assert_eq!(h.load_average.unwrap().fifteen, 0.3);
-        assert!(h.reboot_required);
-        assert_eq!(h.available_pkg_updates, 3);
+        assert_eq!(h.mem_used_in_bytes, Some(1073741824.0));
+        assert_eq!(h.load_average.unwrap().fifteen, Some(0.3));
+        assert_eq!(h.reboot_required, Some(true));
+        assert_eq!(h.available_pkg_updates, Some(3));
         assert_eq!(h.cpu_temp, Some(41.0));
         assert_eq!(h.file_system[0].available, "53687091200");
         assert_eq!(h.smart[0].temperature, Some(34.0));
-        assert!(h.smart[0].healthy);
+        assert_eq!(h.smart[0].healthy, Some(true));
         assert_eq!(h.smart[1].temperature, None);
-        assert!(!h.smart[1].healthy);
+        assert_eq!(h.smart[1].healthy, Some(false));
         // Without the cputemp plugin there's no temperature.
         assert_eq!(
             map_system(&system, &fs, &smart, &Value::Null)
@@ -452,5 +455,16 @@ mod tests {
             None
         );
         assert!(map_system(&json!({}), &fs, &smart, &temp).is_err());
+        // Readings OpenMediaVault leaves out are unavailable, not 0.
+        let bare = json!({ "response": { "version": "7.4.2-1" } });
+        let h = map_system(&bare, &fs, &smart, &temp).unwrap();
+        assert_eq!(h.cpu_utilization, None);
+        assert_eq!(
+            (h.mem_used_in_bytes, h.mem_available_in_bytes),
+            (None, None)
+        );
+        assert_eq!(h.uptime, None);
+        assert!(h.load_average.is_none());
+        assert_eq!((h.reboot_required, h.available_pkg_updates), (None, None));
     }
 }

@@ -32,14 +32,19 @@ Hearth.widget("systemResources", {
       const rows = [];
       const cores = d.cpuCores || [];
       // As upstream: asking for cores where none are reported falls back to the overall CPU.
+      // Readings an integration didn't send are null: shown as a dash, with no meter.
       if (show.has("cpu") || (show.has("cpuCores") && !cores.length)) {
-        rows.push(row("cpu", "CPU", `${Math.round(d.cpu)}%${d.cpuTemp ? ` · ${Math.round(d.cpuTemp)}°` : ""}`, d.cpu, d.cpuName));
+        const cpu = d.cpu === null || d.cpu === undefined ? null : d.cpu;
+        rows.push(row("cpu", "CPU", `${cpu === null ? "–" : `${Math.round(cpu)}%`}${d.cpuTemp ? ` · ${Math.round(d.cpuTemp)}°` : ""}`, cpu, d.cpuName));
       }
       if (show.has("cpuCores") && cores.length) {
         rows.push(group("cpu", "CPU cores", cores.map((c, i) =>
           h("div.res-core", { title: `Core ${i + 1}: ${Math.round(c)}%` }, h("small", `${i + 1}`), meter(c, hot(c))))));
       }
-      if (show.has("memory") && d.memTotal) rows.push(row("server", "Memory", `${bytes(d.memUsed)} / ${bytes(d.memTotal)}`, (d.memUsed / d.memTotal) * 100));
+      if (show.has("memory")) {
+        rows.push(d.memTotal ? row("server", "Memory", `${bytes(d.memUsed)} / ${bytes(d.memTotal)}`, (d.memUsed / d.memTotal) * 100)
+          : row("server", "Memory", "–", null));
+      }
       if (show.has("gpu") && d.gpu && d.gpu.length) {
         const avg = d.gpu.reduce((a, g) => a + g.processorUtilization, 0) / d.gpu.length;
         rows.push(row("stats", "GPU", `${Math.round(avg)}%`, avg));
@@ -52,7 +57,7 @@ Hearth.widget("systemResources", {
           return h("div.res-row", { title: k.name }, h("span.res-label", h("span.res-name", k.name)), h("span.res-value", diskValue(k)), meter(pct, hot(pct)));
         })));
       }
-      if (show.has("load") && d.load) rows.push(row("stats", "Load", d.load.map((l) => Number(l).toFixed(2)).join("  "), null));
+      if (show.has("load") && d.load) rows.push(row("stats", "Load", d.load.map((l) => (l === null ? "–" : Number(l).toFixed(2))).join("  "), null));
       const name = r.integration ? r.integration.name : d.host;
       const foot = [name, d.uptime ? `up ${duration(d.uptime * 1000)}` : null].filter(Boolean).join(", ");
       return h("section.res-panel",

@@ -366,13 +366,14 @@ async fn system_info(c: Ctx) -> R<SystemHealthMonitoring> {
 struct Pool {
     name: String,
     status: String,
-    healthy: bool,
-    used: f64,
-    available: f64,
+    healthy: Option<bool>,
+    /// Used and available space; None for offline or exported pools, which have no sizes.
+    space: Option<(f64, f64)>,
 }
 
-/// Active pools, with the usable space of each root dataset when TrueNAS reports it (it
-/// accounts for parity and limits, like `zfs list`), else the physical pool space.
+/// Every pool, with the usable space of each active root dataset when TrueNAS reports it
+/// (it accounts for parity and limits, like `zfs list`), else the physical pool space.
+/// Offline pools still give a health verdict.
 async fn pools(c: &Ctx) -> R<Vec<Pool>> {
     let v = request(
         c,
@@ -380,11 +381,15 @@ async fn pools(c: &Ctx) -> R<Vec<Pool>> {
         json!([[], { "extra": { "is_upgraded": true } }]),
     )
     .await?;
-    let active = active_pools(&v)?;
-    if active.is_empty() {
-        return Ok(Vec::new());
+    let all = all_pools(&v)?;
+    let names: Vec<&str> = all
+        .iter()
+        .filter(|p| p.space.is_some())
+        .map(|p| p.name.as_str())
+        .collect();
+    if names.is_empty() {
+        return Ok(all);
     }
-    let names: Vec<&str> = active.iter().map(|p| p.name.as_str()).collect();
     let datasets = request(
         c,
         "pool.dataset.query",
@@ -392,24 +397,24 @@ async fn pools(c: &Ctx) -> R<Vec<Pool>> {
     )
     .await
     .unwrap_or(Value::Null);
-    Ok(with_usable_space(active, &datasets))
+    Ok(with_usable_space(all, &datasets))
 }
 
-fn active_pools(v: &Value) -> R<Vec<Pool>> {
+fn all_pools(v: &Value) -> R<Vec<Pool>> {
     Ok(v.as_array()
         .ok_or_else(|| Error::Parse("pools".into()))?
         .iter()
-        // Offline or exported pools have no sizes.
-        .filter_map(|p| {
-            let (allocated, free) = (p["allocated"].as_f64()?, p["free"].as_f64()?);
-            p["size"].as_f64()?;
-            Some(Pool {
+        .map(|p| {
+            // Offline or exported pools have no sizes.
+            let space = p["size"]
+                .as_f64()
+                .and(p["allocated"].as_f64().zip(p["free"].as_f64()));
+            Pool {
                 name: text(&p["name"]),
                 status: text(&p["status"]),
-                healthy: p["healthy"].as_bool().unwrap_or(false),
-                used: allocated,
-                available: free,
-            })
+                healthy: p["healthy"].as_bool(),
+                space,
+            }
         })
         .collect())
 }
@@ -432,16 +437,20 @@ fn with_usable_space(pools: Vec<Pool>, datasets: &Value) -> Vec<Pool> {
     pools
         .into_iter()
         .map(|mut p| {
-            if let Some((used, available)) = space.get(p.name.as_str()) {
-                (p.used, p.available) = (*used, *available);
+            if p.space.is_some()
+                && let Some(usable) = space.get(p.name.as_str())
+            {
+                p.space = Some(*usable);
             }
             p
         })
         .collect()
 }
 
-/// The latest sample of a reporting graph, by column (without `time`).
+/// The latest sample of a reporting graph, by column (without `time`). The CPU temperature
+/// graph is optional: without it, or for a column without a value, there's no reading.
 fn latest(reporting: &Value, identifier: &str) -> R<HashMap<String, f64>> {
+    let optional = identifier == "cputemp";
     let missing = || {
         Error::Parse(format!(
             "TrueNAS returned no \"{identifier}\" reporting data"
@@ -449,14 +458,21 @@ fn latest(reporting: &Value, identifier: &str) -> R<HashMap<String, f64>> {
     };
     let item = reporting
         .as_array()
-        .and_then(|a| a.iter().find(|r| r["identifier"] == identifier))
-        .ok_or_else(missing)?;
-    let row = item["data"]
-        .as_array()
-        .and_then(|d| d.last())
-        .and_then(Value::as_array)
-        .filter(|r| !r.is_empty())
-        .ok_or_else(missing)?;
+        .and_then(|a| a.iter().find(|r| r["identifier"] == identifier));
+    let row = item.and_then(|item| {
+        item["data"]
+            .as_array()
+            .and_then(|d| d.last())
+            .and_then(Value::as_array)
+            .filter(|r| !r.is_empty())
+    });
+    let (Some(item), Some(row)) = (item, row) else {
+        return if optional {
+            Ok(HashMap::new())
+        } else {
+            Err(missing())
+        };
+    };
     let legend: Vec<&str> = item["legend"]
         .as_array()
         .into_iter()
@@ -468,17 +484,21 @@ fn latest(reporting: &Value, identifier: &str) -> R<HashMap<String, f64>> {
         if *col == "time" {
             continue;
         }
-        let v = row
-            .get(i)
-            .and_then(Value::as_f64)
-            .ok_or_else(|| Error::Parse(format!("no \"{identifier}.{col}\" reporting value")))?;
+        let Some(v) = row.get(i).and_then(Value::as_f64) else {
+            if optional {
+                continue;
+            }
+            return Err(Error::Parse(format!(
+                "no \"{identifier}.{col}\" reporting value"
+            )));
+        };
         if out.insert(col.to_string(), v).is_some() {
             return Err(Error::Parse(format!(
                 "duplicate \"{identifier}\" reporting columns"
             )));
         }
     }
-    if out.is_empty() {
+    if out.is_empty() && !optional {
         return Err(missing());
     }
     Ok(out)
@@ -526,28 +546,31 @@ fn map_system(
     Ok(SystemHealthMonitoring {
         version: text(&info["version"]),
         cpu_model_name: text(&info["model"]),
-        cpu_utilization: cpu_util.clamp(0.0, 100.0),
-        mem_used_in_bytes: mem_used,
-        mem_available_in_bytes: physmem - mem_used,
-        uptime: info["uptime_seconds"].as_f64().unwrap_or(0.0),
+        cpu_utilization: Some(cpu_util.clamp(0.0, 100.0)),
+        mem_used_in_bytes: Some(mem_used),
+        mem_available_in_bytes: Some(physmem - mem_used),
+        mem_total_in_bytes: None,
+        uptime: info["uptime_seconds"].as_f64(),
         load_average: None,
-        reboot_required: false,
-        available_pkg_updates: 0,
+        // TrueNAS isn't asked about updates or pending reboots.
+        reboot_required: None,
+        available_pkg_updates: None,
         cpu_temp: temps.values().copied().reduce(f64::max),
         file_system: pools
             .iter()
-            .map(|p| {
-                let total = p.used + p.available;
-                FileSystem {
+            .filter_map(|p| {
+                let (used, available) = p.space?;
+                let total = used + available;
+                Some(FileSystem {
                     device_name: p.name.clone(),
-                    used: format!("{}", p.used),
-                    available: format!("{}", p.available),
+                    used: format!("{used}"),
+                    available: format!("{available}"),
                     percentage: if total > 0.0 {
-                        p.used / total * 100.0
+                        used / total * 100.0
                     } else {
                         0.0
                     },
-                }
+                })
             })
             .collect(),
         smart: pools
@@ -603,12 +626,13 @@ mod tests {
 
     #[test]
     fn maps_like_homarrs_spec() {
-        let pools = active_pools(&json!([
+        let pools = all_pools(&json!([
             { "name": "tank", "status": "ONLINE", "healthy": true, "free": 500, "size": 1000, "allocated": 500 },
             { "name": "offline", "status": "OFFLINE", "healthy": false, "free": null, "size": null, "allocated": null }
         ]))
         .unwrap();
-        assert_eq!(pools.len(), 1);
+        assert_eq!(pools.len(), 2);
+        assert_eq!(pools[1].space, None);
         let pools = with_usable_space(
             pools,
             &json!([{ "id": "tank", "used": { "parsed": 200 }, "available": { "parsed": 300 } }]),
@@ -621,26 +645,35 @@ mod tests {
         let h = map_system(&info(), &r, &pools, &netdata).unwrap();
         assert_eq!(h.version, "TrueNAS-SCALE-24.10");
         assert_eq!(h.cpu_model_name, "Intel Xeon");
-        assert_eq!(h.cpu_utilization, 12.0);
+        assert_eq!(h.cpu_utilization, Some(12.0));
         assert_eq!(h.cpu_temp, Some(51.0));
-        assert_eq!(h.mem_used_in_bytes, 10_000_000_000.0);
-        assert_eq!(h.mem_available_in_bytes, 6_000_000_000.0);
-        assert_eq!(h.uptime, 3600.0);
+        assert_eq!(h.mem_used_in_bytes, Some(10_000_000_000.0));
+        assert_eq!(h.mem_available_in_bytes, Some(6_000_000_000.0));
+        assert_eq!(h.uptime, Some(3600.0));
+        assert_eq!(h.reboot_required, None);
+        assert_eq!(h.available_pkg_updates, None);
+        assert!(h.load_average.is_none());
         assert_eq!(h.file_system[0].used, "200");
         assert_eq!(h.file_system[0].available, "300");
         assert_eq!(h.file_system[0].percentage, 40.0);
-        assert!(h.smart[0].healthy);
+        assert_eq!(h.smart[0].healthy, Some(true));
         assert_eq!(h.smart[0].overall_status, "ONLINE");
+        // The offline pool has no capacity to show but still reports its health.
+        assert_eq!(h.file_system.len(), 1);
+        assert_eq!(
+            (h.smart[1].device_name.as_str(), h.smart[1].healthy),
+            ("offline", Some(false))
+        );
         assert_eq!(network(&netdata, "sent") * NETWORK_MULTIPLIER, 25_000.0);
     }
 
     #[test]
     fn physical_space_fallback_and_other_formats() {
         let pools = with_usable_space(
-            active_pools(&json!([{ "name": "tank", "status": "ONLINE", "healthy": true, "free": 500, "size": 1000, "allocated": 500 }])).unwrap(),
+            all_pools(&json!([{ "name": "tank", "status": "ONLINE", "healthy": true, "free": 500, "size": 1000, "allocated": 500 }])).unwrap(),
             &Value::Null,
         );
-        assert_eq!((pools[0].used, pools[0].available), (500.0, 500.0));
+        assert_eq!(pools[0].space, Some((500.0, 500.0)));
         // Per-mode CPU columns are summed without idle and iowait; older memory graphs are in MiB.
         let r = reporting(
             json!([
@@ -653,8 +686,8 @@ mod tests {
             ]),
         );
         let h = map_system(&info(), &r, &pools, &json!([])).unwrap();
-        assert_eq!(h.cpu_utilization, 15.0);
-        assert_eq!(h.mem_used_in_bytes, 1024.0 * MEBIBYTE);
+        assert_eq!(h.cpu_utilization, Some(15.0));
+        assert_eq!(h.mem_used_in_bytes, Some(1024.0 * MEBIBYTE));
         let bad = reporting(
             json!([["time", "cpu"], []]),
             json!([["time", "available"], [[1, 1]]]),
@@ -665,6 +698,38 @@ mod tests {
             json!([["time", "available"], [[1, -1]]]),
         );
         assert!(map_system(&info(), &neg, &pools, &json!([])).is_err());
+    }
+
+    #[test]
+    fn missing_temperature_readings_are_no_temperature() {
+        let pools = [];
+        let mut r = reporting(
+            json!([["time", "cpu"], [[1, 1]]]),
+            json!([["time", "available"], [[1, 1]]]),
+        );
+        // A sensor without a value is skipped.
+        r[2]["data"] = json!([[1000, null, 47]]);
+        let h = map_system(&info(), &r, &pools, &json!([])).unwrap();
+        assert_eq!(h.cpu_temp, Some(47.0));
+        // No temperature graph at all.
+        r[2]["data"] = json!([]);
+        let h = map_system(&info(), &r, &pools, &json!([])).unwrap();
+        assert_eq!(h.cpu_temp, None);
+        r.as_array_mut().unwrap().pop();
+        assert_eq!(
+            map_system(&info(), &r, &pools, &json!([]))
+                .unwrap()
+                .cpu_temp,
+            None
+        );
+        // A CPU reading without a value still fails.
+        let mut bad = r.clone();
+        bad[0]["data"] = json!([[1, null]]);
+        assert!(map_system(&info(), &bad, &pools, &json!([])).is_err());
+        // No uptime: unavailable.
+        let mut i = info();
+        i["uptime_seconds"] = Value::Null;
+        assert_eq!(map_system(&i, &r, &pools, &json!([])).unwrap().uptime, None);
     }
 
     #[test]

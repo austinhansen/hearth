@@ -169,9 +169,12 @@ fn normalize_v5(all: Value) -> Value {
             m.insert(key.into(), unwrap_data(v));
         }
     }
-    // Hearth's health type has no "unknown uptime" yet, so a missing reading counts as zero.
+    // No uptime reading yet stays unknown.
     let secs = m.get("uptime").and_then(|u| u["seconds"].as_f64());
-    m.insert("uptime".into(), json!(format_uptime(secs.unwrap_or(0.0))));
+    m.insert(
+        "uptime".into(),
+        secs.map_or(Value::Null, |s| json!(format_uptime(s))),
+    );
     Value::Object(m)
 }
 
@@ -225,15 +228,28 @@ fn parse_uptime(s: &str) -> Option<f64> {
     Some(days * 86400.0 + h * 3600.0 + m * 60.0 + sec)
 }
 
+/// Glances leaves out plugins that are turned off, so CPU, memory and uptime may each be
+/// missing; those readings are unavailable. A reply with none of them isn't Glances.
 fn map(all: &Value, version: String) -> R<SystemHealthMonitoring> {
+    let cpu = all["cpu"]["total"]
+        .as_f64()
+        .filter(|p| (0.0..=100.0).contains(p));
     let mem = &all["mem"];
-    if !all["cpu"]["total"].is_number() || !mem.is_object() {
-        return Err(Error::Parse("no CPU or memory stats".into()));
+    let memory = mem["total"]
+        .as_f64()
+        .zip(mem["used"].as_f64())
+        .filter(|(total, used)| *total >= 0.0 && *used >= 0.0);
+    let uptime = match &all["uptime"] {
+        Value::Null => None,
+        v => Some(
+            v.as_str()
+                .and_then(parse_uptime)
+                .ok_or_else(|| Error::Parse("unreadable uptime".into()))?,
+        ),
+    };
+    if cpu.is_none() && memory.is_none() && uptime.is_none() {
+        return Err(Error::Parse("no CPU, memory or uptime stats".into()));
     }
-    let uptime = all["uptime"]
-        .as_str()
-        .and_then(parse_uptime)
-        .ok_or_else(|| Error::Parse("unreadable uptime".into()))?;
     let file_system = all["fs"]
         .as_array()
         .into_iter()
@@ -251,13 +267,14 @@ fn map(all: &Value, version: String) -> R<SystemHealthMonitoring> {
             .as_str()
             .unwrap_or("Unknown")
             .to_string(),
-        cpu_utilization: num(&all["cpu"]["total"]),
-        mem_used_in_bytes: num(&mem["used"]),
-        mem_available_in_bytes: num(&mem["total"]) - num(&mem["used"]),
+        cpu_utilization: cpu,
+        mem_used_in_bytes: memory.map(|(_, used)| used),
+        mem_available_in_bytes: memory.map(|(total, used)| total - used),
+        mem_total_in_bytes: None,
         uptime,
         load_average: None,
-        reboot_required: false,
-        available_pkg_updates: 0,
+        reboot_required: None,
+        available_pkg_updates: None,
         cpu_temp: None,
         file_system,
         smart: vec![],
@@ -324,7 +341,7 @@ fn smart_device(d: &Value) -> Option<SmartDisk> {
         device_name: format!("/dev/{}", name.split(' ').next().unwrap_or(name)),
         temperature,
         overall_status: if healthy { "PASSED" } else { "FAILED" }.into(),
-        healthy,
+        healthy: Some(healthy),
     })
 }
 
@@ -359,10 +376,41 @@ mod tests {
         assert_eq!(s.cpu_model_name, "Intel N100");
         assert_eq!(
             (s.mem_used_in_bytes, s.mem_available_in_bytes),
-            (400.0, 600.0)
+            (Some(400.0), Some(600.0))
         );
-        assert_eq!(s.uptime, 2.0 * 86400.0 + 3600.0);
+        assert_eq!(s.uptime, Some(2.0 * 86400.0 + 3600.0));
         assert_eq!(s.file_system[0].available, "70");
+        assert_eq!((s.reboot_required, s.available_pkg_updates), (None, None));
+    }
+
+    #[test]
+    fn keeps_partial_stats() {
+        // The memory plugin turned off: CPU and uptime still come through.
+        let s = map(
+            &json!({ "cpu": { "total": 5 }, "uptime": "0:01:00" }),
+            "4.3.0".into(),
+        )
+        .unwrap();
+        assert_eq!(s.cpu_utilization, Some(5.0));
+        assert_eq!(
+            (s.mem_used_in_bytes, s.mem_available_in_bytes),
+            (None, None)
+        );
+        let s = map(
+            &json!({ "mem": { "total": 10, "used": 4 }, "uptime": "0:00:01" }),
+            "4.3.0".into(),
+        )
+        .unwrap();
+        assert_eq!(s.cpu_utilization, None);
+        assert_eq!(s.mem_available_in_bytes, Some(6.0));
+        assert!(map(&json!({}), "4.3.0".into()).is_err());
+        assert!(
+            map(
+                &json!({ "cpu": { "total": 5 }, "uptime": "soon" }),
+                "4.3.0".into()
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -390,11 +438,11 @@ mod tests {
         let d = smart_device(&ata).unwrap();
         assert_eq!(d.device_name, "/dev/sda");
         assert_eq!(d.temperature, Some(35.0));
-        assert!(d.healthy);
+        assert_eq!(d.healthy, Some(true));
 
         let nvme = json!({ "DeviceName": "nvme0 WD", "a": { "key": "criticalWarning", "value": 4 }, "b": { "key": "_temperature", "value": 48 } });
         let d = smart_device(&nvme).unwrap();
-        assert!(!d.healthy);
+        assert_eq!(d.healthy, Some(false));
         assert_eq!(d.overall_status, "FAILED");
         assert_eq!(d.temperature, Some(48.0));
 
@@ -416,8 +464,8 @@ mod tests {
         let s = map(&normalize_v5(all), "5.0.0".into()).unwrap();
         assert_eq!(s.version, "5.0.0");
         assert_eq!(s.cpu_model_name, "Unknown");
-        assert_eq!(s.cpu_utilization, 12.5);
-        assert_eq!(s.uptime, 176_461.0);
+        assert_eq!(s.cpu_utilization, Some(12.5));
+        assert_eq!(s.uptime, Some(176_461.0));
         assert_eq!(s.file_system.len(), 1);
         assert_eq!(s.file_system[0].device_name, "/dev/sda1");
         assert_eq!(s.file_system[0].percentage, 30.0);
@@ -429,7 +477,7 @@ mod tests {
             "5.0.0".into(),
         )
         .unwrap();
-        assert_eq!(s.uptime, 0.0);
+        assert_eq!(s.uptime, None);
         assert!(s.file_system.is_empty());
     }
 
@@ -458,7 +506,7 @@ mod tests {
         let d = smart_device(&smart[0]).unwrap();
         assert_eq!(d.device_name, "/dev/sda");
         assert_eq!(d.temperature, Some(36.0));
-        assert!(d.healthy);
+        assert_eq!(d.healthy, Some(true));
         assert_eq!(smart_v5(json!({ "data": null })), Value::Null);
     }
 
