@@ -38,7 +38,8 @@
 .bz-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .bz-table th { position: sticky; top: 0; padding: 4px 6px; text-align: left; font-weight: 600; color: var(--ink-2);
   white-space: nowrap; background: var(--well); backdrop-filter: blur(8px); }
-.bz-table th.sortable { cursor: pointer; }
+/* app.css styles .sortable lists as a grid; these are table headers. */
+.bz-table th.sortable { display: table-cell; cursor: pointer; }
 .bz-table td { padding: 4px 6px; border-top: 1px solid var(--edge); white-space: nowrap; }
 .bz-table tr.clickable { cursor: pointer; }
 .bz-table tr.clickable:hover td { background: rgb(255 255 255 / 0.05); }

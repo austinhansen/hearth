@@ -200,7 +200,7 @@ pub(crate) fn without_dev(name: &str) -> &str {
     name.strip_prefix("/dev/").unwrap_or(name)
 }
 
-fn same_device(a: &str, b: &str) -> bool {
+pub(crate) fn same_device(a: &str, b: &str) -> bool {
     a == b || without_dev(base_device(a)) == without_dev(base_device(b))
 }
 
@@ -233,7 +233,7 @@ pub(crate) fn names_match(a: &str, b: &str) -> bool {
 }
 
 /// A visible-volume entry is a device name, optionally scoped to one integration as `<id>:<name>`.
-fn visible_matches(entry: &str, integration_id: &str, device: &str) -> bool {
+pub(crate) fn visible_matches(entry: &str, integration_id: &str, device: &str) -> bool {
     match entry.split_once(':') {
         Some((id, name)) => id == integration_id && names_match(name, device),
         None => names_match(entry, device),

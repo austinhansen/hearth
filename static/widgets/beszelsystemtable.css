@@ -1,0 +1,8 @@
+/* System info (table): the rest of the table's look is in beszelsystemstats.css. */
+.bz-table .si-name { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bz-table .si-source { color: var(--ink-3); font-size: 11.5px; font-weight: 400; }
+.bz-table .si-na { color: var(--ink-3); }
+.bz-table tr.si-dim td { color: var(--ink-2); }
+.bz-table .si-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+.bz-table .si-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.bz-table th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

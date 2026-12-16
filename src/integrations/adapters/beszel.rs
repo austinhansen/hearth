@@ -260,10 +260,29 @@ pub fn system_row(system: &Value, details: Option<&Value>) -> Value {
         _ => Value::Null,
     };
     let first_num = |vals: &[&Value]| vals.iter().find(|v| v.is_number()).map(|v| num(v));
+    // `c` is the core count and `t` the thread count (`ct` is the connection type).
+    let cores = cpu_count(&[&d["cores"], &info["c"]]);
+    let threads = cpu_count(&[&info["t"], &d["threads"]]);
+    let status = text(&system["status"]);
+    let positive = |v: &Value| v.as_f64().is_some_and(|n| n > 0.0);
+    // Paused and pending systems carry a summary of zeros, not a measurement.
+    let has_sample = status == "up"
+        || ["u", "cpu", "mp", "dp", "bb", "b"]
+            .iter()
+            .any(|k| positive(&info[*k]))
+        || info["la"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(positive))
+        || !info["g"].is_null()
+        || !info["dt"].is_null()
+        || !info["bat"].is_null()
+        || info["sv"].get(0).is_some_and(|v| !v.is_null())
+        || info["efs"].as_object().is_some_and(|m| !m.is_empty());
     json!({
         "id": text(&system["id"]),
         "name": name,
-        "status": text(&system["status"]),
+        "status": status,
+        "statusUpdatedAt": opt_text(&system["updated"]),
         "cpu": num(&info["cpu"]),
         "memory": num(&info["mp"]),
         "disk": num(&info["dp"]),
@@ -278,10 +297,28 @@ pub fn system_row(system: &Value, details: Option<&Value>) -> Value {
         "agentVersion": text(&info["v"]),
         "hostname": opt_text(&d["hostname"]).or_else(|| opt_text(&info["h"])).unwrap_or_else(|| name.clone()),
         "cpuModel": opt_text(&d["cpu"]).or_else(|| opt_text(&info["m"])).unwrap_or_else(|| "Unknown".into()),
-        "cores": first_num(&[&d["cores"], &info["ct"], &info["c"]]).unwrap_or(1.0),
+        "cores": cores.or(threads).unwrap_or(1.0),
+        "threads": threads,
         "memoryTotal": first_num(&[&d["memory"]]).unwrap_or(0.0),
         "osName": text(&d["os_name"]),
+        // Which of the zeros above are measurements, for older summaries that use zero for
+        // "not reported".
+        "reportedMetrics": {
+            "sample": has_sample,
+            "cores": cores.is_some(),
+            "gpu": !info["g"].is_null(),
+            "netBytes": !info["bb"].is_null() || !info["b"].is_null(),
+            "services": info["sv"].get(0).is_some_and(|v| !v.is_null()),
+        },
     })
+}
+
+/// The first of `vals` that is a whole, positive CPU count.
+fn cpu_count(vals: &[&Value]) -> Option<f64> {
+    const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+    vals.iter()
+        .filter_map(|v| v.as_f64())
+        .find(|n| *n > 0.0 && n.fract() == 0.0 && *n <= MAX_SAFE)
 }
 
 /// Alert history entries as notifications: newest first, at most 50, one per alert id.
@@ -547,6 +584,57 @@ mod tests {
         assert_eq!(row["osName"], "Debian 12");
         assert_eq!(row["temp"], Value::Null);
         assert_eq!(row["loadAvg"], Value::Null);
+    }
+
+    #[test]
+    fn reads_threads_and_reported_metrics() {
+        // `t` is the thread count and `ct` the connection type, never a CPU count.
+        let row = system_row(
+            &json!({ "id": "a", "name": "a", "status": "up", "updated": "2026-01-02 03:04:05.000Z",
+                     "info": { "c": 4, "t": 8, "ct": 2, "cpu": 0 } }),
+            None,
+        );
+        assert_eq!(row["cores"], json!(4.0));
+        assert_eq!(row["threads"], json!(8.0));
+        assert_eq!(row["statusUpdatedAt"], "2026-01-02 03:04:05.000Z");
+        assert_eq!(
+            row["reportedMetrics"],
+            json!({ "sample": true, "cores": true, "gpu": false, "netBytes": false, "services": false })
+        );
+        // Without a core count the thread count stands in, and details win over the summary.
+        let row = system_row(
+            &json!({ "id": "a", "name": "a", "status": "up", "info": { "t": 6, "ct": 3 } }),
+            None,
+        );
+        assert_eq!(
+            (
+                row["cores"].clone(),
+                row["reportedMetrics"]["cores"].clone()
+            ),
+            (json!(6.0), json!(false))
+        );
+        let row = system_row(
+            &json!({ "id": "a", "name": "a", "status": "up", "info": { "c": 0, "t": 2.5 } }),
+            Some(&json!({ "cores": 12, "threads": 24 })),
+        );
+        assert_eq!(
+            (row["cores"].clone(), row["threads"].clone()),
+            (json!(12.0), json!(24.0))
+        );
+        // A paused system's summary of zeros is not a sample.
+        let paused = |info: Value| {
+            system_row(
+                &json!({ "id": "p", "name": "p", "status": "paused", "info": info }),
+                None,
+            )["reportedMetrics"]["sample"]
+                .clone()
+        };
+        assert_eq!(
+            paused(json!({ "cpu": 0, "mp": 0, "la": [0, 0, 0], "u": 0 })),
+            json!(false)
+        );
+        assert_eq!(paused(json!({ "cpu": 0, "u": 30 })), json!(true));
+        assert_eq!(paused(json!({ "sv": [0, 1] })), json!(true));
     }
 
     #[test]

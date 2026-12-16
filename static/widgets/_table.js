@@ -12,12 +12,16 @@
 //   const shown = layout.arrange(columns);  // columns: [{ key, width }], width a default in px
 //   const table = h("table", h("thead", h("tr", shown.map((c) => h("th", { data: { col: c.key } }, …)))), …);
 //   layout.attach(table, shown);            // widths, and the handles when they're allowed
+//   layout.settingsButton(shown);            // optional: arrange by keyboard (columns need a label)
 "use strict";
 
 Hearth.tableLayout = (() => {
   const MIN = 40;
   const MAX = 4000;
   const FALLBACK = 60;
+  // The keyboard steps and the widest a column gets by them (dragging goes further).
+  const STEP = 20;
+  const KEY_MAX = 600;
 
   function parseOrder(value, allowed) {
     try {
@@ -88,7 +92,7 @@ Hearth.tableLayout = (() => {
         th.draggable = true;
         th.title = th.title || "Drag to move this column";
         th.addEventListener("dragstart", (e) => {
-          if (e.target.closest(".tl-handle")) { e.preventDefault(); return; }
+          if (e.target.closest(".tl-handle, .tl-settings")) { e.preventDefault(); return; }
           dragged = th.dataset.col;
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", dragged);
@@ -166,6 +170,77 @@ Hearth.tableLayout = (() => {
       });
     }
 
-    return { arrange, attach, order, widths, live };
+    /** A button that opens the visible columns as a list to arrange with buttons, so people
+     *  who can't drag (keyboard, screen reader, touch) can move and resize them too. `columns`
+     *  are the visible ones in order, each with a `label`. Null when the layout can't change. */
+    function settingsButton(columns) {
+      if (!live) return null;
+      return Hearth.h("button.icon-button.tiny.tl-settings", {
+        type: "button",
+        title: "Column settings",
+        "aria-label": "Column settings",
+        "aria-haspopup": "dialog",
+        onclick: (e) => { e.stopPropagation(); openSettings(columns); },
+      }, Hearth.icon("settings"));
+    }
+
+    function openSettings(columns) {
+      const { h, icon } = Hearth;
+      const keys = columns.map((c) => c.key);
+      const label = Object.fromEntries(columns.map((c) => [c.key, c.label || c.key]));
+      const kept = { ...widths };
+      const px = Object.fromEntries(columns.map((c) => [c.key, widths[c.key] ?? c.width ?? FALLBACK]));
+      const announce = h("p.sr", { "aria-live": "polite" });
+      const list = h("ol.tl-columns");
+      const say = (text) => { announce.textContent = text; };
+      // aria-disabled, not disabled, so the focused button stays focused at either end.
+      const control = (id, name, glyph, off, run) => h("button.icon-button.small", {
+        type: "button", title: name, "aria-label": name, "aria-disabled": off ? "true" : "false",
+        data: { control: id }, onclick: () => { if (!off) run(); },
+      }, icon(glyph));
+      function draw(focus) {
+        list.replaceChildren(...keys.map((k, i) => {
+          const name = label[k];
+          return h("li",
+            h("div.tl-column-name", h("b", name), h("small", `Position ${i + 1} of ${keys.length}`)),
+            h("div.tl-column-controls",
+              control(`${k}:earlier`, `Move ${name} earlier`, "chevron-up", i === 0, () => move(i, -1)),
+              control(`${k}:later`, `Move ${name} later`, "chevron-down", i === keys.length - 1, () => move(i, 1)),
+              control(`${k}:narrower`, `Make ${name} narrower`, "minus", px[k] <= MIN, () => resize(k, -1)),
+              h("small.tl-width", `Width ${Math.round(px[k])}`),
+              control(`${k}:wider`, `Make ${name} wider`, "plus", px[k] >= KEY_MAX, () => resize(k, 1))));
+        }));
+        if (focus) [...list.querySelectorAll("[data-control]")].find((b) => b.dataset.control === focus)?.focus();
+      }
+      function move(i, by) {
+        const k = keys[i];
+        keys.splice(i, 1);
+        keys.splice(i + by, 0, k);
+        save({ columnOrder: JSON.stringify(mergedOrder(keys)) });
+        say(`${label[k]} moved to position ${i + by + 1} of ${keys.length}`);
+        draw(`${k}:${by < 0 ? "earlier" : "later"}`);
+      }
+      function resize(k, by) {
+        px[k] = by < 0 ? Math.max(MIN, px[k] - STEP) : Math.min(KEY_MAX, px[k] + STEP);
+        kept[k] = Math.round(px[k]);
+        save({ columnWidths: JSON.stringify(kept) });
+        say(`${label[k]} width ${kept[k]}`);
+        draw(`${k}:${by < 0 ? "narrower" : "wider"}`);
+      }
+      draw();
+      Hearth.sheet({
+        title: "Column settings",
+        body: [
+          h("p.tl-columns-hint", "Widths are shares of the table: a wider column makes the others narrower."),
+          list,
+          announce,
+        ],
+        actions: [{ label: "Done", primary: true }],
+        // The widget has redrawn behind the sheet; give focus back to its new button.
+        onClose: () => ctx.el && ctx.el.querySelector(".tl-settings")?.focus(),
+      });
+    }
+
+    return { arrange, attach, settingsButton, order, widths, live };
   };
 })();
