@@ -229,7 +229,8 @@ fn map_system(
                     Value::String(t) => t.trim().parse().ok(),
                     _ => None,
                 },
-                healthy: Some(status == "GOOD"),
+                // No status, no verdict (rather than failing).
+                healthy: (!status.trim().is_empty()).then(|| status == "GOOD"),
                 overall_status: status,
             }
         })
@@ -447,6 +448,13 @@ mod tests {
         assert_eq!(h.smart[0].healthy, Some(true));
         assert_eq!(h.smart[1].temperature, None);
         assert_eq!(h.smart[1].healthy, Some(false));
+        // A disk without a SMART status has no verdict.
+        let no_status = json!({ "response": [
+            { "devicename": "sdc", "overallstatus": "" },
+            { "devicename": "sdd" }
+        ]});
+        let h2 = map_system(&system, &fs, &no_status, &temp).unwrap();
+        assert_eq!((h2.smart[0].healthy, h2.smart[1].healthy), (None, None));
         // Without the cputemp plugin there's no temperature.
         assert_eq!(
             map_system(&system, &fs, &smart, &Value::Null)

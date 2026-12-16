@@ -48,24 +48,37 @@ async fn system(c: Ctx) -> R<SystemHealthMonitoring> {
     )?;
     let cpu = cpu.unwrap_or(Value::Array(vec![]));
     let now = Instant::now();
-    // Each sample's age, newest first.
-    let history: Vec<(Duration, f64)> = {
+    let history = {
         let mut all = HISTORY.lock().unwrap();
         let h = all.entry(c.integ.id.clone()).or_default();
-        if let Some(load) = average_load(&cpu) {
-            h.push_front((now, load));
-        }
-        h.retain(|(at, _)| now.duration_since(*at) <= WINDOW);
-        h.truncate(100);
-        h.iter()
-            .map(|(at, l)| (now.duration_since(*at), *l))
-            .collect()
+        record(h, now, average_load(&cpu))
     };
     map(&info, &cpu, &ram, storage.as_ref(), &history)
 }
 
 /// The longest load average window.
 const WINDOW: Duration = Duration::from_secs(15 * 60);
+
+/// A safety cap on kept samples: one a second for the whole window. The window, not the
+/// count, bounds the history, so frequent refreshes never shorten the averages.
+const MAX_SAMPLES: usize = 15 * 60;
+
+/// Adds the newest CPU sample (if dashdot sent one), drops samples older than the window
+/// and gives each kept sample's age, newest first.
+fn record(
+    h: &mut VecDeque<(Instant, f64)>,
+    now: Instant,
+    load: Option<f64>,
+) -> Vec<(Duration, f64)> {
+    if let Some(load) = load {
+        h.push_front((now, load));
+    }
+    h.retain(|(at, _)| now.duration_since(*at) <= WINDOW);
+    h.truncate(MAX_SAMPLES);
+    h.iter()
+        .map(|(at, l)| (now.duration_since(*at), *l))
+        .collect()
+}
 
 /// The average load across cores, or None when dashdot sent no cores.
 fn average_load(cores: &Value) -> Option<f64> {
@@ -217,6 +230,34 @@ mod tests {
 
     fn secs(n: u64) -> Duration {
         Duration::from_secs(n)
+    }
+
+    #[test]
+    fn frequent_samples_still_cover_the_whole_window() {
+        // A sample every 5 seconds for 20 minutes: far more than 100 samples.
+        let start = Instant::now();
+        let mut h = VecDeque::new();
+        let mut history = vec![];
+        for i in 0..=240u64 {
+            let load = if i * 5 >= 20 * 60 - 60 { 90.0 } else { 10.0 };
+            history = record(&mut h, start + secs(i * 5), Some(load));
+        }
+        // Samples back to 15 minutes are kept; older ones are dropped.
+        assert_eq!(history.len(), 181);
+        assert_eq!(history.last().unwrap().0, secs(15 * 60));
+        // The last minute (13 samples at 90) shows up diluted over 5 and 15 minutes.
+        assert_eq!(average_since(&history, 1), Some(90.0));
+        assert_eq!(
+            average_since(&history, 5),
+            Some(((13.0 * 90.0 + 48.0 * 10.0) / 61.0_f64).round())
+        );
+        assert_eq!(
+            average_since(&history, 15),
+            Some(((13.0 * 90.0 + 168.0 * 10.0) / 181.0_f64).round())
+        );
+        // No new CPU sample: the history only ages.
+        let aged = record(&mut h, start + secs(1200 + 60), None);
+        assert_eq!(aged.first().unwrap().0, secs(60));
     }
 
     #[test]
