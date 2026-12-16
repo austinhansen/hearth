@@ -5,10 +5,10 @@
 .st-sources { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-section { display: grid; gap: 6px; min-width: 0; }
 .st-section > header { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.st-section > header > span:first-child { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.st-section > header > span:first-child:not(.st-right) { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .st-section > header > small { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .st-section > header > :last-child:not(:first-child) { margin-left: auto; }
-.st-right { display: flex; align-items: center; gap: 6px; }
+.st-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 
 /* The details button and the badges in a corner, for layouts without a header. */
 .st-corner { position: absolute; top: 0; right: 0; z-index: 1; display: flex; align-items: center; gap: 4px; }

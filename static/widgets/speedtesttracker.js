@@ -359,13 +359,14 @@
 
   /** The widget's size in pixels. The height comes from the grid as well as the element: on a
    *  narrowed grid items shrink to their content (fitGrid in board.js), and measuring that
-   *  would make the widget drop sections and shrink again. Its grid height is what it would
-   *  have had. */
+   *  would make the widget drop sections and shrink again. Its grid height, less the item's
+   *  title above the body, is what it would have had. */
   function size(ctx) {
     const width = ctx.el.clientWidth || 300;
     const { w, h: hh } = ctx.item;
     const margins = 16; // the grid's margin around the card, and its border
-    const estimate = w > 0 ? (hh * (width + margins)) / w - margins : 0;
+    const title = ctx.el.parentElement?.querySelector(":scope > .item-title");
+    const estimate = w > 0 ? (hh * (width + margins)) / w - margins - (title?.offsetHeight || 0) : 0;
     return { width, height: Math.max(ctx.el.clientHeight, estimate) };
   }
 
