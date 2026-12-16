@@ -118,7 +118,9 @@ pub(crate) fn num(s: &str) -> f64 {
 
 /// The renderer's shape from an integration's system health. Integrations don't report
 /// per-core load, GPU, network or swap, so those stay empty and the renderer skips them.
+/// Readings the integration didn't send are null, which the renderer shows as unavailable.
 fn from_health(d: SystemHealthMonitoring) -> Value {
+    let memory = d.memory();
     let disks: Vec<Value> = d
         .file_system
         .iter()
@@ -133,8 +135,8 @@ fn from_health(d: SystemHealthMonitoring) -> Value {
         "cpuCores": [],
         "cpuName": d.cpu_model_name,
         "cpuTemp": d.cpu_temp,
-        "memUsed": d.mem_used_in_bytes,
-        "memTotal": d.mem_used_in_bytes + d.mem_available_in_bytes,
+        "memUsed": memory.map(|(used, _)| used),
+        "memTotal": memory.map(|(_, total)| total),
         "gpu": [],
         "network": null,
         "load": d.load_average.map(|l| vec![l.one, l.five, l.fifteen]),
@@ -175,13 +177,13 @@ mod tests {
     #[test]
     fn maps_health_to_resources() {
         let d = SystemHealthMonitoring {
-            cpu_utilization: 12.5,
-            mem_used_in_bytes: 4.0,
-            mem_available_in_bytes: 12.0,
+            cpu_utilization: Some(12.5),
+            mem_used_in_bytes: Some(4.0),
+            mem_available_in_bytes: Some(12.0),
             load_average: Some(LoadAverage {
-                one: 1.0,
-                five: 0.5,
-                fifteen: 0.25,
+                one: Some(1.0),
+                five: Some(0.5),
+                fifteen: Some(0.25),
             }),
             file_system: vec![FileSystem {
                 device_name: "/dev/sda1".into(),
@@ -200,6 +202,27 @@ mod tests {
             v["disks"][0],
             json!({ "name": "/dev/sda1", "used": 30.0, "total": 100.0 })
         );
+    }
+
+    #[test]
+    fn missing_readings_stay_null() {
+        let v = from_health(SystemHealthMonitoring {
+            mem_used_in_bytes: Some(4.0),
+            load_average: Some(LoadAverage {
+                one: Some(1.0),
+                five: None,
+                fifteen: None,
+            }),
+            ..Default::default()
+        });
+        assert_eq!(v["cpu"], Value::Null);
+        // Used memory alone isn't enough for a meter.
+        assert_eq!(
+            (&v["memUsed"], &v["memTotal"]),
+            (&Value::Null, &Value::Null)
+        );
+        assert_eq!(v["uptime"], Value::Null);
+        assert_eq!(v["load"], json!([1.0, null, null]));
     }
 
     #[test]

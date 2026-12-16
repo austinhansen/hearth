@@ -5,9 +5,8 @@
 //! name that looks like another disk's, the mount point (or position) is added so each keeps
 //! its own S.M.A.R.T. result. Disks without a volume are listed on their own.
 //!
-//! Hearth's health type has no "unknown" for CPU, memory and uptime yet, so a reading the box
-//! didn't send counts as zero. S.M.A.R.T. entries are kept only when there's a verdict
-//! ("passed" or "failed"), as for Glances.
+//! A reading the box didn't send is unavailable, not zero. S.M.A.R.T. entries are kept only
+//! when there's a verdict ("passed" or "failed"), as for Glances.
 
 use std::collections::HashSet;
 
@@ -58,7 +57,7 @@ fn smart_reading(disk: &Value, device_name: &str) -> Option<SmartDisk> {
         device_name: device_name.to_string(),
         temperature: disk["temperature"].as_f64(),
         overall_status,
-        healthy,
+        healthy: Some(healthy),
     })
 }
 
@@ -169,25 +168,22 @@ fn map(v: &Value) -> R<SystemHealthMonitoring> {
         cpu_model_name: text(&cpu["model"]),
         cpu_utilization: cpu["percent"]
             .as_f64()
-            .filter(|p| (0.0..=100.0).contains(p))
-            .unwrap_or(0.0),
-        mem_used_in_bytes: used.unwrap_or(0.0),
-        mem_available_in_bytes: match (total, used) {
-            (Some(t), Some(u)) => (t - u).max(0.0),
-            _ => 0.0,
-        },
-        uptime: non_negative(&v["uptime_seconds"]).unwrap_or(0.0),
+            .filter(|p| (0.0..=100.0).contains(p)),
+        mem_used_in_bytes: used,
+        mem_available_in_bytes: total.zip(used).map(|(t, u)| (t - u).max(0.0)),
+        mem_total_in_bytes: None,
+        uptime: non_negative(&v["uptime_seconds"]),
         load_average: match (
             non_negative(&load["1"]),
             non_negative(&load["5"]),
             non_negative(&load["15"]),
         ) {
-            (Some(one), Some(five), Some(fifteen)) => Some(LoadAverage { one, five, fifteen }),
-            _ => None,
+            (None, None, None) => None,
+            (one, five, fifteen) => Some(LoadAverage { one, five, fifteen }),
         },
-        reboot_required: v["reboot_required"].as_bool().unwrap_or(false),
+        reboot_required: v["reboot_required"].as_bool(),
         // ReCasaOS reports whether an update exists, not a package count.
-        available_pkg_updates: u64::from(v["update"]["available"].as_bool().unwrap_or(false)),
+        available_pkg_updates: v["update"]["available"].as_bool().map(u64::from),
         cpu_temp: cpu["temperature"].as_f64(),
         file_system,
         smart,
@@ -252,7 +248,7 @@ mod tests {
                     .smart
                     .iter()
                     .find(|d| names_match(&d.device_name, &f.device_name))
-                    .map(|d| d.healthy);
+                    .and_then(|d| d.healthy);
                 (f.device_name.as_str(), healthy)
             })
             .collect()
@@ -263,14 +259,17 @@ mod tests {
         let s = map(&full()).unwrap();
         assert_eq!(s.version, "0.4.95");
         assert_eq!(s.cpu_model_name, "AMD Ryzen 9 5900X 12-Core Processor");
-        assert_eq!(s.cpu_utilization, 0.3);
-        assert_eq!(s.mem_used_in_bytes, 2427498496.0);
-        assert_eq!(s.mem_available_in_bytes, 64950759424.0);
-        assert_eq!(s.uptime, 15822.0);
+        assert_eq!(s.cpu_utilization, Some(0.3));
+        assert_eq!(s.mem_used_in_bytes, Some(2427498496.0));
+        assert_eq!(s.mem_available_in_bytes, Some(64950759424.0));
+        assert_eq!(s.uptime, Some(15822.0));
         let l = s.load_average.as_ref().unwrap();
-        assert_eq!((l.one, l.five, l.fifteen), (2.04, 4.71, 4.57));
-        assert!(!s.reboot_required);
-        assert_eq!(s.available_pkg_updates, 1);
+        assert_eq!(
+            (l.one, l.five, l.fifteen),
+            (Some(2.04), Some(4.71), Some(4.57))
+        );
+        assert_eq!(s.reboot_required, Some(false));
+        assert_eq!(s.available_pkg_updates, Some(1));
         assert_eq!(s.cpu_temp, None);
         assert_eq!(names(&s), ["System"]);
         assert_eq!(s.file_system[0].used, "1073741824");
@@ -286,7 +285,7 @@ mod tests {
             json!({ "memory": { "total": 100, "used": 150, "available": 0 } }),
         ))
         .unwrap();
-        assert_eq!(s.mem_available_in_bytes, 0.0);
+        assert_eq!(s.mem_available_in_bytes, Some(0.0));
     }
 
     #[test]
@@ -297,7 +296,7 @@ mod tests {
         assert_eq!(s.smart[0].device_name, "System");
         assert_eq!(s.smart[0].temperature, Some(61.0));
         assert_eq!(s.smart[0].overall_status, "failed");
-        assert!(!s.smart[0].healthy);
+        assert_eq!(s.smart[0].healthy, Some(false));
     }
 
     #[test]
@@ -438,7 +437,9 @@ mod tests {
             json!({ "cpu": null, "memory": null, "errors": ["utilization"] }),
         ))
         .unwrap();
-        assert_eq!((s.cpu_utilization, s.mem_used_in_bytes), (0.0, 0.0));
+        // Not sent: unavailable, not 0.
+        assert_eq!((s.cpu_utilization, s.mem_used_in_bytes), (None, None));
+        assert_eq!(s.mem_available_in_bytes, None);
         assert_eq!(names(&s), ["System"]);
         assert_eq!(s.file_system[0].percentage, 10.0);
     }
@@ -450,15 +451,22 @@ mod tests {
             map(&with(json!({ "update": null })))
                 .unwrap()
                 .available_pkg_updates,
-            0
+            None
         );
+        let s = map(&with(
+            json!({ "uptime_seconds": null, "reboot_required": null, "load": { "1": 1.5 } }),
+        ))
+        .unwrap();
+        assert_eq!((s.uptime, s.reboot_required), (None, None));
+        let l = s.load_average.unwrap();
+        assert_eq!((l.one, l.five, l.fifteen), (Some(1.5), None, None));
         assert_eq!(
             map(&with(
                 json!({ "update": { "available": false, "latest": null } })
             ))
             .unwrap()
             .available_pkg_updates,
-            0
+            Some(0)
         );
         assert!(
             map(&with(json!({ "load": null })))

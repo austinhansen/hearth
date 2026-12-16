@@ -359,11 +359,28 @@ fn merge_disks(load: Vec<Disk>, smart: Vec<Disk>) -> Vec<Disk> {
 fn belongs(disk: &Disk, volume: &str) -> bool {
     disk.volume
         .as_deref()
-        .is_some_and(|v| v.contains(volume) || volume.contains(v))
+        .is_some_and(|v| !v.is_empty() && volume_key(v) == volume_key(volume))
 }
 
-const UNHEALTHY: [&str; 7] = [
-    "critical", "error", "crash", "failed", "fail", "degraded", "warning",
+/// DSM can name the same volume volume_1 or /volume1.
+fn volume_key(name: &str) -> String {
+    let name = name.trim().to_lowercase();
+    let name = name.trim_matches('/');
+    match name.strip_prefix("volume_") {
+        Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => format!("volume{n}"),
+        _ => name.to_string(),
+    }
+}
+
+const UNHEALTHY: [&str; 8] = [
+    "critical",
+    "error",
+    "crash",
+    "failed",
+    "fail",
+    "degraded",
+    "warning",
+    "attention",
 ];
 
 fn severity(status: &str) -> usize {
@@ -374,7 +391,7 @@ fn severity(status: &str) -> usize {
         .unwrap_or(UNHEALTHY.len())
 }
 
-fn worst_status(disks: &[&Disk]) -> String {
+fn worst_status(disks: &[&Disk]) -> Option<String> {
     disks
         .iter()
         .filter_map(|d| d.status.as_deref().filter(|s| !s.is_empty()))
@@ -385,45 +402,45 @@ fn worst_status(disks: &[&Disk]) -> String {
                 worst
             }
         })
-        .unwrap_or("normal")
-        .to_string()
+        .map(str::to_string)
 }
 
-fn healthy(status: &str) -> bool {
+/// A verdict only for statuses DSM is known to use; anything else is no verdict.
+fn healthy(status: &str) -> Option<bool> {
     let s = status.to_lowercase();
-    !UNHEALTHY.iter().any(|t| s.contains(t))
+    if ["normal", "healthy", "good", "ok"].contains(&s.as_str()) {
+        return Some(true);
+    }
+    UNHEALTHY.iter().any(|t| s.contains(t)).then_some(false)
 }
 
-fn uptime(info: &Value) -> f64 {
+fn uptime(info: &Value) -> Option<f64> {
     if let Some(n) = info["uptime"].as_f64() {
-        return n;
+        return Some(n);
     }
-    let Some(s) = info["up_time"].as_str() else {
-        return 0.0;
-    };
+    let s = info["up_time"].as_str()?;
     let parts: Vec<Option<f64>> = s
         .split(':')
         .map(|p| p.trim().parse::<i64>().ok().map(|n| n as f64))
         .collect();
     match parts.as_slice() {
-        [Some(h), Some(m), Some(s)] => h * 3600.0 + m * 60.0 + s,
-        _ => 0.0,
+        [Some(h), Some(m), Some(s)] => Some(h * 3600.0 + m * 60.0 + s),
+        _ => None,
     }
 }
 
-fn memory(util: &Value) -> (f64, f64) {
+/// Used and available memory in bytes, when DSM reports enough to know them.
+fn memory(util: &Value) -> Option<(f64, f64)> {
     let m = &util["memory"];
-    let total_kib = syno_num(&m["total_real"]);
     // DSM reports memory in KiB.
-    if let (Some(total_kib), Some(pct)) = (total_kib, syno_num(&m["real_usage"])) {
+    let total_kib = syno_num(&m["total_real"])?;
+    if let Some(pct) = syno_num(&m["real_usage"]) {
         let total = total_kib * 1024.0;
         let used = (total * pct / 100.0).round();
-        return (used, (total - used).max(0.0));
+        return Some((used, (total - used).max(0.0)));
     }
-    let avail = syno_num(&m["avail_real"]).unwrap_or(0.0);
-    let cached = syno_num(&m["cached"]).unwrap_or(0.0);
-    let total = total_kib.unwrap_or(avail + cached);
-    ((total - avail).max(0.0) * 1024.0, avail * 1024.0)
+    let avail = syno_num(&m["avail_real"])?;
+    Some(((total_kib - avail).max(0.0) * 1024.0, avail * 1024.0))
 }
 
 fn map_system(
@@ -444,31 +461,29 @@ fn map_system(
         })
         .unwrap_or_else(|| "Unknown".into());
     let cpu = &util["cpu"];
-    let cpu_load =
-        syno_num(&cpu["user_load"]).unwrap_or(0.0) + syno_num(&cpu["system_load"]).unwrap_or(0.0);
+    let cpu_load = syno_num(&cpu["user_load"])
+        .zip(syno_num(&cpu["system_load"]))
+        .map(|(user, system)| (user + system).min(100.0));
     let loads = [
         syno_num(&cpu["1min_load"]),
         syno_num(&cpu["5min_load"]),
         syno_num(&cpu["15min_load"]),
     ];
     let load_average = loads.iter().any(Option::is_some).then(|| LoadAverage {
-        one: loads[0].unwrap_or(0.0),
-        five: loads[1].unwrap_or(0.0),
-        fifteen: loads[2].unwrap_or(0.0),
+        one: loads[0],
+        five: loads[1],
+        fifteen: loads[2],
     });
-    let (used, available) = memory(util);
+    let memory = memory(util);
     let reboot = status
         .and_then(|s| s["reboot_required"].as_bool())
-        .or_else(|| upgrade.and_then(|u| u["reboot_required"].as_bool()))
-        .unwrap_or(false);
-    let updates = check
-        .map(|c| {
-            c["update_count"]
-                .as_f64()
-                .map(|n| n as u64)
-                .unwrap_or(if c["available"] == true { 1 } else { 0 })
-        })
-        .unwrap_or(0);
+        .or_else(|| upgrade.and_then(|u| u["reboot_required"].as_bool()));
+    let updates = check.and_then(|c| {
+        c["update_count"]
+            .as_f64()
+            .map(|n| n.max(0.0) as u64)
+            .or_else(|| c["available"].as_bool().map(u64::from))
+    });
     let cpu_temp = syno_num(if info["sys_temp"].is_null() {
         &info["temperature"]
     } else {
@@ -477,9 +492,10 @@ fn map_system(
     SystemHealthMonitoring {
         version,
         cpu_model_name: opt_str(&info["model"]).unwrap_or_else(|| "Unknown CPU".into()),
-        cpu_utilization: cpu_load.min(100.0),
-        mem_used_in_bytes: used,
-        mem_available_in_bytes: available,
+        cpu_utilization: cpu_load,
+        mem_used_in_bytes: memory.map(|(used, _)| used),
+        mem_available_in_bytes: memory.map(|(_, available)| available),
+        mem_total_in_bytes: None,
         uptime: uptime(info),
         load_average,
         reboot_required: reboot,
@@ -499,12 +515,12 @@ fn map_system(
             .map(|v| {
                 let mine: Vec<&Disk> = disks.iter().filter(|d| belongs(d, &v.name)).collect();
                 let temps = mine.iter().filter_map(|d| d.temperature);
-                let status = v.status.clone().unwrap_or_else(|| worst_status(&mine));
+                let status = v.status.clone().or_else(|| worst_status(&mine));
                 SmartDisk {
                     device_name: v.name.clone(),
                     temperature: temps.reduce(f64::max),
-                    healthy: healthy(&status),
-                    overall_status: status,
+                    healthy: status.as_deref().and_then(healthy),
+                    overall_status: status.unwrap_or_else(|| "unknown".into()),
                 }
             })
             .collect(),
@@ -559,25 +575,28 @@ mod tests {
         let total: f64 = 8.0 * 1024.0 * 1024.0 * 1024.0;
         assert_eq!(h.version, "DSM 7.3-12345");
         assert_eq!(h.cpu_model_name, "DS920+");
-        assert_eq!(h.cpu_utilization, 20.0);
-        assert_eq!(h.mem_used_in_bytes, (total * 35.0 / 100.0).round());
+        assert_eq!(h.cpu_utilization, Some(20.0));
+        assert_eq!(h.mem_used_in_bytes, Some((total * 35.0 / 100.0).round()));
         assert_eq!(
             h.mem_available_in_bytes,
-            total - (total * 35.0 / 100.0).round()
+            Some(total - (total * 35.0 / 100.0).round())
         );
-        assert_eq!(h.uptime, 48.0 * 3600.0 + 30.0 * 60.0 + 15.0);
+        assert_eq!(h.uptime, Some(48.0 * 3600.0 + 30.0 * 60.0 + 15.0));
         assert_eq!(h.cpu_temp, Some(42.0));
         let l = h.load_average.unwrap();
-        assert_eq!((l.one, l.five, l.fifteen), (10.0, 14.0, 9.0));
-        assert!(h.reboot_required);
-        assert_eq!(h.available_pkg_updates, 2);
+        assert_eq!(
+            (l.one, l.five, l.fifteen),
+            (Some(10.0), Some(14.0), Some(9.0))
+        );
+        assert_eq!(h.reboot_required, Some(true));
+        assert_eq!(h.available_pkg_updates, Some(2));
         assert_eq!(h.file_system[0].device_name, "volume_1");
         assert_eq!(h.file_system[0].used, "4000000000");
         assert_eq!(h.file_system[0].available, "6000000000");
         assert_eq!(h.file_system[0].percentage, 40.0);
         assert_eq!(
             (h.smart[0].temperature, h.smart[0].healthy),
-            (Some(39.0), true)
+            (Some(39.0), Some(true))
         );
         assert_eq!(
             (
@@ -585,7 +604,7 @@ mod tests {
                 h.smart[1].healthy,
                 h.smart[1].overall_status.as_str()
             ),
-            (Some(44.0), false, "degraded")
+            (Some(44.0), Some(false), "degraded")
         );
     }
 
@@ -600,14 +619,63 @@ mod tests {
         ]}));
         let h = map_system(&json!({}), &json!({}), &vols, &disks, None, None, None);
         assert_eq!(h.smart[0].overall_status, "degraded");
-        assert!(!h.smart[0].healthy);
+        assert_eq!(h.smart[0].healthy, Some(false));
         assert_eq!(h.smart[0].temperature, Some(40.0));
-        // Optional calls failing: no reboot, no updates, no temperature.
-        assert!(!h.reboot_required);
-        assert_eq!(h.available_pkg_updates, 0);
+        // Optional calls failing: reboot, updates and temperature are unknown, not "none".
+        assert_eq!(h.reboot_required, None);
+        assert_eq!(h.available_pkg_updates, None);
         assert_eq!(h.cpu_temp, None);
         assert_eq!(h.version, "Unknown");
         assert!(h.load_average.is_none());
+        // No utilization: CPU, memory and uptime are unavailable.
+        assert_eq!(h.cpu_utilization, None);
+        assert_eq!(
+            (h.mem_used_in_bytes, h.mem_available_in_bytes),
+            (None, None)
+        );
+        assert_eq!(h.uptime, None);
+    }
+
+    #[test]
+    fn disk_statuses_without_a_verdict() {
+        // No status anywhere: no verdict rather than healthy.
+        let vols = storage_v2_volumes(
+            &json!({ "volumes": [{ "id": "volume_1", "size": { "total": 10, "used": 4 } }] }),
+        );
+        let h = map_system(&json!({}), &json!({}), &vols, &[], None, None, None);
+        assert_eq!(h.smart[0].healthy, None);
+        assert_eq!(h.smart[0].overall_status, "unknown");
+        assert_eq!(healthy("Normal"), Some(true));
+        assert_eq!(healthy("attention"), Some(false));
+        assert_eq!(healthy("initializing"), None);
+        // An update check that only says whether there is one, and a missing load reading.
+        let h = map_system(
+            &json!({}),
+            &json!({ "cpu": { "user_load": 1, "system_load": 2, "1min_load": 5 } }),
+            &[],
+            &[],
+            None,
+            None,
+            Some(&json!({ "available": false })),
+        );
+        assert_eq!(h.available_pkg_updates, Some(0));
+        let l = h.load_average.unwrap();
+        assert_eq!((l.one, l.five, l.fifteen), (Some(5.0), None, None));
+    }
+
+    #[test]
+    fn matches_disks_to_volumes_by_normalized_name() {
+        let disk = |v: &str| Disk {
+            id: "sda".into(),
+            status: None,
+            temperature: None,
+            volume: Some(v.into()),
+        };
+        assert!(belongs(&disk("/volume1"), "volume_1"));
+        assert!(belongs(&disk("Volume_2/"), "/volume2"));
+        // Not a prefix match: volume1 isn't volume10.
+        assert!(!belongs(&disk("volume_1"), "volume_10"));
+        assert!(!belongs(&disk(""), ""));
     }
 
     #[test]
@@ -618,8 +686,13 @@ mod tests {
         ]));
         assert_eq!(vols.len(), 1);
         assert_eq!(vols[0].total, 400.0);
-        let (used, avail) = memory(&json!({ "memory": { "avail_real": 1000, "cached": 500 } }));
-        assert_eq!((used, avail), (500.0 * 1024.0, 1000.0 * 1024.0));
+        let m = memory(&json!({ "memory": { "total_real": 1500, "avail_real": 1000 } }));
+        assert_eq!(m, Some((500.0 * 1024.0, 1000.0 * 1024.0)));
+        // Without the total, used memory isn't known.
+        assert_eq!(
+            memory(&json!({ "memory": { "avail_real": 1000, "cached": 500 } })),
+            None
+        );
         let h = map_system(
             &json!({}),
             &json!({ "cpu": { "user_load": 80, "system_load": "40" } }),
@@ -629,7 +702,8 @@ mod tests {
             None,
             None,
         );
-        assert_eq!(h.cpu_utilization, 100.0);
-        assert_eq!(uptime(&json!({ "uptime": 12 })), 12.0);
+        assert_eq!(h.cpu_utilization, Some(100.0));
+        assert_eq!(uptime(&json!({ "uptime": 12 })), Some(12.0));
+        assert_eq!(uptime(&json!({ "up_time": "1:2" })), None);
     }
 }

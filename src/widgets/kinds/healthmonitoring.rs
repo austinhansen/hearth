@@ -131,7 +131,7 @@ pub(crate) fn system_view(
                 "percentage": f.percentage,
                 "temperature": s.and_then(|s| s.temperature),
                 "overallStatus": s.map(|s| s.overall_status.as_str()).unwrap_or(""),
-                "healthy": s.map(|s| s.healthy),
+                "healthy": s.and_then(|s| s.healthy),
             })
         })
         .collect();
@@ -287,13 +287,13 @@ mod tests {
                     device_name: "/dev/sda".into(),
                     temperature: Some(30.0),
                     overall_status: "PASSED".into(),
-                    healthy: true,
+                    healthy: Some(true),
                 },
                 SmartDisk {
                     device_name: "/dev/nvme0".into(),
                     temperature: None,
                     overall_status: "FAILED".into(),
-                    healthy: false,
+                    healthy: Some(false),
                 },
             ],
             ..Default::default()
@@ -312,5 +312,39 @@ mod tests {
 
         let v = system_view(d, &["sda".into()], "i1");
         assert_eq!(v["disks"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn missing_readings_reach_the_renderer_as_null() {
+        let d = SystemHealthMonitoring {
+            cpu_utilization: Some(0.0),
+            smart: vec![SmartDisk {
+                device_name: "/dev/sda".into(),
+                temperature: None,
+                overall_status: "unknown".into(),
+                healthy: None,
+            }],
+            file_system: vec![FileSystem {
+                device_name: "/dev/sda1".into(),
+                used: "1".into(),
+                available: "1".into(),
+                percentage: 50.0,
+            }],
+            ..Default::default()
+        };
+        let v = system_view(d, &[], "i1");
+        // A real 0 stays 0; what wasn't received is null.
+        assert_eq!(v["cpuUtilization"], 0.0);
+        for key in [
+            "memUsedInBytes",
+            "memAvailableInBytes",
+            "uptime",
+            "rebootRequired",
+            "availablePkgUpdates",
+            "loadAverage",
+        ] {
+            assert_eq!(v[key], Value::Null, "{key}");
+        }
+        assert_eq!(v["disks"][0]["healthy"], Value::Null);
     }
 }

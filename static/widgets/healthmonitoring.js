@@ -13,6 +13,8 @@ Hearth.widget("healthMonitoring", {
     const tiny = ctx.item.w <= 1;
 
     // --- shared bits -------------------------------------------------------------------
+    // A reading the integration didn't send is null: an empty ring with a dash.
+    const known = (v) => v !== null && v !== undefined;
     const ring = (pct, label, value, cls = "") => {
       const p = Math.max(0, Math.min(100, pct || 0));
       const c = 2 * Math.PI * 15.5;
@@ -34,32 +36,39 @@ Hearth.widget("healthMonitoring", {
     const size = (v) => (v !== "" && isFinite(Number(v)) ? bytes(Math.round(Number(v))) : v);
 
     // --- system ------------------------------------------------------------------------
-    const infoList = (d) => {
+    // Used and total memory, when both readings came in.
+    const memory = (d) => {
+      if (!known(d.memUsedInBytes) || !known(d.memAvailableInBytes)) return null;
       const total = d.memUsedInBytes + d.memAvailableInBytes;
-      const freePct = total ? Math.round((d.memAvailableInBytes / total) * 100) : 0;
+      return total > 0 ? { used: d.memUsedInBytes, available: d.memAvailableInBytes, total } : null;
+    };
+    const load = (v) => (known(v) ? `${v}%` : "–");
+    // As upstream, lines for readings that weren't received are left out.
+    const infoList = (d) => {
+      const mem = memory(d);
       return h("ul.hm-info",
         h("li", icon("cpu"), `Processor: ${d.cpuModelName}`),
-        h("li", icon("server"), `Memory: ${bytes(total)}`),
-        h("li", icon("server"), `Available: ${bytes(d.memAvailableInBytes)} (${freePct}%)`),
+        mem ? h("li", icon("server"), `Memory: ${bytes(mem.total)}`) : null,
+        mem ? h("li", icon("server"), `Available: ${bytes(mem.available)} (${Math.round((mem.available / mem.total) * 100)}%)`) : null,
         h("li", icon("info"), `Version: ${d.version}`),
-        h("li", icon("clock"), uptime(d.uptime)),
-        d.loadAverage ? h("li", icon("stats"), `Load average: ${d.loadAverage["1min"]}% / ${d.loadAverage["5min"]}% / ${d.loadAverage["15min"]}%`) : null,
-        h("li", icon("download"), `${d.availablePkgUpdates} update${d.availablePkgUpdates === 1 ? "" : "s"} available`),
-        h("li", icon("refresh"), d.rebootRequired ? "Reboot required" : "No reboot required"));
+        known(d.uptime) ? h("li", icon("clock"), uptime(d.uptime)) : null,
+        d.loadAverage ? h("li", icon("stats"), `Load average: ${load(d.loadAverage["1min"])} / ${load(d.loadAverage["5min"])} / ${load(d.loadAverage["15min"])}`) : null,
+        known(d.availablePkgUpdates) ? h("li", icon("download"), `${d.availablePkgUpdates} update${d.availablePkgUpdates === 1 ? "" : "s"} available`) : null,
+        known(d.rebootRequired) ? h("li", icon("refresh"), d.rebootRequired ? "Reboot required" : "No reboot required") : null);
     };
     const systemPanel = (r) => {
       const d = r.data;
-      const total = d.memUsedInBytes + d.memAvailableInBytes;
-      const memPct = total ? (d.memUsedInBytes / total) * 100 : 0;
+      const mem = memory(d);
+      const memPct = mem ? (mem.used / mem.total) * 100 : null;
       const attention = d.rebootRequired || d.availablePkgUpdates > 0;
       const info = h("button.icon-button.tiny.hm-info-button.no-drag" + (attention ? (d.rebootRequired ? ".reboot" : ".updates") : ""), {
         type: "button", title: "Information",
         onclick: () => sheet({ title: `${r.integration.name}: information`, body: infoList(d), actions: [{ label: "Close", primary: true }] }),
       }, icon("info"), d.availablePkgUpdates > 0 ? h("b.hm-badge", d.availablePkgUpdates) : null);
       const rings = h("div.hm-rings",
-        o.cpu ? ring(d.cpuUtilization, "CPU", `${Math.round(d.cpuUtilization)}%`, tone(d.cpuUtilization)) : null,
+        o.cpu ? (known(d.cpuUtilization) ? ring(d.cpuUtilization, "CPU", `${Math.round(d.cpuUtilization)}%`, tone(d.cpuUtilization)) : ring(0, "CPU", "–", "na")) : null,
         o.cpu && d.cpuTemp !== null && d.cpuTemp !== undefined ? ring(Math.min(100, d.cpuTemp), "CPU temp", temp(d.cpuTemp), d.cpuTemp > 80 ? "hot" : d.cpuTemp > 60 ? "high" : "ok") : null,
-        o.memory ? ring(memPct, "Memory", `${Math.round(memPct)}%`, tone(memPct)) : null);
+        o.memory ? (memPct !== null ? ring(memPct, "Memory", `${Math.round(memPct)}%`, tone(memPct)) : ring(0, "Memory", "–", "na")) : null);
       const disks = o.fileSystem ? (d.disks || []).map((k) => {
         const status = k.healthy === null || k.healthy === undefined ? h("small.hm-na", "N/A")
           : h("span.hm-smart." + (k.healthy ? "ok" : "bad"), { title: k.overallStatus || (k.healthy ? "Healthy" : "Failing") }, icon(k.healthy ? "check" : "x"));
@@ -83,20 +92,23 @@ Hearth.widget("healthMonitoring", {
       const d = r.data;
       const running = (list) => list.filter((x) => x.isRunning).length;
       const on = d.nodes.filter((n) => n.isRunning);
-      const sum = (f) => on.reduce((s, n) => s + f(n), 0);
-      const maxCpu = sum((n) => n.cpu.cores);
-      const cpuPct = maxCpu ? (sum((n) => n.cpu.utilization * n.cpu.cores) / maxCpu) * 100 : 0;
-      const maxMem = sum((n) => n.memory.total);
-      const memPct = maxMem ? (sum((n) => n.memory.used) / maxMem) * 100 : 0;
-      const up = d.nodes.reduce((m, n) => Math.max(m, n.uptime), 0);
-      const pct = (u, t) => (t ? ((u / t) * 100).toFixed(1) : "0.0") + "%";
+      const sum = (list, f) => list.reduce((s, n) => s + f(n), 0);
+      // Only nodes that reported both figures count towards the cluster totals.
+      const cpuNodes = on.filter((n) => known(n.cpu.utilization) && known(n.cpu.cores));
+      const memNodes = on.filter((n) => known(n.memory.used) && known(n.memory.total));
+      const maxCpu = sum(cpuNodes, (n) => n.cpu.cores);
+      const cpuPct = maxCpu ? (sum(cpuNodes, (n) => n.cpu.utilization * n.cpu.cores) / maxCpu) * 100 : 0;
+      const maxMem = sum(memNodes, (n) => n.memory.total);
+      const memPct = maxMem ? (sum(memNodes, (n) => n.memory.used) / maxMem) * 100 : 0;
+      const up = d.nodes.reduce((m, n) => Math.max(m, n.uptime || 0), 0);
+      const pct = (u, t) => (known(u) && t ? `${((u / t) * 100).toFixed(1)}%` : "–");
       const table = (type, list) => h("table.hm-table",
         h("thead", h("tr", h("th", "Name"), tiny ? null : type === "storage" ? h("th", "Node") : [h("th", "CPU"), h("th", "RAM")])),
         h("tbody", [...list].sort((a, b) => a.node.localeCompare(b.node) || a.name.localeCompare(b.name)).map((x) =>
           h("tr", { title: detail(x) },
             h("td", h("span.hm-dot." + (x.isRunning ? "on" : "off")), x.name),
             tiny ? null : x.type === "storage" ? h("td", x.node)
-              : [h("td", `${(x.cpu.utilization * 100).toFixed(1)}%`), h("td", pct(x.memory.used, x.memory.total))]))));
+              : [h("td", pct(x.cpu.utilization, 1)), h("td", pct(x.memory.used, x.memory.total))]))));
       const section = (key, title, ic, list) => {
         if (!sections.has(key)) return null;
         const active = running(list);
@@ -116,14 +128,17 @@ Hearth.widget("healthMonitoring", {
         section("lxc", "LXCs", "board", d.lxcs),
         section("storage", "Storage", "disk", d.storages));
     };
+    const capacity = (used, total) => (known(used) && known(total) ? `${bytes(used)} / ${bytes(total)}` : "–");
     const detail = (x) => {
       const status = x.status ? x.status[0].toUpperCase() + x.status.slice(1) : "";
       if (x.type === "storage") {
-        return `${x.name} (${status})\nPlugin: ${x.storagePlugin}\n${x.isShared ? "Shared storage" : "Local storage"}\nStorage: ${bytes(x.used)} / ${bytes(x.total)}`;
+        return [`${x.name} (${status})`, `Plugin: ${x.storagePlugin ?? "–"}`,
+          known(x.isShared) ? (x.isShared ? "Shared storage" : "Local storage") : null,
+          `Storage: ${capacity(x.used, x.total)}`].filter(Boolean).join("\n");
       }
-      return [`${x.name} (${status})`, x.vmId ? `VM ID: ${x.vmId}` : `Node: ${x.node}`, `Cores: ${x.cpu.cores}`,
-        `Memory: ${bytes(x.memory.used)} / ${bytes(x.memory.total)}`, `Storage: ${bytes(x.storage.used)} / ${bytes(x.storage.total)}`,
-        `Uptime: ${Hearth.duration(x.uptime * 1000)}`, x.haState ? `HA state: ${x.haState}` : null].filter(Boolean).join("\n");
+      return [`${x.name} (${status})`, x.vmId ? `VM ID: ${x.vmId}` : `Node: ${x.node}`, `Cores: ${x.cpu.cores ?? "–"}`,
+        `Memory: ${capacity(x.memory.used, x.memory.total)}`, `Storage: ${capacity(x.storage.used, x.storage.total)}`,
+        known(x.uptime) ? `Uptime: ${Hearth.duration(x.uptime * 1000)}` : null, x.haState ? `HA state: ${x.haState}` : null].filter(Boolean).join("\n");
     };
     const clusterView = () => {
       const ok = cluster.filter((r) => r.data);

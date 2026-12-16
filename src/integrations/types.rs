@@ -513,34 +513,47 @@ pub struct Indexer {
 
 // --- health monitoring ---------------------------------------------------------------------
 
+/// A server's or NAS's health. A reading the provider didn't send is `None`, never 0, so
+/// the widgets can show it as unavailable.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemHealthMonitoring {
     pub version: String,
     pub cpu_model_name: String,
     /// Percent
-    pub cpu_utilization: f64,
-    pub mem_used_in_bytes: f64,
-    pub mem_available_in_bytes: f64,
+    pub cpu_utilization: Option<f64>,
+    pub mem_used_in_bytes: Option<f64>,
+    pub mem_available_in_bytes: Option<f64>,
+    /// Installed memory, when the provider reports it apart from the current reading (Dash.).
+    pub mem_total_in_bytes: Option<f64>,
     /// Seconds
-    pub uptime: f64,
+    pub uptime: Option<f64>,
     pub load_average: Option<LoadAverage>,
-    pub reboot_required: bool,
-    pub available_pkg_updates: u64,
+    pub reboot_required: Option<bool>,
+    pub available_pkg_updates: Option<u64>,
     pub cpu_temp: Option<f64>,
     pub file_system: Vec<FileSystem>,
     #[serde(default)]
     pub smart: Vec<SmartDisk>,
 }
 
+impl SystemHealthMonitoring {
+    /// Used and installed memory, when both are known and there is some.
+    pub fn memory(&self) -> Option<(f64, f64)> {
+        let (used, available) = (self.mem_used_in_bytes?, self.mem_available_in_bytes?);
+        let total = used + available;
+        (total > 0.0).then_some((used, total))
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct LoadAverage {
     #[serde(rename = "1min")]
-    pub one: f64,
+    pub one: Option<f64>,
     #[serde(rename = "5min")]
-    pub five: f64,
+    pub five: Option<f64>,
     #[serde(rename = "15min")]
-    pub fifteen: f64,
+    pub fifteen: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -558,7 +571,8 @@ pub struct SmartDisk {
     pub device_name: String,
     pub temperature: Option<f64>,
     pub overall_status: String,
-    pub healthy: bool,
+    /// None when the provider gives no verdict.
+    pub healthy: Option<bool>,
 }
 
 // --- notifications -------------------------------------------------------------------------
