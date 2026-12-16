@@ -1,5 +1,6 @@
 //! The "speedtestTracker" widget: the latest speed test, averages, and the last 12 hours of
-//! results. Ported from Homarr's speedtest-tracker widget.
+//! results. Ported from Homarr's speedtest-tracker widget. A dashboard that only partly
+//! refreshed keeps what it got and carries an error too.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,7 +20,7 @@ pub fn register(r: &mut Registry) {
             .integrations(&["speedtestTracker"])
             .size(2, 2)
             .min(1, 1)
-            .refresh(300)
+            .refresh(60)
             .opt(Opt::switch("showLatestResult", "Show latest result", true))
             .opt(Opt::switch("showStats", "Show averages", true))
             .opt(Opt::switch(
@@ -32,8 +33,25 @@ pub fn register(r: &mut Registry) {
     r.data.insert("speedtestTracker", |c| Box::pin(data(c)));
 }
 
+/// Shown beside what's left when part of a refresh failed.
+const PARTIAL: &str =
+    "Part of the speed test data couldn't be refreshed. Check that Speedtest Tracker is running.";
+
 async fn data(c: Arc<WidgetCtx>) -> Result<Value, String> {
-    to_value(each_extra(&c, "dashboard", Duration::from_secs(120)).await)
+    // Tests run minutes or hours apart, and Speedtest Tracker shares one API rate limit
+    // between all clients.
+    let mut results = each_extra(&c, "dashboard", Duration::from_secs(120)).await;
+    flag_partial(&mut results);
+    to_value(results)
+}
+
+/// A dashboard with `isPartial` keeps its data and gains an error, as in Homarr's router.
+fn flag_partial(results: &mut [PerIntegration<Value>]) {
+    for r in results {
+        if r.data.as_ref().is_some_and(|d| d["isPartial"] == true) {
+            r.error.get_or_insert_with(|| PARTIAL.into());
+        }
+    }
 }
 
 /// Like `WidgetCtx::each`, for an `extra` capability named `name` (no arguments).
@@ -75,4 +93,33 @@ pub(super) async fn each_extra(
         }
     });
     join_all(futs).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flags_partial_dashboards() {
+        let entry = |data: Option<Value>, error: Option<&str>| PerIntegration {
+            integration: IntegrationRef {
+                id: "a".into(),
+                name: "A".into(),
+                kind: "speedtestTracker".into(),
+                interact: false,
+            },
+            data,
+            error: error.map(str::to_string),
+        };
+        let mut results = vec![
+            entry(Some(json!({ "stats": null, "isPartial": true })), None),
+            entry(Some(json!({ "stats": null })), None),
+            entry(None, Some("Timed out")),
+        ];
+        flag_partial(&mut results);
+        assert_eq!(results[0].error.as_deref(), Some(PARTIAL));
+        assert!(results[0].data.is_some());
+        assert_eq!(results[1].error, None);
+        assert_eq!(results[2].error.as_deref(), Some("Timed out"));
+    }
 }

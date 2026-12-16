@@ -1,5 +1,5 @@
 //! The "dockerContainers" widget: containers on the Docker host Hearth can reach, with their
-//! state, CPU and memory, and start, stop, restart and remove for administrators.
+//! state, health check, CPU and memory, and start, stop, restart and remove for administrators.
 //! Ported from Homarr's widgets/src/docker, request-handler/src/docker.ts and
 //! api/router/docker/docker-router.ts.
 //!
@@ -43,6 +43,7 @@ pub fn register(r: &mut Registry) {
                     ("cpuUsage", "CPU"),
                     ("memoryUsage", "Memory"),
                     ("actions", "Actions"),
+                    ("health", "Health check"),
                 ],
             ))
             .opt(Opt::switch("enableRowSorting", "Enable row sorting", false))
@@ -53,6 +54,7 @@ pub fn register(r: &mut Registry) {
                 &[
                     ("name", "Name"),
                     ("state", "State"),
+                    ("health", "Health check"),
                     ("cpuUsage", "CPU usage"),
                     ("memoryUsage", "Memory usage"),
                 ],
@@ -319,6 +321,57 @@ fn image_name(image: &str) -> String {
     last.split(':').next().unwrap_or(last).to_string()
 }
 
+/// A running container's health check (Homarr's readContainerHealth): "none", "starting",
+/// "healthy" or "unhealthy". None when the container isn't running or its health is unknown.
+fn container_health(c: &Value) -> Option<&'static str> {
+    const STATES: [&str; 4] = ["none", "starting", "healthy", "unhealthy"];
+    if c["State"] != "running" {
+        return None;
+    }
+    if let Some(s) = c["Health"]["Status"].as_str()
+        && let Some(state) = STATES.iter().find(|h| **h == s)
+    {
+        return Some(state);
+    }
+    let status = c["Status"].as_str().unwrap_or("");
+    // Docker Engine before API v1.52 reports health as a suffix, when available.
+    if let Some(inner) = status
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once('('))
+        .map(|(_, inner)| inner.strip_prefix("health: ").unwrap_or(inner))
+        && let Some(state) = STATES[1..].iter().find(|h| **h == inner)
+    {
+        return Some(state);
+    }
+    // Docker formats running containers without a health check as "Up <duration>".
+    if c.get("Health").is_none() && plain_uptime(status) {
+        return Some("none");
+    }
+    None
+}
+
+/// "Up 3 hours", "Up Less than a second", "Up About a minute", … with nothing after it.
+fn plain_uptime(status: &str) -> bool {
+    let Some(rest) = status.strip_prefix("Up ") else {
+        return false;
+    };
+    if matches!(
+        rest,
+        "Less than a second" | "About a minute" | "About an hour"
+    ) {
+        return true;
+    }
+    let Some((n, unit)) = rest.split_once(' ') else {
+        return false;
+    };
+    !n.is_empty()
+        && n.bytes().all(|b| b.is_ascii_digit())
+        && matches!(
+            unit,
+            "second" | "seconds" | "minutes" | "hours" | "days" | "weeks" | "months" | "years"
+        )
+}
+
 fn map_container(c: &Value, host: &str, cpu: f64, memory: f64) -> Value {
     let name = container_name(c).unwrap_or("Unknown");
     let image = c["Image"].as_str().unwrap_or("");
@@ -328,6 +381,7 @@ fn map_container(c: &Value, host: &str, cpu: f64, memory: f64) -> Value {
         "host": host,
         "state": c["State"],
         "status": c["Status"],
+        "health": container_health(c),
         "image": image,
         "iconUrl": format!("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/{}.svg", image_name(image)),
         "cpuUsage": cpu,
@@ -525,5 +579,70 @@ mod tests {
         );
         assert_eq!(image_name("postgres@sha256:abc"), "postgres");
         assert_eq!(image_name("redis"), "redis");
+        assert_eq!(v["health"], "none");
+    }
+
+    #[test]
+    fn reads_container_health() {
+        let health = |v: Value| container_health(&v);
+        // Docker Engine API v1.52+ reports a Health object.
+        assert_eq!(
+            health(
+                json!({ "State": "running", "Status": "Up 2 hours (healthy)", "Health": { "Status": "unhealthy" } })
+            ),
+            Some("unhealthy")
+        );
+        assert_eq!(
+            health(
+                json!({ "State": "running", "Status": "Up 5 seconds", "Health": { "Status": "none" } })
+            ),
+            Some("none")
+        );
+        // Older engines put it at the end of Status.
+        assert_eq!(
+            health(json!({ "State": "running", "Status": "Up 10 seconds (health: starting)" })),
+            Some("starting")
+        );
+        assert_eq!(
+            health(json!({ "State": "running", "Status": "Up 3 days (healthy)" })),
+            Some("healthy")
+        );
+        assert_eq!(
+            health(json!({ "State": "running", "Status": "Up 1 second (unhealthy)" })),
+            Some("unhealthy")
+        );
+        // Without a health check, legacy engines show only the uptime.
+        for status in [
+            "Up 1 second",
+            "Up 45 minutes",
+            "Up Less than a second",
+            "Up About a minute",
+            "Up About an hour",
+        ] {
+            assert_eq!(
+                health(json!({ "State": "running", "Status": status })),
+                Some("none"),
+                "{status}"
+            );
+        }
+        // Unknown: paused, an unrecognised suffix, or a Health object without a known status.
+        assert_eq!(
+            health(json!({ "State": "running", "Status": "Up 2 hours (Paused)" })),
+            None
+        );
+        assert_eq!(
+            health(json!({ "State": "running", "Status": "Up 2 hours", "Health": {} })),
+            None
+        );
+        assert_eq!(
+            health(json!({ "State": "running", "Status": "Up 1 minute" })),
+            None
+        );
+        assert_eq!(
+            health(
+                json!({ "State": "exited", "Status": "Exited (0) 2 hours ago", "Health": { "Status": "healthy" } })
+            ),
+            None
+        );
     }
 }

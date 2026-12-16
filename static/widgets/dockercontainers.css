@@ -19,6 +19,11 @@
 .dk-state.running { background: color-mix(in srgb, var(--up) 30%, transparent); }
 .dk-state.exited, .dk-state.dead { background: color-mix(in srgb, var(--down) 30%, transparent); }
 .dk-state.paused, .dk-state.restarting, .dk-state.created { background: color-mix(in srgb, #f2d15c 30%, transparent); }
+.dk-health { padding: 1px 8px; border-radius: var(--r-pill); font-size: 11px; background: rgb(255 255 255 / 0.1); }
+.dk-health.healthy { background: color-mix(in srgb, var(--up) 30%, transparent); }
+.dk-health.unhealthy { background: color-mix(in srgb, var(--down) 30%, transparent); }
+.dk-health.starting { background: color-mix(in srgb, #f2a65c 30%, transparent); }
+.dk-health.none { color: var(--ink-3); }
 .dk-num { font-variant-numeric: tabular-nums; }
 .dk-dim { color: var(--ink-3); }
 .dk-actions { display: flex; gap: 2px; }
