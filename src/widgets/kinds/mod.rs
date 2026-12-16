@@ -52,6 +52,7 @@ pub mod speedtesttracker;
 pub mod stats;
 pub mod stockprice;
 pub mod systemdisks;
+pub mod systeminfo;
 pub mod systemresources;
 pub mod thingport_activityheatmap;
 pub mod thingport_featuredmodel;

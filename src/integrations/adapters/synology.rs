@@ -464,11 +464,9 @@ fn map_system(
     let cpu_load = syno_num(&cpu["user_load"])
         .zip(syno_num(&cpu["system_load"]))
         .map(|(user, system)| (user + system).min(100.0));
-    let loads = [
-        syno_num(&cpu["1min_load"]),
-        syno_num(&cpu["5min_load"]),
-        syno_num(&cpu["15min_load"]),
-    ];
+    // SYNO.Core.System.Utilization reports load averages in hundredths.
+    let load = |key: &str| syno_num(&cpu[key]).map(|hundredths| hundredths / 100.0);
+    let loads = [load("1min_load"), load("5min_load"), load("15min_load")];
     let load_average = loads.iter().any(Option::is_some).then(|| LoadAverage {
         one: loads[0],
         five: loads[1],
@@ -586,7 +584,7 @@ mod tests {
         let l = h.load_average.unwrap();
         assert_eq!(
             (l.one, l.five, l.fifteen),
-            (Some(10.0), Some(14.0), Some(9.0))
+            (Some(0.1), Some(0.14), Some(0.09))
         );
         assert_eq!(h.reboot_required, Some(true));
         assert_eq!(h.available_pkg_updates, Some(2));
@@ -660,7 +658,7 @@ mod tests {
         );
         assert_eq!(h.available_pkg_updates, Some(0));
         let l = h.load_average.unwrap();
-        assert_eq!((l.one, l.five, l.fifteen), (Some(5.0), None, None));
+        assert_eq!((l.one, l.five, l.fifteen), (Some(0.05), None, None));
     }
 
     #[test]
