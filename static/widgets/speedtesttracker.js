@@ -35,7 +35,10 @@ Hearth.widget("speedtestTracker", {
       recent.push(...d.recentResults);
     }
     const cutoff = Date.now() - 12 * 3600 * 1000;
-    const points = recent.filter((r) => time(r) > cutoff).sort((a, b) => time(a) - time(b));
+    // Recent results include failed and running tests; only completed ones have readings.
+    // Tests without a status come from versions that only stored completed tests.
+    const completed = (r) => (r.status === undefined ? r.download_bits != null : r.status === "completed");
+    const points = recent.filter((r) => completed(r) && time(r) > cutoff).sort((a, b) => time(a) - time(b));
 
     const bitRate = (bits) => {
       if (bits === null || bits === undefined) return "—";

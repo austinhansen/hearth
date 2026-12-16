@@ -42,8 +42,11 @@ Hearth.widget("dockerContainers", {
     let list = (d.containers || []).filter((c) => matches(c.name));
     const total = list.length;
     if (el._dkSearch) list = list.filter((c) => c.name.toLowerCase().includes(el._dkSearch.toLowerCase()));
+    // Health sorts by urgency: unhealthy first, unknown last.
+    const HEALTH_RANK = { unhealthy: 0, starting: 1, healthy: 2, none: 3 };
+    const sortValue = (c) => (sort.key === "health" ? HEALTH_RANK[c.health] ?? 4 : c[sort.key] ?? "");
     list.sort((a, b) => {
-      const va = a[sort.key] ?? "", vb = b[sort.key] ?? "";
+      const va = sortValue(a), vb = sortValue(b);
       const r = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb));
       return sort.desc ? -r : r;
     });
@@ -52,6 +55,12 @@ Hearth.widget("dockerContainers", {
     const rerender = () => this.render(ctx);
 
     const STATE = { created: "Created", running: "Running", paused: "Paused", restarting: "Restarting", exited: "Exited", removing: "Removing", dead: "Dead" };
+    const HEALTH = { none: "No health check", starting: "Starting", healthy: "Healthy", unhealthy: "Unhealthy" };
+    const healthCell = (c, running) => {
+      if (!running) return h("td.dk-dim", "—");
+      if (!c.health) return h("td.dk-dim", "Unavailable");
+      return h("td", h("span.dk-health." + c.health, HEALTH[c.health]));
+    };
     const run = async (action, targets) => {
       try {
         await ctx.action({ action, ids: targets });
@@ -80,6 +89,7 @@ Hearth.widget("dockerContainers", {
       { key: "name", width: 180, th: () => sortable("name", "Name"),
         td: (c) => h("td", h("span.dk-name", { title: `${c.image}\n${c.status || ""}` }, iconImg(c.iconUrl, c.name, "tiny"), h("span", c.name))) },
       { key: "state", width: 80, th: () => sortable("state", "State"), td: (c) => h("td", h("span.dk-state." + c.state, STATE[c.state] || c.state)) },
+      { key: "health", width: 134, th: () => sortable("health", "Health check"), td: healthCell },
       { key: "host", width: 100, th: () => h("th", "Host"), td: (c) => h("td.dk-dim", c.host) },
       { key: "cpuUsage", width: 64, th: () => sortable("cpuUsage", "CPU"), td: (c, running) => h("td.dk-num", running ? `${c.cpuUsage.toFixed(2)}%` : "–") },
       { key: "memoryUsage", width: 80, th: () => sortable("memoryUsage", "Memory"), td: (c, running) => h("td.dk-num", running ? bytes(c.memoryUsage) : "–") },

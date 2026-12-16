@@ -3,6 +3,13 @@
 .mc-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
 .mc-dot.up { background: var(--up); box-shadow: 0 0 0 3px color-mix(in srgb, var(--up) 25%, transparent); }
 .mc-dot.down { background: var(--down); box-shadow: 0 0 0 3px color-mix(in srgb, var(--down) 25%, transparent); }
+.mc-dot.stale { background: #f2d15c; box-shadow: 0 0 0 3px color-mix(in srgb, #f2d15c 25%, transparent); }
+.mc-details, .mc-motd { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 11px; }
+.mc-history { width: 100%; height: 2rem; flex: none; }
+.mc-history svg { width: 100%; height: 100%; display: block; }
+.mc-history .mc-area { fill: color-mix(in srgb, var(--up) 25%, transparent); stroke: none; }
+.mc-history .mc-line { fill: none; stroke: var(--up); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.short .mc-motd, .short .mc-history { display: none; }
 .mc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .mc-icon { flex: 1 1 auto; min-height: 0; max-height: 64px; max-width: 64px; object-fit: contain; image-rendering: pixelated; }
 .mc-cube { display: grid; place-items: center; color: var(--ink-3); }

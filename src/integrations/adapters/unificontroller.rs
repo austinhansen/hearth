@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use reqwest::{StatusCode, Url};
 use serde_json::{Value, json};
 
-use super::util::{num, thousands};
+use super::util::{bytes, num, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
@@ -251,6 +251,10 @@ fn map_summary(sites: &[Value], vpn_users: Option<f64>) -> R<Value> {
     };
     Ok(json!({
         "wanStatus": ok("wan")?,
+        "wanThroughput": {
+            "downloadBytesPerSecond": sum_wan_rate(sites, "rx_bytes-r"),
+            "uploadBytesPerSecond": sum_wan_rate(sites, "tx_bytes-r"),
+        },
         "www": {
             // Homarr reads the web status from the WAN subsystem too.
             "status": ok("wan")?,
@@ -262,6 +266,25 @@ fn map_summary(sites: &[Value], vpn_users: Option<f64>) -> R<Value> {
         "lan": { "status": ok("lan")?, "users": sum("lan", "num_user")?, "guests": sum("lan", "num_guest")? },
         "vpn": { "status": ok("vpn")?, "users": vpn_users },
     }))
+}
+
+/// WAN bytes per second summed over all sites, from the WAN subsystem's `rx_bytes-r` or
+/// `tx_bytes-r`. None when a site lacks a valid (non-negative) rate, since an incomplete total
+/// would underreport the controller's traffic.
+fn sum_wan_rate(sites: &[Value], field: &str) -> Option<f64> {
+    if sites.is_empty() {
+        return None;
+    }
+    let mut total = 0.0;
+    for site in sites {
+        let rate = site["health"]
+            .as_array()
+            .and_then(|h| h.iter().find(|s| s["subsystem"] == "wan"))
+            .and_then(|wan| wan[field].as_f64())
+            .filter(|r| *r >= 0.0)?;
+        total += rate;
+    }
+    Some(total)
 }
 
 async fn stats(c: Ctx) -> R<Vec<Stat>> {
@@ -279,7 +302,16 @@ async fn stats(c: Ctx) -> R<Vec<Stat>> {
             "WAN latency",
             format!("{} ms", thousands(num(&s["www"]["latency"]))),
         ),
+        stat("WAN download", wan_rate(&s, "downloadBytesPerSecond")),
+        stat("WAN upload", wan_rate(&s, "uploadBytesPerSecond")),
     ])
+}
+
+fn wan_rate(summary: &Value, key: &str) -> String {
+    summary["wanThroughput"][key]
+        .as_f64()
+        .map(|b| format!("{}/s", bytes(b)))
+        .unwrap_or_else(|| "–".into())
 }
 
 /// Authenticate a Custom API request as this adapter does its own.
@@ -325,6 +357,42 @@ mod tests {
             map_summary(&sites, None).unwrap()["vpn"]["users"],
             Value::Null
         );
+    }
+
+    /// Homarr's "aggregates WAN rates" cases: a missing or negative rate on any site makes the
+    /// total unknown.
+    #[test]
+    fn aggregates_wan_rates() {
+        let site = |name: &str, download: Value, upload: Value| {
+            json!({ "name": name, "health": [
+                { "subsystem": "wan", "status": "ok", "rx_bytes-r": download, "tx_bytes-r": upload },
+                { "subsystem": "www", "status": "ok", "latency": 8, "speedtest_ping": 11, "uptime": 300 },
+                { "subsystem": "wlan", "status": "ok", "num_user": 1, "num_guest": 0 },
+                { "subsystem": "lan", "status": "ok", "num_user": 1, "num_guest": 0 },
+                { "subsystem": "vpn", "status": "ok" }
+            ]})
+        };
+        for (first, expected) in [
+            (json!(1000), json!(3000.0)),
+            (json!(0), json!(2000.0)),
+            (Value::Null, Value::Null),
+            (json!(-1), Value::Null),
+        ] {
+            let sites = [
+                site("office", first, json!(0)),
+                site("home", json!(2000), json!(500)),
+            ];
+            let s = map_summary(&sites, Some(0.0)).unwrap();
+            assert_eq!(
+                s["wanThroughput"],
+                json!({ "downloadBytesPerSecond": expected, "uploadBytesPerSecond": 500.0 })
+            );
+            assert_eq!(s["www"]["latency"], 8.0);
+        }
+        assert_eq!(sum_wan_rate(&[], "rx_bytes-r"), None);
+        let s = map_summary(&[site("a", json!(2048), Value::Null)], Some(0.0)).unwrap();
+        assert_eq!(wan_rate(&s, "downloadBytesPerSecond"), "2.0 KB/s");
+        assert_eq!(wan_rate(&s, "uploadBytesPerSecond"), "–");
     }
 
     #[test]
