@@ -432,6 +432,35 @@ Hearth.optionsForm = (options, values, ctx = {}) => {
         get = () => o.choices.map(([val]) => val).filter((val) => chosen.has(val));
         break;
       }
+      case "orderedMultiSelect": {
+        // Ticked choices, in the order shown: the saved ones first, the rest after them.
+        const labels = new Map(o.choices);
+        const saved = (Array.isArray(v) ? v : []).filter((val, i, a) => labels.has(val) && a.indexOf(val) === i);
+        const chosen = new Set(saved);
+        const order = [...saved, ...o.choices.map(([val]) => val).filter((val) => !chosen.has(val))];
+        const list = h("ul.ordered-choices");
+        const draw = () => list.replaceChildren(...order.map((val, i) => {
+          const cb = h("input", { type: "checkbox", checked: chosen.has(val) });
+          cb.addEventListener("change", () => (cb.checked ? chosen.add(val) : chosen.delete(val)));
+          // After moving, focus stays on the moved row's button (or its other one at an end).
+          const move = (by) => {
+            [order[i], order[i + by]] = [order[i + by], order[i]];
+            draw();
+            const buttons = list.children[i + by].querySelectorAll("button");
+            const [up, down] = buttons;
+            const target = by < 0 ? (up.disabled ? down : up) : (down.disabled ? up : down);
+            target.focus();
+          };
+          const name = labels.get(val);
+          return h("li", h("label.check", cb, h("span", name)),
+            h("button.icon-button.small", { type: "button", title: `Move ${name} up`, disabled: i === 0, onclick: () => move(-1) }, icon("arrowUp")),
+            h("button.icon-button.small", { type: "button", title: `Move ${name} down`, disabled: i === order.length - 1, onclick: () => move(1) }, icon("arrowDown")));
+        }));
+        draw();
+        node = h("fieldset.group.choice", h("legend", o.label), o.help ? h("small", o.help) : null, list);
+        get = () => order.filter((val) => chosen.has(val));
+        break;
+      }
       case "json": {
         // Renderers can offer a proper editor for their JSON option:
         // `Hearth.jsonEditors[check] = (option, value, ctx) => ({ node, get })`.

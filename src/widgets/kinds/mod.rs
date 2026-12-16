@@ -23,6 +23,8 @@ pub mod dnsholesummary;
 pub mod dockercontainers;
 pub mod downloads;
 pub mod firewall;
+pub mod healthcluster;
+pub mod healthhistory;
 pub mod healthmonitoring;
 pub mod iframe;
 pub mod immich_albumcarousel;

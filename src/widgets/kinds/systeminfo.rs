@@ -223,9 +223,15 @@ fn volume(id: String, fs: Option<&FileSystem>, smart: Option<&SmartDisk>) -> Vol
     }
 }
 
+/// Homarr's `canSelectStorageVolumes`: the providers whose volumes people can choose. Others
+/// always show every volume they report.
+pub fn can_select_volumes(kind: &str) -> bool {
+    matches!(kind, "openmediavault" | "synology")
+}
+
 /// Homarr's `projectHealthSystem`. `visible` limits the volumes as the health widget's
-/// "Visible storage volumes" option does (device names, optionally `<integration id>:<name>`);
-/// empty shows them all.
+/// "Visible storage volumes" option does (device names, optionally `<integration id>:<name>`),
+/// for the providers [`can_select_volumes`] allows; empty shows them all.
 pub fn project(
     kind: &str,
     integration_id: &str,
@@ -234,6 +240,11 @@ pub fn project(
     thresholds: Thresholds,
 ) -> Snapshot {
     let caps = capabilities(kind);
+    let visible = if can_select_volumes(kind) {
+        visible
+    } else {
+        &[]
+    };
     let Some(h) = health else {
         return Snapshot {
             capabilities: caps,
@@ -449,8 +460,8 @@ mod tests {
             ]
         );
 
-        // A provider that doesn't report updates or reboots gets no alerts for them, and a
-        // visible-volume filter keeps only the chosen disk.
+        // A provider that doesn't report updates or reboots gets no alerts for them, and one
+        // whose volumes can't be chosen ignores the visible-volume filter, as upstream.
         let s = project(
             "unraid",
             "i1",
@@ -458,13 +469,24 @@ mod tests {
             &["sda".into()],
             Thresholds::default(),
         );
-        assert_eq!(s.volumes.len(), 1);
-        assert_eq!(s.storage_health, Verdict::Healthy);
+        assert_eq!(s.volumes.len(), 3);
         assert!(
             s.alerts
                 .iter()
                 .all(|a| !matches!(a.kind, AlertKind::Reboot | AlertKind::Updates))
         );
+        // OpenMediaVault's can be chosen: the filter keeps only the chosen disk, and the
+        // full volume it hides no longer raises an alert.
+        let s = project(
+            "openmediavault",
+            "i1",
+            Some(&h),
+            &["sda".into()],
+            Thresholds::default(),
+        );
+        assert_eq!(s.volumes.len(), 1);
+        assert_eq!(s.storage_health, Verdict::Healthy);
+        assert!(s.alerts.iter().all(|a| a.kind != AlertKind::Capacity));
     }
 
     #[test]
@@ -496,7 +518,7 @@ mod tests {
         );
         assert_eq!(s.volumes[1].name, "sda");
         let s = project(
-            "truenas",
+            "synology",
             "i1",
             Some(&h),
             &["/dev/sda".into()],
@@ -504,7 +526,7 @@ mod tests {
         );
         assert!(s.volumes.is_empty());
         let s = project(
-            "truenas",
+            "synology",
             "i1",
             Some(&h),
             &["i1:sda1".into()],
