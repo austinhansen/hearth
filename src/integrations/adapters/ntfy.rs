@@ -62,6 +62,7 @@ fn parse_stream(body: &str, fallback_title: impl Fn(&str) -> String) -> R<Vec<No
             let topic = text(&v["topic"]);
             Notification {
                 id: text(&v["id"]),
+                revision: None,
                 time: unix(num(&v["time"])),
                 title: v["title"]
                     .as_str()

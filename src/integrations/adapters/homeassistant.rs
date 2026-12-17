@@ -10,8 +10,8 @@
 //! The model shared with Homey (`smart`): `smart_home_state` takes a JSON-encoded
 //! `SmartHomeEntitySelection` and returns a `SmartHomeSnapshot`; `smart_home_action` takes
 //! `{ entityId, action: SmartHomeAction }`. Extras: `catalog`, `history`
-//! (`{ entityIds, hours, samples }`), `forecast` (`{ entityId, type }`) and
-//! `dismissNotification` (`{ id }`).
+//! (`{ entityIds, hours, samples }`), `forecast` (`{ entityId, type }`),
+//! `dismissNotification` (`{ id }`) and `dismissNotifications` (`{ ids }`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -50,6 +50,10 @@ pub fn register(r: &mut Registry) {
     r.extra
         .insert(("homeAssistant", "dismissNotification"), |c, v| {
             Box::pin(dismiss_notification(c, v))
+        });
+    r.extra
+        .insert(("homeAssistant", "dismissNotifications"), |c, v| {
+            Box::pin(dismiss_notifications(c, v))
         });
 }
 
@@ -130,6 +134,7 @@ fn map_notifications(list: &Value, href: &str) -> Vec<Notification> {
             let id = opt_text(&n["notification_id"])?;
             Some(Notification {
                 id,
+                revision: Some(revision(n)),
                 time: super::util::date(&n["created_at"]),
                 title: n["title"]
                     .as_str()
@@ -144,17 +149,61 @@ fn map_notifications(list: &Value, href: &str) -> Vec<Notification> {
         .collect()
 }
 
+/// A fingerprint of the notification as Home Assistant sent it. Home Assistant reuses an ID
+/// for a newer message, so the bulk deletion dismisses only notifications that haven't
+/// changed since they were listed (Homarr's revision).
+fn revision(n: &Value) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(n.to_string().as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn dismiss_command(id: &str) -> Value {
+    json!({ "type": "call_service", "domain": "persistent_notification", "service": "dismiss", "service_data": { "notification_id": id } })
+}
+
 async fn dismiss_notification(c: Ctx, v: Value) -> R<Value> {
     let id = v["id"]
         .as_str()
         .ok_or_else(|| Error::Other("Say which notification to dismiss.".into()))?;
-    let res = ws::session(
-        &c,
-        &[json!({ "type": "call_service", "domain": "persistent_notification", "service": "dismiss", "service_data": { "notification_id": id } })],
-    )
-    .await?;
+    let res = ws::session(&c, &[dismiss_command(id)]).await?;
     res.into_iter().next().unwrap_or(Ok(Value::Null))?;
     Ok(json!({ "ok": true }))
+}
+
+/// Dismiss several notifications over one session (`{ ids }` → `{ results }`, one outcome per
+/// ID: "deleted", "refused" or "unconfirmed").
+async fn dismiss_notifications(c: Ctx, v: Value) -> R<Value> {
+    let ids: Vec<&str> = v["ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if ids.is_empty() {
+        return Err(Error::Other("Say which notifications to dismiss.".into()));
+    }
+    let commands: Vec<Value> = ids.iter().map(|id| dismiss_command(id)).collect();
+    let res = ws::session(&c, &commands).await;
+    Ok(json!({ "results": dismissal_outcomes(ids.len(), &res) }))
+}
+
+/// Home Assistant refused a command it answered with `success: false`; anything else that
+/// went wrong (a lost connection, a timeout, an odd answer) may still have dismissed it.
+fn dismissal_outcomes(count: usize, res: &R<Vec<R<Value>>>) -> Vec<&'static str> {
+    match res {
+        Ok(results) => results
+            .iter()
+            .map(|r| match r {
+                Ok(_) => "deleted",
+                Err(Error::Other(_)) => "refused",
+                Err(_) => "unconfirmed",
+            })
+            .collect(),
+        Err(_) => vec!["unconfirmed"; count],
+    }
 }
 
 // --- states and registry -------------------------------------------------------------------
@@ -1779,6 +1828,24 @@ mod ws {
         }
     }
 
+    /// A command's result message: its result, `Error::Other("code: …")` when Home Assistant
+    /// rejected it (`success: false`), or a parse error when the success flag is missing.
+    pub(super) fn command_result(m: &Value) -> R<Value> {
+        match m["success"].as_bool() {
+            Some(true) => Ok(m["result"].clone()),
+            Some(false) => {
+                let code = m["error"]["code"].as_str().unwrap_or("unknown_error");
+                let msg = m["error"]["message"]
+                    .as_str()
+                    .unwrap_or("Home Assistant rejected the command");
+                Err(Error::Other(format!("{code}: {msg}")))
+            }
+            None => Err(Error::Parse(
+                "Home Assistant's command result is missing a success flag".into(),
+            )),
+        }
+    }
+
     fn io(e: std::io::Error) -> Error {
         Error::Other(format!("The Home Assistant connection failed ({e})."))
     }
@@ -1843,15 +1910,7 @@ mod ws {
                 else {
                     continue;
                 };
-                *slot = Some(if m["success"] == true {
-                    Ok(m["result"].clone())
-                } else {
-                    let code = m["error"]["code"].as_str().unwrap_or("unknown_error");
-                    let msg = m["error"]["message"]
-                        .as_str()
-                        .unwrap_or("Home Assistant rejected the command");
-                    Err(Error::Other(format!("{code}: {msg}")))
-                });
+                *slot = Some(command_result(&m));
             }
         }
         let _ = conn.s.write_all(&frame(8, &[])).await;
@@ -2088,6 +2147,64 @@ mod tests {
             .is_err()
         );
         assert_eq!(Action::MediaPlayPause.kind(), "mediaPlayPause");
+    }
+
+    #[test]
+    fn fingerprints_notifications() {
+        let list = json!([
+            { "notification_id": "backup", "created_at": "2026-12-11T10:00:00+00:00", "title": "Backup", "message": "Done" },
+            { "notification_id": "backup", "created_at": "2026-12-11T11:00:00+00:00", "title": "Backup", "message": "Done" },
+            { "notification_id": "other", "created_at": "2026-12-11T10:00:00+00:00", "title": "Backup", "message": "Done" }
+        ]);
+        let n = map_notifications(&list, "http://ha.lan/");
+        let revisions: Vec<&str> = n.iter().map(|n| n.revision.as_deref().unwrap()).collect();
+        assert_eq!(revisions[0].len(), 64);
+        // The same ID with a newer message gets a different revision.
+        assert_ne!(revisions[0], revisions[1]);
+        assert_ne!(revisions[0], revisions[2]);
+        // The same notification listed again keeps its revision.
+        assert_eq!(
+            map_notifications(&list, "http://ha.lan/")[0]
+                .revision
+                .as_deref(),
+            Some(revisions[0])
+        );
+    }
+
+    #[test]
+    fn reads_command_results() {
+        assert_eq!(
+            ws::command_result(
+                &json!({ "id": 1, "type": "result", "success": true, "result": null })
+            )
+            .unwrap(),
+            Value::Null
+        );
+        let refused = ws::command_result(&json!({ "id": 1, "type": "result", "success": false,
+            "error": { "code": "not_found", "message": "Service not found." } }));
+        assert!(matches!(refused, Err(Error::Other(m)) if m == "not_found: Service not found."));
+        assert!(matches!(
+            ws::command_result(&json!({ "id": 1, "type": "result", "result": null })),
+            Err(Error::Parse(_))
+        ));
+    }
+
+    #[test]
+    fn classifies_dismissals() {
+        let res: R<Vec<R<Value>>> = Ok(vec![
+            Ok(Value::Null),
+            Err(Error::Other("not_found: Service not found.".into())),
+            Err(Error::Parse("missing success flag".into())),
+        ]);
+        assert_eq!(
+            dismissal_outcomes(3, &res),
+            ["deleted", "refused", "unconfirmed"]
+        );
+        // A session that failed may have dismissed any of them.
+        assert_eq!(
+            dismissal_outcomes(2, &Err(Error::Timeout)),
+            ["unconfirmed", "unconfirmed"]
+        );
     }
 
     #[test]

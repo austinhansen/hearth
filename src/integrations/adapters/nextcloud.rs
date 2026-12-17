@@ -212,6 +212,7 @@ fn map_notifications(v: &Value) -> R<Vec<Notification>> {
         .iter()
         .map(|n| Notification {
             id: text(&n["notification_id"]),
+            revision: None,
             time: date(&n["datetime"]),
             title: text(&n["subject"]),
             body: text(&n["message"]),

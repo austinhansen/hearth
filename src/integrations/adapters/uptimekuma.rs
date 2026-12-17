@@ -519,6 +519,7 @@ pub fn to_notifications(page: &StatusPage) -> Vec<Notification> {
             let time = i.updated_at.or(i.created_at)?;
             Some(Notification {
                 id: format!("incident-{}", i.id),
+                revision: None,
                 time: ms(time),
                 title: if i.title.is_empty() {
                     page.title.clone()
@@ -544,6 +545,7 @@ pub fn to_notifications(page: &StatusPage) -> Vec<Notification> {
         };
         out.push(Notification {
             id: format!("monitor-{}-{}", m.id, m.status),
+            revision: None,
             time: ms(time),
             title: m.name.clone(),
             body: body.into(),

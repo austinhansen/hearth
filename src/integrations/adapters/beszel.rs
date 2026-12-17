@@ -361,6 +361,7 @@ pub fn history_notifications(
             id.clone(),
             Notification {
                 id,
+                revision: None,
                 time: Some(time),
                 title: format!("{system_name}: {alert}"),
                 body,
