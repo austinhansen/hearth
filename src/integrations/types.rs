@@ -581,6 +581,10 @@ pub struct SmartDisk {
 #[serde(rename_all = "camelCase")]
 pub struct Notification {
     pub id: String,
+    /// A fingerprint of the notification as the service sent it, where the same ID can be
+    /// reused for a newer message (Home Assistant). Bulk deletion skips changed messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
     pub time: Option<DateTime<Utc>>,
     pub title: String,
     pub body: String,

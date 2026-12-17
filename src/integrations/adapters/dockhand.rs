@@ -231,6 +231,7 @@ fn map_events(href: &str, activity: Activity, envs: &[Environment]) -> Vec<Notif
                 .collect();
             Notification {
                 id: e.id.to_string(),
+                revision: None,
                 time: parse_timestamp(&e.timestamp),
                 title: format!("{subject}: {}", e.action),
                 body: body.join(" · "),

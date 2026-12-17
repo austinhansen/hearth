@@ -743,6 +743,7 @@ async fn notifications(c: Ctx) -> R<Vec<Notification>> {
         .iter()
         .map(|a| Notification {
             id: a["id"].as_str().unwrap_or_default().to_string(),
+            revision: None,
             time: super::util::date(&a["timestamp"]),
             title: opt_text(&a["description"]).unwrap_or_else(|| {
                 format!("Wazuh rule {}", a["ruleId"].as_str().unwrap_or("alert"))
