@@ -6,6 +6,14 @@
 //! The refresh button sends `{ refresh: true }`. Every successful action drops the cached
 //! results of the item's integrations, so the next load asks the services again. Anyone who
 //! can see the board may refresh, at most once every five seconds per integration, as in Homarr.
+//!
+//! With `playSound` on, the browser chimes when a new notification arrives (Homarr's
+//! notification-sound.ts, in static/widgets/notifications.js). It's off by default, and a
+//! tab stays silent until someone clicks "Enable and test sound" there. The first load is
+//! silent; after that a notification chimes when its ID wasn't listed before, or when its
+//! revision changed (an Uptime Kuma monitor that went down again). For Gotify, whose message
+//! IDs only grow, a higher ID chimes. Widgets showing the same integration share what they've
+//! seen, so a message chimes once per tab, and they keep loading while the tab is hidden.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -25,6 +33,11 @@ pub fn register(r: &mut Registry) {
             .min(1, 1)
             .refresh(60)
             .opt(Opt::switch("hideLogos", "Hide logos", false))
+            .opt(Opt::switch(
+                "playSound",
+                "Play sound for new notifications",
+                false,
+            ))
             .opt(Opt::select(
                 "messageFormat",
                 "Message format",
@@ -496,6 +509,33 @@ async fn delete_for_integration(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sound_is_an_option_and_off_by_default() {
+        let d = crate::widgets::REGISTRY.def("notifications").unwrap();
+        // Homarr's spec renders the widget with these options.
+        let o = d.resolve_options(&json!({}));
+        assert_eq!(o["hideLogos"], false);
+        assert_eq!(o["playSound"], false);
+        assert_eq!(o["messageFormat"], "auto");
+        let saved = d.resolve_options(&json!({ "playSound": true }));
+        assert_eq!(saved["playSound"], true);
+    }
+
+    /// The renderer is where the sound plays: when this fails, static/widgets/notifications.js
+    /// no longer reads the option, offers the enable button, or keeps loading in the background.
+    #[test]
+    fn renderer_plays_sound_only_when_asked() {
+        let js = include_str!("../../../static/widgets/notifications.js");
+        assert!(js.contains("o.playSound"));
+        assert!(js.contains("Enable and test sound"));
+        assert!(js.contains("ctx.pollInBackground"));
+        // Notifications are tracked per integration, at most 5,000 IDs each (Homarr's
+        // maximumTrackedNotificationIds).
+        assert!(js.contains("MAX_TRACKED = 5000"));
+        let board = include_str!("../../../static/board.js");
+        assert!(board.contains("pollInBackground"));
+    }
 
     #[test]
     fn forced_refreshes_are_spaced_per_integration() {

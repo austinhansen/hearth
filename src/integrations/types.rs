@@ -582,7 +582,9 @@ pub struct SmartDisk {
 pub struct Notification {
     pub id: String,
     /// A fingerprint of the notification as the service sent it, where the same ID can be
-    /// reused for a newer message (Home Assistant). Bulk deletion skips changed messages.
+    /// reused for a newer message (Home Assistant), or when the same alert came back (Uptime
+    /// Kuma: when the monitor went down). Bulk deletion skips changed messages, and the
+    /// notifications widget chimes for them when sound is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
     pub time: Option<DateTime<Utc>>,
