@@ -545,7 +545,9 @@ pub fn to_notifications(page: &StatusPage) -> Vec<Notification> {
         };
         out.push(Notification {
             id: format!("monitor-{}-{}", m.id, m.status),
-            revision: None,
+            // The same monitor going down again keeps its ID; when it went down tells the
+            // outages apart, so the notifications widget can chime for each one.
+            revision: m.status_since.map(|t| t.to_string()),
             time: ms(time),
             title: m.name.clone(),
             body: body.into(),
@@ -657,7 +659,45 @@ mod tests {
         let n = to_notifications(&p);
         assert_eq!(n.len(), 2);
         assert_eq!(n[0].id, "incident-4");
+        assert_eq!(n[0].revision, None);
         assert_eq!(n[1].id, "monitor-20-down");
+        // When the monitor went down, as Homarr's `statusSince.toString()`.
+        assert_eq!(n[1].revision, Some(ms(2026, 10, 17, 9, 1).to_string()));
+        assert_eq!(n[1].revision.as_deref(), Some("1792227660000"));
+    }
+
+    #[test]
+    fn monitor_notifications_without_a_status_change_have_no_revision() {
+        let page = json!({ "publicGroupList": [{ "id": 1, "name": "G", "monitorList": [
+            { "id": 3, "name": "Single" }
+        ]}]});
+        let beats = json!({
+            "heartbeatList": { "3": [beat(0, "2026-10-17 09:00:00", None)] },
+            "uptimeList": {}
+        });
+        let p = map_status_page(
+            &page,
+            &beats,
+            "default",
+            String::new(),
+            ms(2026, 10, 17, 9, 1),
+        )
+        .unwrap();
+        let n = to_notifications(&p);
+        assert_eq!(n.len(), 1);
+        assert_eq!(n[0].id, "monitor-3-down");
+        assert_eq!(
+            n[0].time.map(|t| t.timestamp_millis()),
+            Some(ms(2026, 10, 17, 9, 0))
+        );
+        assert_eq!(n[0].revision, None);
+        // A revision is listed only when there is one.
+        assert!(
+            serde_json::to_value(&n[0])
+                .unwrap()
+                .get("revision")
+                .is_none()
+        );
     }
 
     #[test]

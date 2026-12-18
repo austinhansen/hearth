@@ -264,6 +264,8 @@
       },
       saveOptions: (changes) => saveItemOptions(m, changes),
       onCleanup: (fn) => m.cleanups.push(fn),
+      // Keep loading while the tab is hidden (the notifications widget, when it may chime).
+      pollInBackground: (on) => { m.background = !!on; },
     };
   }
 
@@ -316,7 +318,7 @@
     const def = defs[m.item.kind];
     if (!def || !def.refresh) return;
     clearTimeout(m.timer);
-    if (document.hidden && !now) { m.timer = setTimeout(() => loadData(m), 2000); return; }
+    if (document.hidden && !now && !m.background) { m.timer = setTimeout(() => loadData(m), 2000); return; }
     try {
       const r = await api("GET", `/api/items/${m.item.id}/data`);
       m.data = r.data;
