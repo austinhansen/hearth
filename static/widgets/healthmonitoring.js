@@ -35,7 +35,12 @@
 
   const known = (v) => typeof v === "number" && Number.isFinite(v);
   const pct = (v) => (known(v) ? `${v.toFixed(1)}%` : DASH);
-  const temp = (c, f) => (!known(c) ? DASH : f ? `${(c * 1.8 + 32).toFixed(1)}°F` : `${c.toFixed(1)}°C`);
+  // Homarr's temperature(): one decimal, and a reading that rounds to zero without a minus sign.
+  const temp = (c, f) => {
+    if (!known(c)) return DASH;
+    const s = (f ? c * 1.8 + 32 : c).toFixed(1);
+    return `${Number(s) === 0 ? "0.0" : s}°${f ? "F" : "C"}`;
+  };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const time = (ms, seconds = false) => new Date(ms).toLocaleTimeString(undefined,
     seconds ? { hour: "numeric", minute: "2-digit", second: "2-digit" } : { hour: "numeric", minute: "2-digit" });

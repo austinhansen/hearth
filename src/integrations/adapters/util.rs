@@ -95,6 +95,20 @@ pub async fn get_with_key(c: &Ctx, path: &str, query: &[(&str, String)]) -> R<Va
         .await
 }
 
+/// An identifier that goes into a URL path (Homarr's `integrationPathIdSchema`): letters,
+/// digits, `-` and `_` only, so it stays within one path segment. `what` names it in the
+/// error, e.g. "note id".
+pub fn path_id<'a>(id: &'a str, what: &str) -> R<&'a str> {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(Error::Other(format!("That {what} isn't valid.")));
+    }
+    Ok(id)
+}
+
 pub fn expect_array(v: Value, what: &str) -> R<Vec<Value>> {
     match v {
         Value::Array(a) => Ok(a),
@@ -128,6 +142,16 @@ pub fn system_stats(s: &SystemHealthMonitoring) -> Vec<Stat> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn path_ids_stay_in_one_segment() {
+        for ok in ["abc", "a1-B2_c3", "0e7f6a3c-1d2b-4c5e-9f00-123456789abc"] {
+            assert_eq!(path_id(ok, "website id").unwrap(), ok);
+        }
+        for bad in ["", "../admin", "a/b", "a?b=1", "a%2Fb", "a b", "a.b", "ä"] {
+            assert!(path_id(bad, "website id").is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn system_stats_follow_homarr() {

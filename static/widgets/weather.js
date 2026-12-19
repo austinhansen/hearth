@@ -12,7 +12,14 @@ Hearth.widget("weather", {
       const anim = o.animateIcons ? WEATHER_ANIMATION(code, isDay) : null;
       return anim ? h("span.wx-anim.wx-anim-" + anim, svg) : svg;
     };
-    const t = (v) => (o.disableTemperatureDecimals ? Math.round(v) : Number(v).toFixed(1)) + "°";
+    // Homarr's formatTemperatureValue: the saved precision, a reading that rounds to zero
+    // without a minus sign, and "?" for a missing one.
+    const t = (v) => {
+      if (typeof v !== "number" || !Number.isFinite(v)) return "?";
+      const digits = o.disableTemperatureDecimals ? 0 : 1;
+      const s = v.toFixed(digits);
+      return (Number(s) === 0 ? (0).toFixed(digits) : s) + "°";
+    };
     const c = d.current;
     const today = d.forecast[0] || {};
     const extras = [

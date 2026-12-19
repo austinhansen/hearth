@@ -243,7 +243,7 @@ pub fn parse_line(line: &str) -> Option<Repo> {
             "name" => repo.name = Some(v.to_string()).filter(|s| !s.is_empty()),
             "prefix" => repo.prefix = v.to_string(),
             "suffix" => repo.suffix = v.to_string(),
-            "precision" => repo.precision = v.parse().ok().filter(|p| *p <= 10),
+            "precision" => repo.precision = v.parse().ok().filter(|p| *p <= MAX_PRECISION),
             "stable" | "excludeprereleases" => {
                 repo.exclude_prereleases = v.is_empty() || v == "true"
             }
@@ -261,6 +261,18 @@ pub fn parse_line(line: &str) -> Option<Repo> {
         repo.identifier
     );
     (!repo.identifier.is_empty()).then_some(repo)
+}
+
+/// The most version parts a filter may ask for: half of Docker's 128-character tag limit, as
+/// in Homarr's `releaseVersionFilterSchema`.
+const MAX_PRECISION: usize = 64;
+
+/// A saved filter's precision: a whole number from 0 to [`MAX_PRECISION`]. Anything else
+/// (missing, fractional, negative, too large) means no filter, as Homarr's
+/// `formatVersionFilterRegex` gives none for a filter its schema rejects.
+fn saved_precision(v: &Value) -> Option<usize> {
+    let p = v.as_f64()?;
+    (p.fract() == 0.0 && (0.0..=MAX_PRECISION as f64).contains(&p)).then_some(p as usize)
 }
 
 /// A repository as Homarr saves it.
@@ -281,7 +293,7 @@ fn parse_object(v: &Value) -> Option<Repo> {
             .filter(|s| !s.trim().is_empty()),
         prefix: f["prefix"].as_str().unwrap_or("").to_string(),
         precision: if f.is_object() {
-            f["precision"].as_u64().map(|p| p as usize)
+            saved_precision(&f["precision"])
         } else {
             None
         },
@@ -349,8 +361,24 @@ impl VersionPattern {
     }
     pub fn source(&self) -> String {
         let digits = vec!["[0-9]+"; self.precision].join("\\.");
-        format!("^{}{digits}{}$", self.prefix, self.suffix)
+        format!(
+            "^{}{digits}{}$",
+            escape_regex(&self.prefix),
+            escape_regex(&self.suffix)
+        )
     }
+}
+
+/// Homarr's `escapeForRegEx`, for showing the filter as the regex it stands for.
+fn escape_regex(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        if ".*+?^${}()|[]\\".contains(ch) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
 }
 
 fn digits_runs(tag: &str) -> Vec<i64> {
@@ -1897,6 +1925,50 @@ mod tests {
             .len(),
             2
         );
+    }
+
+    /// Homarr's `releaseVersionFilterSchema`: precision is a whole number from 0 to 64. A
+    /// saved filter outside that gives no filter instead of a pattern of unbounded size.
+    #[test]
+    fn version_filter_precision_is_bounded() {
+        let precision = |p: Value| {
+            parse_object(&json!({ "provider": "github", "identifier": "a/b", "versionFilter": { "prefix": "v", "precision": p } }))
+                .unwrap()
+                .precision
+        };
+        assert_eq!(precision(json!(0)), Some(0));
+        assert_eq!(precision(json!(3)), Some(3));
+        assert_eq!(precision(json!(3.0)), Some(3));
+        assert_eq!(precision(json!(64)), Some(64));
+        for bad in [
+            json!(65),
+            json!(1_000_000_000),
+            json!(-1),
+            json!(2.5),
+            json!("3"),
+            json!(null),
+        ] {
+            assert_eq!(precision(bad.clone()), None, "{bad}");
+        }
+        assert_eq!(
+            parse_line("github:a/b precision=64").unwrap().precision,
+            Some(64)
+        );
+        assert_eq!(
+            parse_line("github:a/b precision=65").unwrap().precision,
+            None
+        );
+    }
+
+    #[test]
+    fn version_filter_sources_escape_prefix_and_suffix() {
+        let p = VersionPattern {
+            prefix: "release.(".into(),
+            precision: 2,
+            suffix: "+build".into(),
+        };
+        assert_eq!(p.source(), "^release\\.\\([0-9]+\\.[0-9]+\\+build$");
+        assert!(p.test("release.(1.2+build"));
     }
 
     #[test]

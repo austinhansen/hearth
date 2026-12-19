@@ -22,7 +22,11 @@
   // clean those up.
   const STALE_RUNNING_TEST = 30 * 60 * 1000;
 
-  /** Averages weighted by test count. */
+  /** A band's average in bits per second: older versions only send bytes (`avg`). */
+  const averageBits = (b) => b.avg_bits ?? b.avg * 8;
+
+  /** Averages weighted by test count. Bit averages are merged from both sides even when only
+   *  one reports them, so an older instance's bytes aren't dropped (Homarr's mergeBandwidth). */
   function mergeStats(a, b) {
     if (!b) return a;
     if (!a) return b;
@@ -30,7 +34,7 @@
     const avg = (x, y) => (n > 0 ? (x * a.total_results + y * b.total_results) / n : (x + y) / 2);
     const band = (x, y) => ({
       avg: avg(x.avg, y.avg),
-      avg_bits: x.avg_bits != null && y.avg_bits != null ? avg(x.avg_bits, y.avg_bits) : (x.avg_bits ?? y.avg_bits),
+      avg_bits: avg(averageBits(x), averageBits(y)),
       min: Math.min(x.min, y.min), max: Math.max(x.max, y.max),
     });
     return { ping: { avg: avg(a.ping.avg, b.ping.avg), min: Math.min(a.ping.min, b.ping.min), max: Math.max(a.ping.max, b.ping.max) },
@@ -170,7 +174,7 @@
   const ms = (v) => (v == null ? "—" : `${v.toFixed(1)} ms`);
   const pct = (v) => (v == null ? "—" : `${v.toFixed(1)} %`);
   const msShort = (v) => `${v.toFixed(0)} ms`;
-  const statsSpeed = (b) => bitRate(b.avg_bits ?? b.avg * 8);
+  const statsSpeed = (b) => bitRate(averageBits(b));
   const fmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const when = (t) => fmt.format(new Date(t));
   const safeUrl = (u) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u : null);

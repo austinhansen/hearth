@@ -12,7 +12,14 @@
 
   const PERIODS = [["1m", "Live"], ["1h", "1h"], ["12h", "12h"], ["24h", "24h"], ["1w", "1w"], ["30d", "30d"]];
   const pct = (v) => `${Number(v || 0).toFixed(1)}%`;
-  const temp = (c, f) => (c === null || c === undefined ? "—" : f ? `${((c * 9) / 5 + 32).toFixed(1)} °F` : `${c.toFixed(2)} °C`);
+  // Homarr's formatTemperatureFromCelsius: °F to one decimal, °C to two, a reading that rounds
+  // to zero without a minus sign, and "—" for anything that isn't a finite number.
+  const temp = (c, f) => {
+    if (typeof c !== "number" || !Number.isFinite(c)) return "—";
+    const digits = f ? 1 : 2;
+    const s = (f ? c * 1.8 + 32 : c).toFixed(digits);
+    return `${Number(s) === 0 ? (0).toFixed(digits) : s} ${f ? "°F" : "°C"}`;
+  };
   const loadAvg = (la) => (la ? la.map((v) => v.toFixed(2)).join(" ") : "—");
   const uptime = (secs) => Hearth.duration((secs || 0) * 1000);
   const level = (v) => (v >= 90 ? "hot" : v >= 65 ? "warn" : "ok");

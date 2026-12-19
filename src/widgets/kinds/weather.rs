@@ -222,6 +222,32 @@ mod tests {
         }
     }
 
+    /// Homarr's shared temperature formatting (common/temperature.ts), in the widget and the
+    /// header alike: the saved precision with toFixed, no minus sign on a reading that rounds
+    /// to zero ("-0.0°" was shown for -0.04), and "?" for a missing reading.
+    #[test]
+    fn temperatures_honor_precision_without_negative_zero() {
+        for (file, js) in [
+            (
+                "weather.js",
+                include_str!("../../../static/widgets/weather.js"),
+            ),
+            ("board.js", include_str!("../../../static/board.js")),
+        ] {
+            for needle in [
+                "const digits = o.disableTemperatureDecimals ? 0 : 1;",
+                "(Number(s) === 0 ? (0).toFixed(digits) : s)",
+                "!Number.isFinite(v)) return \"?\";",
+            ] {
+                assert!(js.contains(needle), "{file} lacks {needle}");
+            }
+            assert!(
+                !js.contains("Math.round(v) : Number(v).toFixed(1)"),
+                "{file}"
+            );
+        }
+    }
+
     #[test]
     fn header_options_suit_a_bar() {
         let opts = super::header_options();

@@ -130,7 +130,10 @@ pub async fn systems(c: &WidgetCtx) -> Vec<PerIntegration<Value>> {
 /// integration's error, if any.
 pub async fn systems_data(c: Arc<WidgetCtx>) -> Result<Value, String> {
     let results = to_value(systems(&c).await)?;
-    let systems = filtered_systems(&results, c.opt_str("statusFilter"));
+    let mut systems = filtered_systems(&results, c.opt_str("statusFilter"));
+    for s in &mut systems {
+        s["gpuApplicable"] = json!(gpu_applicable(s));
+    }
     let errors: Vec<Value> = results
         .as_array()
         .into_iter()
@@ -138,6 +141,16 @@ pub async fn systems_data(c: Arc<WidgetCtx>) -> Result<Value, String> {
         .map(|r| json!({ "integration": r["integration"], "error": r["error"] }))
         .collect();
     Ok(json!({ "systems": systems, "results": errors }))
+}
+
+/// Whether the system reported a GPU (Homarr's `isBeszelGpuMetricApplicable`), so the grid
+/// shows its GPU row. Beszel summaries default a missing GPU to 0, so the value alone can't
+/// tell "idle at 0%" from "no GPU"; the adapter's `reportedMetrics.gpu` can. Rows without it
+/// (cached before it existed) fall back to the value being above zero.
+pub fn gpu_applicable(system: &Value) -> bool {
+    system["reportedMetrics"]["gpu"]
+        .as_bool()
+        .unwrap_or_else(|| system["gpu"].as_f64().is_some_and(|g| g > 0.0))
 }
 
 /// Systems from all integrations, each tagged with its integration, filtered by status and
@@ -198,6 +211,28 @@ mod tests {
         assert_eq!(all[0]["rowKey"], "i1:b");
         assert_eq!(all[0]["integrationName"], "Home");
         assert_eq!(filtered_systems(&results, "up").len(), 1);
+    }
+
+    /// Homarr's display.spec.ts cases for isBeszelGpuMetricApplicable.
+    #[test]
+    fn gpu_row_follows_reported_metrics() {
+        let row = |gpu: f64, reported: Option<bool>| {
+            let mut s = json!({ "gpu": gpu });
+            if let Some(r) = reported {
+                s["reportedMetrics"] = json!({ "sample": true, "cores": true, "gpu": r, "netBytes": true, "services": true });
+            }
+            s
+        };
+        // A GPU that reported exactly 0% stays visible.
+        assert!(gpu_applicable(&row(0.0, Some(true))));
+        assert!(gpu_applicable(&row(42.0, Some(true))));
+        // A system that didn't report a GPU is hidden.
+        assert!(!gpu_applicable(&row(0.0, Some(false))));
+        // Rows without reportedMetrics fall back to the raw value.
+        assert!(!gpu_applicable(&row(0.0, None)));
+        assert!(gpu_applicable(&row(12.0, None)));
+        let js = include_str!("../../../static/widgets/beszelsystemgrid.js");
+        assert!(js.contains("[\"showGpu\", (s) => s.gpuApplicable,"));
     }
 
     #[test]

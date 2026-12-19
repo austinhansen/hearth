@@ -12,7 +12,7 @@ use futures::future::join_all;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::{Value, json};
 
-use super::util::{num, text, thousands};
+use super::util::{num, path_id, text, thousands};
 use crate::integrations::*;
 
 pub fn register(r: &mut Registry) {
@@ -196,9 +196,15 @@ async fn metrics(
     }
 }
 
+/// A website id as it goes into `/websites/{id}/…`: kept within one path segment, as Homarr's
+/// `encodeIntegrationPathId` does, whether it came from the widget or from Umami's list.
+fn website_id(id: &str) -> R<&str> {
+    path_id(id, "website id")
+}
+
 /// Distinct event names over the last 30 days, sorted. Args: `{ websiteId }`.
 async fn event_names(c: Ctx, args: Value) -> R<Value> {
-    let site = args["websiteId"].as_str().unwrap_or_default().to_string();
+    let site = website_id(args["websiteId"].as_str().unwrap_or_default())?.to_string();
     let h = auth(&c).await?;
     let now = Utc::now().timestamp_millis();
     let m = metrics(
@@ -401,6 +407,7 @@ async fn widget(c: Ctx, args: Value) -> R<Value> {
         return Ok(json!({ "websites": sites, "unknownWebsite": !wanted.trim().is_empty() }));
     };
     let id = text(&site["id"]);
+    website_id(&id)?;
     let frame = args["timeFrame"]
         .as_str()
         .filter(|f| TIME_FRAMES.contains(f))
@@ -536,6 +543,17 @@ mod tests {
         assert!(find_website(&sites, "a").is_some());
         assert!(find_website(&sites, " blog.EXAMPLE.com").is_some());
         assert!(find_website(&sites, "nope").is_none());
+    }
+
+    #[test]
+    fn website_ids_stay_in_one_path_segment() {
+        // Umami's website ids are UUIDs.
+        let id = "02d89813-7a72-41e1-87f0-8d668f85008b";
+        assert_eq!(website_id(id).unwrap(), id);
+        // An id from the widget or from Umami's list can't reach another endpoint.
+        for bad in ["", "../users", "a/active", "a?x=1", "a#b", "a%2F..", "a.b"] {
+            assert!(website_id(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

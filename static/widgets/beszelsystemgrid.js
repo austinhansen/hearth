@@ -14,7 +14,8 @@ Hearth.widget("beszelSystemGrid", {
       ["showCpu", () => true, (s) => row("cpu", "CPU", B.pct(s.cpu), B.meter(s.cpu))],
       ["showMemory", () => true, (s) => row("server", "Memory", B.pct(s.memory), B.meter(s.memory))],
       ["showDisk", () => true, (s) => h("div.bz-metric", icon("disk"), h("span.bz-label", "Disk"), B.disk(s))],
-      ["showGpu", (s) => s.gpu > 0, (s) => row("tv", "GPU", B.pct(s.gpu), B.meter(s.gpu))],
+      // Whether Beszel reported a GPU, so one idle at 0% still shows (worked out by the server).
+      ["showGpu", (s) => s.gpuApplicable,(s) => row("tv", "GPU", B.pct(s.gpu), B.meter(s.gpu))],
       ["showLoadAvg", (s) => s.loadAvg !== null, (s) => row("stats", "Load avg", B.loadAvg(s.loadAvg))],
       ["showNet", () => true, (s) => row("globe", "Net", speed(s.netBytes))],
       ["showTemp", (s) => s.temp !== null, (s) => row("sun", "Temp", B.temp(s.temp, o.fahrenheit))],

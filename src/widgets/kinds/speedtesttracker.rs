@@ -240,4 +240,16 @@ mod tests {
         let empty = json!({ "latestResult": null, "stats": null, "recentResults": [] });
         assert_eq!(merge_with_stale(&no_results, &empty), None);
     }
+
+    /// Instances combine in static/widgets/speedtesttracker.js. When only one reports bit
+    /// averages (`avg_bits`), the other's byte average (`avg`) counts as `avg * 8` instead of
+    /// being dropped (Homarr's mergeBandwidth), and the shown speed uses the same rule.
+    #[test]
+    fn renderer_merges_mixed_bit_and_byte_averages() {
+        let js = include_str!("../../../static/widgets/speedtesttracker.js");
+        assert!(js.contains("const averageBits = (b) => b.avg_bits ?? b.avg * 8;"));
+        assert!(js.contains("avg_bits: avg(averageBits(x), averageBits(y)),"));
+        assert!(js.contains("bitRate(averageBits(b))"));
+        assert!(!js.contains("(x.avg_bits ?? y.avg_bits)"));
+    }
 }

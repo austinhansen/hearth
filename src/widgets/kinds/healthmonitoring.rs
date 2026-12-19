@@ -638,6 +638,15 @@ mod tests {
     use crate::integrations::FileSystem;
     use crate::widgets::kinds;
 
+    /// Homarr's health-monitoring temperature(): one decimal, °F converted by 1.8 + 32, and a
+    /// reading that rounds to zero without a minus sign ("0.0°C", not "-0.0°C").
+    #[test]
+    fn renderer_formats_temperatures_without_negative_zero() {
+        let js = include_str!("../../../static/widgets/healthmonitoring.js");
+        assert!(js.contains("const s = (f ? c * 1.8 + 32 : c).toFixed(1);"));
+        assert!(js.contains("Number(s) === 0 ? \"0.0\" : s"));
+    }
+
     fn def() -> WidgetDef {
         let mut r = Registry::default();
         kinds::healthmonitoring::register(&mut r);
