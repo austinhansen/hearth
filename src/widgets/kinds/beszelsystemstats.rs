@@ -598,6 +598,16 @@ pub async fn chart_action(c: Arc<WidgetCtx>, p: Value) -> Result<Value, String> 
 mod tests {
     use super::*;
 
+    /// Homarr's beszel formatTemp (via formatTemperatureFromCelsius): °F to one decimal, °C to
+    /// two, no "-0.00 °C" for a reading that rounds to zero, and "—" for non-numbers.
+    #[test]
+    fn renderer_formats_temperatures_like_homarr() {
+        let js = include_str!("../../../static/widgets/beszelsystemstats.js");
+        assert!(js.contains("if (typeof c !== \"number\" || !Number.isFinite(c)) return \"—\";"));
+        assert!(js.contains("const digits = f ? 1 : 2;"));
+        assert!(js.contains("Number(s) === 0 ? (0).toFixed(digits) : s"));
+    }
+
     fn sample() -> (Vec<Value>, Vec<Value>) {
         let sys = vec![
             json!({ "created": "2026-01-01 00:02:00.000Z", "stats": {

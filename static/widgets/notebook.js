@@ -9,12 +9,21 @@ Hearth.widget("notebook", {
       await api("POST", `/api/items/${ctx.item.id}/action`, { content, checkboxOnly });
       ctx.item.options.content = content;
     };
+    const paint = () => { view.innerHTML = markdown(text) || ""; };
     view.addEventListener("change", async (e) => {
       const cb = e.target.closest("input[data-check]");
       if (!cb) return;
       if (!ctx.canModify && !o.allowReadOnlyCheck) { cb.checked = !cb.checked; return; }
-      text = toggleCheck(text, Number(cb.dataset.check), cb.checked);
-      try { await save(text, true); } catch (x) { cb.checked = !cb.checked; toast(x.message); }
+      // Send which checkbox changed on the text this tab shows, so the server can keep ticks
+      // made in another tab since (Homarr's reapplyNotebookTaskChecked).
+      const previous = text;
+      const task = { index: Number(cb.dataset.check), checked: cb.checked };
+      text = toggleCheck(previous, task.index, task.checked);
+      try {
+        const res = await api("POST", `/api/items/${ctx.item.id}/action`, { content: text, checkboxOnly: true, previous, task });
+        if (typeof res?.content === "string" && res.content !== text) { text = res.content; paint(); }
+        ctx.item.options.content = text;
+      } catch (x) { text = previous; cb.checked = !cb.checked; toast(x.message); }
     });
     const parts = [view];
     if (ctx.canModify && !ctx.editing) {

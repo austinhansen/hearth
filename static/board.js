@@ -101,7 +101,13 @@
     const { WEATHER, WEATHER_TEXT, WEATHER_DATE, WEATHER_ANIMATION, icon: wicon } = Hearth.W;
     const el = h("div.header-weather.glass", { "aria-live": "polite" });
     const o = a.headerWeatherOptions || {};
-    const t = (v) => (o.disableTemperatureDecimals ? Math.round(v) : Number(v).toFixed(1)) + "°";
+    // As in the weather widget (Homarr's formatTemperatureValue): no "-0.0°", "?" when missing.
+    const t = (v) => {
+      if (typeof v !== "number" || !Number.isFinite(v)) return "?";
+      const digits = o.disableTemperatureDecimals ? 0 : 1;
+      const s = v.toFixed(digits);
+      return (Number(s) === 0 ? (0).toFixed(digits) : s) + "°";
+    };
     // As in the weather widget: animated when asked for (weather.css stops it for reduced motion).
     const wx = (code, isDay) => {
       const svg = wicon(WEATHER(code, isDay), "hw-icon");

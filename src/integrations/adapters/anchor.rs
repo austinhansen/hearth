@@ -87,14 +87,7 @@ fn parse_note(v: Value) -> R<Value> {
 /// Note ids go into the path; refuse anything that could change it.
 fn note_id(a: &Value) -> R<String> {
     let id = a["noteId"].as_str().map(str::trim).unwrap_or("");
-    if id.is_empty()
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
-        return Err(Error::Other("That note id isn't valid.".into()));
-    }
-    Ok(id.to_string())
+    Ok(super::util::path_id(id, "note id")?.to_string())
 }
 
 async fn list_notes(c: Ctx, a: Value) -> R<Value> {
