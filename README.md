@@ -133,11 +133,7 @@ dev/run.sh
 This builds and runs Hearth in Docker (the only requirement) at http://127.0.0.1:7575, with its own data in `data/dev`. Saving any file rebuilds and restarts Hearth, and open pages reload themselves. The first run downloads the development image and compiles the dependencies, which takes a few minutes; after that, the build output is kept in a Docker volume.
 
 - `dev/run.sh --local` uses the Rust toolchain on your machine instead, which builds faster. Install [watchexec](https://github.com/watchexec/watchexec) (`brew install watchexec`) for rebuild-on-save.
-- `dev/run.sh --forge` is `--local` compiled with [Forge](https://github.com/0xtlt/forge), a drop-in for cargo with its own code generator and a build cache shared between worktrees. It's optional: CI and the Docker image use regular Rust, so run `cargo test` before you push. Forge only supports certain Rust versions, and builds with a different one if it doesn't support the version in `rust-toolchain.toml`; `rforge doctor` shows which it uses, and `rforge self-update` updates it. To install it (this also adds Rust 1.101.0, which it uses by default):
-
-  ```sh
-  curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/v0.2.4/install.sh | sh -s -- --version v0.2.4
-  ```
+- `dev/run.sh --forge` compiles with [Forge](https://github.com/0xtlt/forge), a drop-in for cargo with its own code generator and a build cache. It's part of the development image, so there's nothing to install. It's optional: CI and the released Docker image use regular Rust, so run `cargo test` before you push. Forge only supports certain Rust versions, and builds with a different one if it doesn't support the version in `rust-toolchain.toml`; `rforge doctor` in the container shows which it uses, and `FORGE_VERSION` in `dev/Dockerfile` sets Forge's version.
 - `dev/run.sh --once` builds and runs once, without watching. Any other arguments (like `--release`) go to cargo.
 - Run the tests with `cargo test`.
 - Lint the browser JavaScript (`static/`, the widgets, and inline scripts in `templates/`) with `npm install` once, then `npm run lint` (`npm run lint:fix` fixes what it can). The rules live in `eslint.config.js`; CI runs them on every push and pull request.
