@@ -20,6 +20,7 @@ services:
       # doesn't clobber the host's macOS ./target.
       - cargo-target:/cargo-target
       - cargo-registry:/usr/local/cargo/registry
+      - forge:/forge
     environment:
       HEARTH_DEV_CONTAINER: "1"
       CARGO_TARGET_DIR: /cargo-target
@@ -30,3 +31,4 @@ services:
 volumes:
   cargo-target:
   cargo-registry:
+  forge:

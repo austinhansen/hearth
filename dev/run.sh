@@ -4,7 +4,7 @@
 #
 #   dev/run.sh            # everything in Docker; the only requirement is Docker
 #   dev/run.sh --local    # use the Rust toolchain on this machine instead (faster builds)
-#   dev/run.sh --forge    # like --local, but compile with Forge (see the README)
+#   dev/run.sh --forge    # compile with Forge instead of regular Rust (see the README)
 #   dev/run.sh --once     # build and run once, without watching
 #   dev/run.sh --release  # any other arguments go to cargo
 #
@@ -16,7 +16,7 @@ local_rust= watch=1 forge=
 while :; do
   case "$1" in
     --local) local_rust=1; shift ;;
-    --forge) local_rust=1 forge=1; shift ;;
+    --forge) forge=1; shift ;;
     --once) watch=; shift ;;
     *) break ;;
   esac
@@ -28,10 +28,12 @@ if [ -z "$HEARTH_DEV_CONTAINER" ]; then
     # The first run downloads the image and compiles dependencies, which takes a few minutes.
     once_flag=
     [ -z "$watch" ] && once_flag=--once
+    forge_flag=
+    [ -n "$forge" ] && forge_flag=--forge
     tty_flag=
     [ -t 0 ] || tty_flag=-T  # no terminal (e.g. run from a script): don't ask Docker for one
     exec docker compose -f dev/docker-compose.yml run --rm --build --service-ports $tty_flag \
-      app dev/run.sh $once_flag "$@"
+      app dev/run.sh $once_flag $forge_flag "$@"
   fi
 
   # --local: settings for a build on this machine.
@@ -43,11 +45,10 @@ fi
 # The command that builds and runs Hearth, without its arguments.
 cargo=cargo
 if [ -n "$forge" ]; then
-  # rforge is the name Forge also installs itself under, since Foundry has a `forge` too.
-  PATH="$PATH:${FORGE_HOME:-$HOME/.forge}/bin"
-  export PATH
+  # The dev image installs Forge as rforge, since Foundry has a `forge` too.
   if ! command -v rforge >/dev/null 2>&1; then
-    echo "dev/run.sh: Forge isn't installed. See Development in README.md." >&2
+    echo "dev/run.sh: Forge isn't installed here. It comes with the dev container: run" >&2
+    echo "            dev/run.sh --forge without --local, or rebuild the container if you're in it." >&2
     exit 1
   fi
   cargo=rforge
