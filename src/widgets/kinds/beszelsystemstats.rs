@@ -605,7 +605,7 @@ mod tests {
         let js = include_str!("../../../static/widgets/beszelsystemstats.js");
         assert!(js.contains("if (typeof c !== \"number\" || !Number.isFinite(c)) return \"—\";"));
         assert!(js.contains("const digits = f ? 1 : 2;"));
-        assert!(js.contains("Number(s) === 0 ? (0).toFixed(digits) : s"));
+        assert!(js.contains("Number(text) === 0 ? (0).toFixed(digits) : text"));
     }
 
     fn sample() -> (Vec<Value>, Vec<Value>) {

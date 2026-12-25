@@ -17,8 +17,8 @@
   const temp = (c, f) => {
     if (typeof c !== "number" || !Number.isFinite(c)) return "—";
     const digits = f ? 1 : 2;
-    const s = (f ? c * 1.8 + 32 : c).toFixed(digits);
-    return `${Number(s) === 0 ? (0).toFixed(digits) : s} ${f ? "°F" : "°C"}`;
+    const text = (f ? c * 1.8 + 32 : c).toFixed(digits);
+    return `${Number(text) === 0 ? (0).toFixed(digits) : text} ${f ? "°F" : "°C"}`;
   };
   const loadAvg = (la) => (la ? la.map((v) => v.toFixed(2)).join(" ") : "—");
   const uptime = (secs) => Hearth.duration((secs || 0) * 1000);
