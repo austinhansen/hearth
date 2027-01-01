@@ -182,7 +182,7 @@ fn memory(h: &SystemHealthMonitoring) -> Option<Memory> {
     let used = reading(h.mem_used_in_bytes)?;
     let available = reading(h.mem_available_in_bytes)?;
     let total = used + available;
-    (total.is_finite() && total > 0.0).then(|| Memory {
+    (total.is_finite() && total > 0.0).then_some(Memory {
         used,
         available,
         total,

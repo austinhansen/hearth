@@ -85,34 +85,6 @@ pub fn stat_key(label: &str) -> String {
     if out.is_empty() { "value".into() } else { out }
 }
 
-#[cfg(test)]
-mod stat_tests {
-    use super::*;
-
-    #[test]
-    fn keys_come_from_labels() {
-        assert_eq!(stat_key("Blocked today"), "blockedToday");
-        assert_eq!(stat_key("  "), "value");
-        let s = stat("Queries today", "1,024");
-        assert_eq!((s.key.as_str(), s.unit.as_str()), ("queriesToday", "text"));
-        assert!(s.raw.is_none());
-    }
-
-    #[test]
-    fn metrics_carry_their_raw_value() {
-        let m = metric("cpu", "CPU", "percent", Some(12.5));
-        assert_eq!(m.value, "12.50");
-        assert_eq!(m.raw, Some(serde_json::json!(12.5)));
-        assert_eq!(
-            metric("uptime", "Uptime", "seconds", Some(60.0)).value,
-            "60"
-        );
-        let none = metric("cpuTemp", "CPU temperature", "celsius", None);
-        assert_eq!(none.value, "–");
-        assert_eq!(none.raw, Some(serde_json::Value::Null));
-    }
-}
-
 // --- calendar ------------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -591,4 +563,32 @@ pub struct Notification {
     pub title: String,
     pub body: String,
     pub href: Option<String>,
+}
+
+#[cfg(test)]
+mod stat_tests {
+    use super::*;
+
+    #[test]
+    fn keys_come_from_labels() {
+        assert_eq!(stat_key("Blocked today"), "blockedToday");
+        assert_eq!(stat_key("  "), "value");
+        let s = stat("Queries today", "1,024");
+        assert_eq!((s.key.as_str(), s.unit.as_str()), ("queriesToday", "text"));
+        assert!(s.raw.is_none());
+    }
+
+    #[test]
+    fn metrics_carry_their_raw_value() {
+        let m = metric("cpu", "CPU", "percent", Some(12.5));
+        assert_eq!(m.value, "12.50");
+        assert_eq!(m.raw, Some(serde_json::json!(12.5)));
+        assert_eq!(
+            metric("uptime", "Uptime", "seconds", Some(60.0)).value,
+            "60"
+        );
+        let none = metric("cpuTemp", "CPU temperature", "celsius", None);
+        assert_eq!(none.value, "–");
+        assert_eq!(none.raw, Some(serde_json::Value::Null));
+    }
 }
