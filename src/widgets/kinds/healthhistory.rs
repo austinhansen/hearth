@@ -44,7 +44,7 @@ impl Sample {
         let memory = health.and_then(|h| {
             let used = reading(h.mem_used_in_bytes)?;
             let total = used + reading(h.mem_available_in_bytes)?;
-            (total > 0.0).then(|| used / total * 100.0)
+            (total > 0.0).then_some(used / total * 100.0)
         });
         Sample {
             time,
